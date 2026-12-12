@@ -1,7 +1,5 @@
-```html
 <!doctype html>
 <html lang="th">
-
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -25,20 +23,18 @@
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link
-    href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500;600;700&family=Nunito:wght@500;600;700;800&display=swap"
-    rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500;600;700&family=Nunito:wght@500;600;700;800&display=swap" rel="stylesheet">
   <style>
     :root {
       --bg-top: #FFF6F5;
       --bg-mid: #F5F0FF;
       --bg-bot: #EDF8FF;
 
-      --glass-bg: linear-gradient(160deg, rgba(255, 255, 255, 0.44) 0%, rgba(248, 243, 255, 0.34) 55%, rgba(238, 248, 255, 0.42) 100%);
-      --glass-bg-strong: rgba(255, 255, 255, 0.76);
-      --glass-border: rgba(255, 255, 255, 0.62);
-      --glass-stroke: rgba(155, 130, 210, 0.14);
-      --glass-shadow: 0 18px 48px rgba(145, 120, 200, 0.08), 0 2px 12px rgba(255, 140, 185, 0.05);
+      --card-bg: rgba(255, 255, 255, 0.78);
+      --card-bg-strong: rgba(255, 255, 255, 0.92);
+      --card-border: rgba(255, 255, 255, 0.88);
+      --card-stroke: rgba(155, 130, 210, 0.16);
+      --card-shadow: 0 12px 30px rgba(145, 120, 200, 0.08), 0 2px 10px rgba(255, 140, 185, 0.05);
 
       --ink: #2E2545;
       --muted: #7C7296;
@@ -51,33 +47,33 @@
       --danger: #F43F5E;
       --danger-soft: #FFE4EA;
 
-      --beat-energy: 0;
-      --beat-scale: 1;
-
-      --radius-card: 26px;
+      --radius-card: 24px;
       --radius-thumb: 14px;
       --radius-control: 14px;
       --radius-pill: 999px;
 
-      --spring: cubic-bezier(0.34, 1.56, 0.64, 1);
-      --liquid: cubic-bezier(0.22, 1, 0.36, 1);
-      --droplet: cubic-bezier(0.34, 1.48, 0.56, 1);
+      --ease-smooth: cubic-bezier(0.22, 1, 0.36, 1);
       --font: "Nunito", "Noto Sans Thai", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     }
 
-    *,
-    *::before,
-    *::after {
-      box-sizing: border-box;
-    }
+    *, *::before, *::after { box-sizing: border-box; }
 
-    html,
-    body {
+    html {
       margin: 0;
       padding: 0;
       min-height: 100%;
-      background: linear-gradient(155deg, var(--bg-top) 0%, var(--bg-mid) 50%, var(--bg-bot) 100%);
-      background-attachment: fixed;
+      background-color: var(--bg-mid);
+    }
+
+    body {
+      margin: 0;
+      padding: 0;
+      min-height: 100vh;
+      background:
+        radial-gradient(circle at 12% 8%, rgba(255, 214, 231, 0.72) 0%, transparent 42%),
+        radial-gradient(circle at 88% 22%, rgba(215, 236, 255, 0.75) 0%, transparent 46%),
+        radial-gradient(circle at 30% 92%, rgba(231, 219, 255, 0.72) 0%, transparent 48%),
+        linear-gradient(155deg, var(--bg-top) 0%, var(--bg-mid) 50%, var(--bg-bot) 100%);
       color: var(--ink);
       font-family: var(--font);
       font-size: 14px;
@@ -86,217 +82,7 @@
       overflow-x: hidden;
     }
 
-    /* Morphing pastel liquid blobs (reactive to real beat when active) */
-    .bg-blobs {
-      position: fixed;
-      inset: 0;
-      pointer-events: none;
-      z-index: 0;
-      overflow: hidden;
-      transform: scale(var(--beat-scale));
-      transition: transform 90ms linear;
-      will-change: transform;
-    }
-
-    .blob {
-      position: absolute;
-      border-radius: 44% 56% 62% 38% / 48% 42% 58% 52%;
-      filter: blur(72px);
-      opacity: calc(0.58 + var(--beat-energy) * 0.28);
-      animation: floatBlob 13s ease-in-out infinite alternate, morphBlob 16s ease-in-out infinite alternate;
-      will-change: transform, border-radius, opacity;
-    }
-
-    .blob-1 {
-      width: 380px;
-      height: 380px;
-      top: -110px;
-      left: -90px;
-      background: #FFD6E7;
-    }
-
-    .blob-2 {
-      width: 420px;
-      height: 420px;
-      top: 26%;
-      right: -130px;
-      background: #D7ECFF;
-      animation-delay: -5s;
-    }
-
-    .blob-3 {
-      width: 360px;
-      height: 360px;
-      bottom: -110px;
-      left: 20%;
-      background: #E7DBFF;
-      animation-delay: -9s;
-    }
-
-    @keyframes floatBlob {
-      0% {
-        transform: translate(0, 0) scale(1) rotate(0deg);
-      }
-
-      50% {
-        transform: translate(16px, -12px) scale(1.06) rotate(4deg);
-      }
-
-      100% {
-        transform: translate(-10px, 14px) scale(0.97) rotate(-3deg);
-      }
-    }
-
-    @keyframes morphBlob {
-      0% {
-        border-radius: 44% 56% 62% 38% / 48% 42% 58% 52%;
-      }
-
-      50% {
-        border-radius: 58% 42% 39% 61% / 56% 60% 40% 44%;
-      }
-
-      100% {
-        border-radius: 48% 52% 55% 45% / 40% 54% 46% 60%;
-      }
-    }
-
-    /* Ambient Beat Ripples (fallback when real tab-audio capture is off) */
-    .beat-ripples {
-      position: fixed;
-      inset: 0;
-      pointer-events: none;
-      z-index: 0;
-      overflow: hidden;
-      opacity: 0;
-      transition: opacity 700ms ease;
-    }
-
-    body.is-music-playing:not(.live-beat-active) .beat-ripples {
-      opacity: 1;
-    }
-
-    .beat-ring {
-      position: absolute;
-      top: 42%;
-      left: 36%;
-      width: 240px;
-      height: 240px;
-      margin-left: -120px;
-      margin-top: -120px;
-      border-radius: 50%;
-      border: 2px solid rgba(255, 107, 157, 0.24);
-      box-shadow: 0 0 28px rgba(139, 124, 255, 0.14);
-      transform: scale(0.45);
-      opacity: 0;
-      will-change: transform, opacity;
-      animation: beatRippleExpand 3.6s cubic-bezier(0.18, 0.72, 0.28, 1) infinite;
-      animation-play-state: paused;
-    }
-
-    .beat-ring:nth-child(2) {
-      border-color: rgba(139, 124, 255, 0.22);
-      animation-delay: 1.2s;
-    }
-
-    .beat-ring:nth-child(3) {
-      border-color: rgba(96, 165, 250, 0.22);
-      animation-delay: 2.4s;
-    }
-
-    body.is-music-playing:not(.live-beat-active) .beat-ring {
-      animation-play-state: running;
-    }
-
-    @keyframes beatRippleExpand {
-      0% {
-        transform: scale(0.45);
-        opacity: 0;
-      }
-
-      18% {
-        opacity: 0.75;
-      }
-
-      100% {
-        transform: scale(3.4);
-        opacity: 0;
-      }
-    }
-
-    /* Real-Time Web Audio Beat Layer */
-    .live-beat-layer {
-      position: fixed;
-      inset: 0;
-      pointer-events: none;
-      z-index: 0;
-      overflow: hidden;
-    }
-
-    .live-beat-ring {
-      position: absolute;
-      width: 220px;
-      height: 220px;
-      margin-left: -110px;
-      margin-top: -110px;
-      border-radius: 50%;
-      border: 2.5px solid rgba(255, 107, 157, 0.55);
-      box-shadow: 0 0 32px rgba(139, 124, 255, 0.28), inset 0 0 22px rgba(255, 255, 255, 0.25);
-      will-change: transform, opacity;
-      animation: liveBeatWave 1.35s cubic-bezier(0.16, 0.78, 0.28, 1) forwards;
-    }
-
-    .live-beat-ring.lavender {
-      border-color: rgba(139, 124, 255, 0.52);
-      box-shadow: 0 0 32px rgba(96, 165, 250, 0.26);
-    }
-
-    .live-beat-ring.sky {
-      border-color: rgba(96, 165, 250, 0.5);
-      box-shadow: 0 0 32px rgba(255, 107, 157, 0.24);
-    }
-
-    @keyframes liveBeatWave {
-      0% {
-        transform: scale(0.35);
-        opacity: 0.92;
-      }
-
-      100% {
-        transform: scale(var(--wave-max-scale, 3.6));
-        opacity: 0;
-        border-width: 1px;
-      }
-    }
-
-    body.live-beat-active .now-playing-card {
-      box-shadow:
-        0 18px 48px rgba(145, 120, 200, calc(0.10 + var(--beat-energy) * 0.16)),
-        0 0 calc(20px + var(--beat-energy) * 44px) rgba(255, 107, 157, calc(0.06 + var(--beat-energy) * 0.24));
-    }
-
-    /* Mini Equalizer Bars on Beat Capture Button */
-    .eq-bars {
-      display: inline-flex;
-      align-items: flex-end;
-      gap: 2px;
-      height: 12px;
-      width: 14px;
-    }
-
-    .eq-bar {
-      width: 2.5px;
-      height: 3px;
-      border-radius: 2px;
-      background: currentColor;
-      transition: height 70ms linear;
-    }
-
-    button,
-    input {
-      font: inherit;
-      color: inherit;
-    }
+    button, input { font: inherit; color: inherit; }
 
     .system-banner {
       position: relative;
@@ -311,202 +97,23 @@
       font-weight: 700;
       border: 1px solid rgba(244, 63, 94, 0.28);
     }
-
     .system-banner.info {
-      background: rgba(255, 255, 255, 0.88);
+      background: rgba(255, 255, 255, 0.94);
       color: #5C4FD6;
       border-color: rgba(139, 124, 255, 0.3);
     }
-
-    .system-banner[hidden] {
-      display: none;
-    }
+    .system-banner[hidden] { display: none; }
 
     .glass {
-      background: var(--glass-bg);
-      backdrop-filter: blur(28px) saturate(145%);
-      -webkit-backdrop-filter: blur(28px) saturate(145%);
-      border: 1px solid var(--glass-border);
-      box-shadow: var(--glass-shadow);
-      transition: transform 420ms var(--liquid), box-shadow 180ms ease;
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      box-shadow: var(--card-shadow);
     }
 
-    .glass:hover {
-      box-shadow: 0 22px 54px rgba(145, 120, 200, 0.11), 0 4px 14px rgba(255, 140, 185, 0.07);
-    }
-
-    /* Liquid water-droplet animations */
-    @keyframes popClick {
-      0% {
-        transform: scale(1, 1);
-      }
-
-      28% {
-        transform: scale(1.09, 0.88);
-      }
-
-      58% {
-        transform: scale(0.94, 1.07);
-      }
-
-      82% {
-        transform: scale(1.02, 0.98);
-      }
-
-      100% {
-        transform: scale(1, 1);
-      }
-    }
-
-    .is-bouncing {
-      animation: popClick 480ms var(--liquid);
-    }
-
-    .ripple-host {
-      position: relative;
-      overflow: hidden;
-    }
-
-    .liquid-ripple {
-      position: absolute;
-      border-radius: 50%;
-      pointer-events: none;
-      transform: translate(-50%, -50%) scale(0);
-      background: radial-gradient(circle, rgba(255, 255, 255, 0.72) 0%, rgba(255, 107, 157, 0.24) 55%, rgba(139, 124, 255, 0) 75%);
-      animation: liquidRippleOut 680ms var(--liquid) forwards;
-    }
-
-    @keyframes liquidRippleOut {
-      0% {
-        transform: translate(-50%, -50%) scale(0);
-        opacity: 0.95;
-      }
-
-      100% {
-        transform: translate(-50%, -50%) scale(2.8);
-        opacity: 0;
-      }
-    }
-
-    .droplet-splash-ring {
-      position: fixed;
-      width: 28px;
-      height: 28px;
-      border-radius: 50%;
-      border: 2.5px solid rgba(255, 107, 157, 0.72);
-      box-shadow: 0 0 14px rgba(139, 124, 255, 0.35);
-      pointer-events: none;
-      z-index: 199;
-      transform: translate(-50%, -50%) scale(0.3);
-      animation: splashRingOut 640ms var(--liquid) forwards;
-    }
-
-    @keyframes splashRingOut {
-      0% {
-        transform: translate(-50%, -50%) scale(0.35);
-        opacity: 0.95;
-      }
-
-      100% {
-        transform: translate(-50%, -50%) scale(3.2);
-        opacity: 0;
-        border-width: 1px;
-      }
-    }
-
-    @keyframes liquidDropIn {
-      0% {
-        opacity: 0;
-        transform: translateY(-14px) scale(0.98);
-      }
-
-      100% {
-        opacity: 1;
-        transform: translateY(0) scale(1);
-      }
-    }
-
-    @keyframes liquidRiseIn {
-      0% {
-        opacity: 0;
-        transform: translateY(20px) scale(0.97);
-      }
-
-      100% {
-        opacity: 1;
-        transform: translateY(0) scale(1);
-      }
-    }
-
-    @keyframes queueLand {
-      0% {
-        opacity: 0;
-        transform: translateY(-14px) scale(0.92, 1.08);
-        background: var(--pink-soft);
-      }
-
-      48% {
-        opacity: 1;
-        transform: translateY(3px) scale(1.04, 0.95);
-        background: var(--lavender-soft);
-      }
-
-      100% {
-        opacity: 1;
-        transform: translateY(0) scale(1, 1);
-        background: transparent;
-      }
-    }
-
-    .queue-item.just-added {
-      animation: queueLand 760ms var(--liquid);
-    }
-
-    @keyframes queueDissolveOut {
-      0% {
-        opacity: 1;
-        transform: translateX(0) scale(1);
-        max-height: 92px;
-      }
-
-      100% {
-        opacity: 0;
-        transform: translateX(30px) scale(0.86, 0.4);
-        max-height: 0;
-        padding: 0;
-        margin: 0;
-      }
-    }
-
-    .queue-item.removing {
-      overflow: hidden;
-      pointer-events: none;
-      animation: queueDissolveOut 340ms var(--liquid) forwards;
-    }
-
-    @keyframes rowFluidIn {
-      0% {
-        opacity: 0;
-        transform: translateY(8px) scale(0.97);
-      }
-
-      100% {
-        opacity: 1;
-        transform: translateY(0) scale(1);
-      }
-    }
-
-    @keyframes logoQPulse {
-
-      0%,
-      100% {
-        transform: scale(1);
-        opacity: 1;
-      }
-
-      50% {
-        transform: scale(1.07);
-        opacity: 0.92;
+    @media (hover: hover) and (pointer: fine) {
+      .glass {
+        backdrop-filter: blur(14px);
+        -webkit-backdrop-filter: blur(14px);
       }
     }
 
@@ -514,13 +121,13 @@
     .yt-header {
       position: sticky;
       top: 0;
-      z-index: 50;
-      background: rgba(255, 250, 255, 0.62);
-      backdrop-filter: blur(24px) saturate(150%);
-      -webkit-backdrop-filter: blur(24px) saturate(150%);
-      border-bottom: 1px solid rgba(255, 255, 255, 0.72);
-      box-shadow: 0 6px 24px rgba(139, 114, 190, 0.05);
-      animation: liquidDropIn 520ms var(--liquid) both;
+      z-index: 80;
+      background: rgba(255, 251, 255, 0.94);
+      border-bottom: 1px solid rgba(155, 130, 210, 0.14);
+      box-shadow: 0 4px 18px rgba(139, 114, 190, 0.06);
+      isolation: isolate;
+      -webkit-backface-visibility: hidden;
+      backface-visibility: hidden;
     }
 
     .yt-header-inner {
@@ -542,26 +149,15 @@
       flex-wrap: wrap;
     }
 
-    .brand-lockup {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-    }
-
+    .brand-lockup { display: inline-flex; align-items: center; gap: 8px; }
     .brand-badge {
       width: 36px;
       height: 36px;
       border-radius: 12px;
       display: inline-flex;
-      filter: drop-shadow(0 4px 10px rgba(255, 107, 157, 0.3));
       flex-shrink: 0;
     }
-
-    .brand-badge svg {
-      width: 100%;
-      height: 100%;
-      display: block;
-    }
+    .brand-badge svg { width: 100%; height: 100%; display: block; }
 
     .app-title {
       margin: 0;
@@ -582,14 +178,6 @@
       color: transparent;
       font-size: 22px;
       margin-left: 1px;
-      transform-origin: center bottom;
-      animation: logoQPulse 2.8s ease-in-out infinite;
-    }
-
-    .logo-q-pulse {
-      transform-box: fill-box;
-      transform-origin: center;
-      animation: logoQPulse 2.8s ease-in-out infinite;
     }
 
     .status-pills {
@@ -609,10 +197,9 @@
       gap: 6px;
       padding: 5px 11px;
       border-radius: var(--radius-pill);
-      background: var(--glass-bg-strong);
-      border: 1px solid var(--glass-stroke);
+      background: var(--card-bg-strong);
+      border: 1px solid var(--card-stroke);
       white-space: nowrap;
-      transition: transform 200ms var(--spring), background-color 150ms ease;
     }
 
     .user-pill {
@@ -621,7 +208,6 @@
       color: #B83264;
       border-color: rgba(255, 107, 157, 0.25);
     }
-
     .quota-pill.cooldown {
       background: #FFF1D6;
       color: #B45309;
@@ -629,53 +215,33 @@
     }
 
     /* Search Bar */
-    .yt-search-area {
-      position: relative;
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      width: 100%;
-    }
-
+    .yt-search-area { position: relative; display: flex; align-items: center; gap: 8px; width: 100%; z-index: 85; }
     .yt-search-box {
       position: relative;
       flex: 1;
+      min-width: 0;
       display: flex;
       align-items: center;
-      background: var(--glass-bg-strong);
-      border: 1.5px solid var(--glass-stroke);
+      background: #FFFFFF;
+      border: 1.5px solid var(--card-stroke);
       border-radius: var(--radius-pill);
-      transition: border-color 260ms var(--liquid), box-shadow 320ms var(--liquid), transform 340ms var(--droplet);
+      transition: border-color 180ms ease, box-shadow 180ms ease;
     }
-
     .yt-search-box:focus-within {
       border-color: var(--pink);
-      box-shadow: 0 0 0 5px rgba(255, 107, 157, 0.14), 0 8px 20px rgba(255, 107, 157, 0.1);
-      transform: translateY(-1px) scale(1.008);
+      box-shadow: 0 0 0 4px rgba(255, 107, 157, 0.14);
     }
-
-    .yt-search-icon {
-      display: inline-flex;
-      align-items: center;
-      padding-left: 14px;
-      color: var(--pink);
-      pointer-events: none;
+    .yt-search-icon { display: inline-flex; align-items: center; padding-left: 14px; color: var(--pink); pointer-events: none; flex-shrink: 0; }
+    .yt-search-input { width: 100%; min-width: 0; border: none; background: transparent; padding: 9px 8px 9px 10px; font-size: 14px; color: var(--ink); outline: none; }
+    .yt-search-input::placeholder { color: #A297BC; }
+    .yt-search-input::-webkit-search-cancel-button,
+    .yt-search-input::-webkit-search-decoration,
+    .yt-search-input::-webkit-search-results-button,
+    .yt-search-input::-webkit-search-results-decoration {
+      -webkit-appearance: none;
+      appearance: none;
+      display: none;
     }
-
-    .yt-search-input {
-      width: 100%;
-      border: none;
-      background: transparent;
-      padding: 9px 8px 9px 10px;
-      font-size: 14px;
-      color: var(--ink);
-      outline: none;
-    }
-
-    .yt-search-input::placeholder {
-      color: #A297BC;
-    }
-
     .yt-search-clear {
       border: none;
       background: transparent;
@@ -687,12 +253,9 @@
       align-items: center;
       justify-content: center;
       cursor: pointer;
+      flex-shrink: 0;
     }
-
-    .yt-search-clear[hidden] {
-      display: none;
-    }
-
+    .yt-search-clear[hidden] { display: none; }
     .yt-search-submit {
       border: none;
       background: linear-gradient(135deg, var(--pink), #FF85B3);
@@ -704,11 +267,6 @@
       border-radius: var(--radius-pill);
       cursor: pointer;
       flex-shrink: 0;
-      transition: transform 200ms var(--spring), opacity 150ms ease;
-    }
-
-    .yt-search-submit:hover {
-      transform: scale(1.04);
     }
 
     /* Buttons */
@@ -723,75 +281,30 @@
       font-size: 13px;
       font-weight: 700;
       cursor: pointer;
-      transition: transform 220ms var(--spring), background-color 150ms ease, box-shadow 150ms ease, opacity 150ms ease;
+      transition: opacity 150ms ease, background-color 150ms ease, transform 120ms ease;
       white-space: nowrap;
       user-select: none;
+      -webkit-tap-highlight-color: transparent;
     }
-
-    .btn:hover:not(:disabled) {
-      transform: translateY(-2px);
-    }
-
-    .btn:active:not(:disabled) {
-      transform: scale(0.92);
-    }
-
+    .btn:active:not(:disabled) { transform: scale(0.96); }
     .btn-primary {
       background: linear-gradient(135deg, var(--pink), #FF85B3);
       color: #FFFFFF;
-      box-shadow: 0 6px 16px rgba(255, 107, 157, 0.3);
+      box-shadow: 0 4px 12px rgba(255, 107, 157, 0.25);
     }
-
-    .btn-primary:disabled {
-      opacity: 0.45;
-      cursor: not-allowed;
-      box-shadow: none;
-    }
-
-    .btn-soft {
-      background: var(--glass-bg-strong);
-      border-color: var(--glass-stroke);
-      color: var(--ink);
-    }
-
-    .btn-soft:hover:not(:disabled) {
-      background: var(--lavender-soft);
-    }
+    .btn-primary:disabled { opacity: 0.45; cursor: not-allowed; box-shadow: none; }
+    .btn-soft { background: var(--card-bg-strong); border-color: var(--card-stroke); color: var(--ink); }
+    .btn-soft:hover:not(:disabled) { background: var(--lavender-soft); }
 
     .btn-sync-sm {
       padding: 5px 11px;
       font-size: 12px;
-      background: rgba(255, 255, 255, 0.72);
-      border: 1px solid var(--glass-stroke);
+      background: #FFFFFF;
+      border: 1px solid var(--card-stroke);
       color: var(--ink);
+      font-variant-numeric: tabular-nums;
     }
-
-    .btn-sync-sm:hover {
-      background: var(--mint-soft);
-      color: #047857;
-      border-color: rgba(16, 185, 129, 0.3);
-    }
-
-    .btn-beat-sm {
-      padding: 5px 11px;
-      font-size: 12px;
-      background: rgba(255, 255, 255, 0.72);
-      border: 1px solid var(--glass-stroke);
-      color: var(--ink);
-    }
-
-    .btn-beat-sm:hover {
-      background: var(--lavender-soft);
-      color: #5C4FD6;
-      border-color: rgba(139, 124, 255, 0.35);
-    }
-
-    .btn-beat-sm.active {
-      background: linear-gradient(135deg, var(--pink), var(--lavender));
-      color: #FFFFFF;
-      border-color: transparent;
-      box-shadow: 0 4px 14px rgba(139, 124, 255, 0.32);
-    }
+    .btn-sync-sm:hover { background: var(--mint-soft); color: #047857; border-color: rgba(16, 185, 129, 0.3); }
 
     .sync-dot {
       width: 7px;
@@ -800,14 +313,8 @@
       background: var(--mint);
       display: inline-block;
     }
-
-    .sync-dot.nudging {
-      background: #F59E0B;
-    }
-
-    .sync-dot.drifting {
-      background: var(--danger);
-    }
+    .sync-dot.nudging { background: #F59E0B; }
+    .sync-dot.drifting { background: var(--danger); }
 
     .icon-btn {
       display: inline-flex;
@@ -820,50 +327,29 @@
       background: var(--lavender-soft);
       color: var(--ink);
       cursor: pointer;
-      transition: transform 220ms var(--spring), background-color 150ms ease;
       flex-shrink: 0;
     }
-
-    .icon-btn:hover {
-      background: var(--pink-soft);
-      color: var(--pink);
-    }
+    .icon-btn:hover { background: var(--pink-soft); color: var(--pink); }
 
     /* Search Popover */
     .search-popover {
       position: absolute;
-      top: calc(100% + 10px);
+      top: calc(100% + 8px);
       left: 0;
       right: 0;
-      z-index: 60;
-      border-radius: 22px;
-      background: rgba(255, 255, 255, 0.94);
-      backdrop-filter: blur(22px) saturate(150%);
-      -webkit-backdrop-filter: blur(22px) saturate(150%);
-      border: 1.5px solid #FFFFFF;
-      box-shadow: 0 20px 48px rgba(120, 96, 175, 0.18);
-      padding: 14px;
+      z-index: 95;
+      border-radius: 20px;
+      background: #FFFFFF;
+      border: 1.5px solid rgba(155, 130, 210, 0.22);
+      box-shadow: 0 18px 42px rgba(96, 74, 150, 0.2);
+      padding: 12px;
       display: flex;
       flex-direction: column;
-      gap: 10px;
-      animation: popIn 260ms var(--liquid);
+      gap: 8px;
+      max-height: min(62vh, 380px);
+      overflow: hidden;
     }
-
-    .search-popover[hidden] {
-      display: none;
-    }
-
-    @keyframes popIn {
-      0% {
-        opacity: 0;
-        transform: translateY(-10px) scale(0.95, 0.9);
-      }
-
-      100% {
-        opacity: 1;
-        transform: translateY(0) scale(1, 1);
-      }
-    }
+    .search-popover[hidden] { display: none; }
 
     .popover-head {
       display: flex;
@@ -871,14 +357,9 @@
       justify-content: space-between;
       gap: 8px;
       padding: 0 4px;
+      flex-shrink: 0;
     }
-
-    .popover-label {
-      font-size: 12px;
-      font-weight: 700;
-      color: var(--muted);
-    }
-
+    .popover-label { font-size: 12px; font-weight: 700; color: var(--muted); }
     .cache-badge {
       font-size: 11px;
       font-weight: 700;
@@ -886,86 +367,54 @@
       background: #DCFCE7;
       padding: 2px 8px;
       border-radius: var(--radius-pill);
+      flex-shrink: 0;
     }
-
-    .cache-badge[hidden] {
-      display: none;
-    }
+    .cache-badge[hidden] { display: none; }
 
     .search-results {
       list-style: none;
       margin: 0;
       padding: 0;
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-      max-height: 320px;
+      display: block;
+      flex: 1 1 auto;
+      min-height: 0;
       overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      overscroll-behavior: contain;
     }
-
     .search-row {
       display: flex;
       align-items: center;
       gap: 10px;
-      padding: 6px;
+      padding: 7px 8px;
+      margin-bottom: 6px;
       border-radius: 14px;
-      transition: background-color 220ms var(--liquid), transform 320ms var(--droplet);
-      animation: rowFluidIn 340ms var(--liquid) both;
+      background: #FFFFFF;
+      border: 1.5px solid transparent;
     }
-
-    .search-row:hover {
-      background: #F9F5FF;
-      transform: translateX(4px);
+    .search-row:last-child { margin-bottom: 0; }
+    @media (hover: hover) {
+      .search-row:hover { background: #F9F5FF; }
     }
-
+    /* Keyboard-selected song highlight */
+    .search-row.kb-selected {
+      background: #FFF1F7;
+      border-color: var(--pink);
+      box-shadow: 0 0 0 3px rgba(255, 107, 157, 0.14);
+    }
     .search-thumb {
-      width: 88px;
-      aspect-ratio: 16 / 9;
+      width: 84px;
+      height: 48px;
       border-radius: 10px;
       overflow: hidden;
       flex-shrink: 0;
       background: #EDE9FE;
     }
-
-    .search-thumb img {
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-      display: block;
-    }
-
-    .search-info {
-      flex: 1;
-      min-width: 0;
-      display: flex;
-      flex-direction: column;
-      gap: 2px;
-    }
-
-    .search-title {
-      margin: 0;
-      font-size: 13px;
-      font-weight: 700;
-      color: var(--ink);
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-
-    .search-meta {
-      margin: 0;
-      font-size: 12px;
-      color: var(--muted);
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-
-    .btn-queue-sm {
-      padding: 6px 12px;
-      font-size: 12px;
-      flex-shrink: 0;
-    }
+    .search-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .search-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+    .search-title { margin: 0; font-size: 13px; font-weight: 700; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .search-meta { margin: 0; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .btn-queue-sm { padding: 6px 12px; font-size: 12px; flex-shrink: 0; }
 
     /* Main Watch Layout */
     .watch-shell {
@@ -974,7 +423,7 @@
       max-width: 1160px;
       margin: 0 auto;
       padding: 16px;
-      padding-bottom: 36px;
+      padding-bottom: 56px;
       display: grid;
       grid-template-columns: 1fr;
       gap: 20px;
@@ -988,29 +437,25 @@
       min-width: 0;
     }
 
-    .section-header-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      margin-bottom: 10px;
+    .section-header-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+    .section-header { margin: 0; font-size: 16px; font-weight: 800; color: var(--ink); }
+    .section-sub-badge {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--muted);
+      background: rgba(255, 255, 255, 0.72);
+      border: 1px solid var(--card-stroke);
+      padding: 3px 9px;
+      border-radius: var(--radius-pill);
     }
 
-    .section-header {
-      margin: 0;
-      font-size: 16px;
-      font-weight: 800;
-      color: var(--ink);
-    }
-
-    /* Seamless Blended Playback Card */
+    /* Playback Card */
     .now-playing-card {
       border-radius: var(--radius-card);
       padding: 16px;
       display: flex;
       flex-direction: column;
       gap: 14px;
-      animation: liquidRiseIn 620ms var(--liquid) 60ms both;
     }
 
     .player-stage {
@@ -1019,25 +464,13 @@
       aspect-ratio: 16 / 9;
       border-radius: 18px;
       overflow: hidden;
-      background: radial-gradient(circle at 22% 20%, rgba(255, 224, 238, 0.45), transparent 55%),
-        radial-gradient(circle at 80% 80%, rgba(215, 236, 255, 0.48), transparent 58%),
-        rgba(255, 255, 255, 0.24);
-      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.48);
+      background: linear-gradient(135deg, rgba(255, 224, 238, 0.55), rgba(215, 236, 255, 0.55));
+      border: 1px solid rgba(255, 255, 255, 0.7);
     }
 
-    #yt-player-host {
-      width: 100%;
-      height: 100%;
-    }
+    #yt-player-host { width: 100%; height: 100%; }
+    #yt-player-host iframe { width: 100%; height: 100%; border: 0; display: block; }
 
-    #yt-player-host iframe {
-      width: 100%;
-      height: 100%;
-      border: 0;
-      display: block;
-    }
-
-    /* Non-owner shield so only song owner controls YouTube playback bar */
     .viewer-shield {
       position: absolute;
       inset: 0;
@@ -1050,52 +483,18 @@
       position: absolute;
       inset: 0;
       z-index: 10;
-      background: rgba(46, 37, 69, 0.28);
-      backdrop-filter: blur(4px);
+      background: rgba(46, 37, 69, 0.34);
       display: flex;
       align-items: center;
       justify-content: center;
       padding: 16px;
     }
+    .tap-unmute-overlay[hidden] { display: none; }
 
-    .tap-unmute-overlay[hidden] {
-      display: none;
-    }
-
-    .np-meta-block {
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-      padding: 0 2px;
-    }
-
-    .np-title-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      flex-wrap: wrap;
-    }
-
-    .np-title {
-      margin: 0;
-      font-size: 18px;
-      font-weight: 800;
-      color: var(--ink);
-      line-height: 1.35;
-      min-width: 0;
-      flex: 1 1 auto;
-    }
-
-    .np-channel-right {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      min-width: 0;
-      flex-shrink: 0;
-      max-width: 100%;
-    }
-
+    .np-meta-block { display: flex; flex-direction: column; gap: 10px; padding: 0 2px; }
+    .np-title-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+    .np-title { margin: 0; font-size: 18px; font-weight: 800; color: var(--ink); line-height: 1.35; min-width: 0; flex: 1 1 auto; }
+    .np-channel-right { display: inline-flex; align-items: center; gap: 8px; min-width: 0; flex-shrink: 0; max-width: 100%; }
     .channel-avatar {
       width: 28px;
       height: 28px;
@@ -1109,32 +508,9 @@
       justify-content: center;
       flex-shrink: 0;
     }
-
-    .np-channel {
-      margin: 0;
-      font-size: 13px;
-      font-weight: 700;
-      color: var(--muted);
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-
-    .np-added-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      flex-wrap: wrap;
-    }
-
-    .np-actions-right {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      flex-wrap: wrap;
-    }
-
+    .np-channel { margin: 0; font-size: 13px; font-weight: 700; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .np-added-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+    .np-actions-right { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
     .added-by-chip {
       display: inline-flex;
       align-items: center;
@@ -1146,12 +522,10 @@
       font-size: 12px;
       font-weight: 700;
     }
-
     .added-by-chip.autodj {
       background: linear-gradient(135deg, #FFE4EE, #E0E7FF);
       color: #9D174D;
     }
-
     .owner-hint {
       font-size: 11px;
       font-weight: 600;
@@ -1165,8 +539,8 @@
       gap: 8px;
       padding: 4px 12px 4px 6px;
       border-radius: var(--radius-pill);
-      background: rgba(255, 255, 255, 0.72);
-      border: 1px solid var(--glass-stroke);
+      background: #FFFFFF;
+      border: 1px solid var(--card-stroke);
     }
 
     .volume-mute-btn {
@@ -1182,14 +556,8 @@
       font-size: 13px;
       cursor: pointer;
       padding: 0;
-      transition: transform 200ms var(--spring), background-color 150ms ease;
     }
-
-    .volume-mute-btn:hover {
-      background: var(--pink);
-      color: #FFFFFF;
-      transform: scale(1.08);
-    }
+    .volume-mute-btn:hover { background: var(--pink); color: #FFFFFF; }
 
     .volume-slider {
       -webkit-appearance: none;
@@ -1201,7 +569,6 @@
       outline: none;
       cursor: pointer;
     }
-
     .volume-slider::-webkit-slider-thumb {
       -webkit-appearance: none;
       appearance: none;
@@ -1212,13 +579,7 @@
       border: 2.5px solid var(--pink);
       box-shadow: 0 2px 6px rgba(255, 107, 157, 0.35);
       cursor: pointer;
-      transition: transform 160ms var(--spring);
     }
-
-    .volume-slider::-webkit-slider-thumb:hover {
-      transform: scale(1.18);
-    }
-
     .volume-slider::-moz-range-thumb {
       width: 15px;
       height: 15px;
@@ -1259,7 +620,6 @@
       display: flex;
       flex-direction: column;
       gap: 12px;
-      animation: liquidRiseIn 660ms var(--liquid) 100ms both;
     }
 
     .chat-messages {
@@ -1269,8 +629,9 @@
       max-height: 340px;
       min-height: 180px;
       overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      overscroll-behavior: contain;
       padding: 4px 4px 6px;
-      scroll-behavior: smooth;
     }
 
     .chat-empty {
@@ -1287,9 +648,10 @@
       align-items: flex-start;
       gap: 3px;
       max-width: 84%;
-      animation: rowFluidIn 260ms var(--liquid) both;
+      flex-shrink: 0;
+      content-visibility: auto;
+      contain-intrinsic-size: auto 64px;
     }
-
     .chat-msg.mine {
       align-self: flex-end;
       align-items: flex-end;
@@ -1302,26 +664,14 @@
       padding: 0 4px;
       font-size: 11px;
     }
-
-    .chat-sender {
-      font-weight: 800;
-      color: #6B5CE7;
-    }
-
-    .chat-msg.mine .chat-sender {
-      color: #B83264;
-    }
-
-    .chat-time {
-      font-weight: 600;
-      color: var(--muted);
-      font-variant-numeric: tabular-nums;
-    }
+    .chat-sender { font-weight: 800; color: #6B5CE7; }
+    .chat-msg.mine .chat-sender { color: #B83264; }
+    .chat-time { font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
 
     .chat-bubble {
-      background: rgba(255, 255, 255, 0.84);
-      border: 1px solid rgba(255, 255, 255, 0.9);
-      box-shadow: 0 4px 14px rgba(139, 114, 190, 0.08);
+      background: #FFFFFF;
+      border: 1px solid rgba(155, 130, 210, 0.14);
+      box-shadow: 0 3px 10px rgba(139, 114, 190, 0.06);
       border-radius: 18px 18px 18px 6px;
       padding: 8px 12px;
       color: var(--ink);
@@ -1332,17 +682,13 @@
       flex-direction: column;
       gap: 7px;
     }
-
     .chat-msg.mine .chat-bubble {
-      background: linear-gradient(135deg, rgba(255, 107, 157, 0.16), rgba(139, 124, 255, 0.16));
+      background: linear-gradient(135deg, #FFEBF2, #EFEAFF);
       border-color: rgba(255, 107, 157, 0.25);
       border-radius: 18px 18px 6px 18px;
     }
 
-    .chat-text {
-      margin: 0;
-      white-space: pre-wrap;
-    }
+    .chat-text { margin: 0; white-space: pre-wrap; }
 
     .chat-media-img {
       display: block;
@@ -1371,14 +717,10 @@
       gap: 10px;
       padding: 8px 10px;
       border-radius: 14px;
-      background: rgba(255, 255, 255, 0.78);
-      border: 1px solid var(--glass-stroke);
+      background: #FFFFFF;
+      border: 1px solid var(--card-stroke);
     }
-
-    .chat-attachment-preview[hidden] {
-      display: none;
-    }
-
+    .chat-attachment-preview[hidden] { display: none; }
     .chat-preview-thumb {
       width: 52px;
       height: 52px;
@@ -1387,7 +729,6 @@
       background: #EDE9FE;
       flex-shrink: 0;
     }
-
     .chat-preview-info {
       flex: 1;
       min-width: 0;
@@ -1399,18 +740,14 @@
       text-overflow: ellipsis;
     }
 
-    .chat-form {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-    }
+    .chat-form { display: flex; align-items: center; gap: 8px; }
 
     .chat-media-btn {
       width: 38px;
       height: 38px;
       border-radius: var(--radius-pill);
-      border: 1px solid var(--glass-stroke);
-      background: var(--glass-bg-strong);
+      border: 1px solid var(--card-stroke);
+      background: #FFFFFF;
       color: var(--pink);
       display: inline-flex;
       align-items: center;
@@ -1418,54 +755,39 @@
       cursor: pointer;
       flex-shrink: 0;
       font-size: 16px;
-      transition: transform 200ms var(--spring), background-color 150ms ease;
     }
-
-    .chat-media-btn:hover {
-      background: var(--pink-soft);
-      transform: scale(1.06);
-    }
+    .chat-media-btn:hover { background: var(--pink-soft); }
 
     .chat-input {
       flex: 1;
       min-width: 0;
-      border: 1.5px solid var(--glass-stroke);
-      background: var(--glass-bg-strong);
+      border: 1.5px solid var(--card-stroke);
+      background: #FFFFFF;
       border-radius: var(--radius-pill);
       padding: 9px 14px;
-      font-size: 13.5px;
+      font-size: 14px;
       color: var(--ink);
       outline: none;
-      transition: border-color 220ms ease, box-shadow 220ms ease;
     }
-
     .chat-input:focus {
       border-color: var(--pink);
-      box-shadow: 0 0 0 4px rgba(255, 107, 157, 0.14);
+      box-shadow: 0 0 0 3px rgba(255, 107, 157, 0.14);
     }
-
-    .chat-input::placeholder {
-      color: #A297BC;
-    }
+    .chat-input::placeholder { color: #A297BC; }
 
     /* Lightbox for full-size chat images */
     .lightbox-backdrop {
       position: fixed;
       inset: 0;
       z-index: 220;
-      background: rgba(28, 22, 42, 0.78);
-      backdrop-filter: blur(8px);
+      background: rgba(28, 22, 42, 0.84);
       display: flex;
       align-items: center;
       justify-content: center;
       padding: 20px;
       cursor: zoom-out;
     }
-
-    .lightbox-backdrop[hidden] {
-      display: none;
-    }
-
+    .lightbox-backdrop[hidden] { display: none; }
     .lightbox-backdrop img {
       max-width: 94vw;
       max-height: 88vh;
@@ -1474,35 +796,20 @@
     }
 
     /* Up Next Queue */
-    .queue-panel {
-      border-radius: var(--radius-card);
-      padding: 16px;
-      animation: liquidRiseIn 680ms var(--liquid) 130ms both;
-    }
-
-    .queue-list {
-      list-style: none;
-      margin: 0;
-      padding: 0;
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-    }
-
+    .queue-panel { border-radius: var(--radius-card); padding: 16px; }
+    .queue-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
     .queue-item {
       display: flex;
       align-items: center;
       gap: 10px;
       padding: 6px;
       border-radius: 16px;
-      transition: background-color 240ms var(--liquid), transform 340ms var(--droplet), box-shadow 260ms var(--liquid);
+      content-visibility: auto;
+      contain-intrinsic-size: auto 66px;
     }
-
-    .queue-item:hover {
-      background: rgba(255, 255, 255, 0.56);
-      transform: translateX(4px);
+    @media (hover: hover) {
+      .queue-item:hover { background: rgba(255, 255, 255, 0.65); }
     }
-
     .queue-num {
       width: 22px;
       height: 22px;
@@ -1516,62 +823,13 @@
       font-weight: 800;
       flex-shrink: 0;
     }
-
-    .queue-thumb {
-      width: 92px;
-      aspect-ratio: 16 / 9;
-      border-radius: 10px;
-      overflow: hidden;
-      flex-shrink: 0;
-      background: #EDE9FE;
-    }
-
-    .queue-thumb img {
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-      display: block;
-    }
-
-    .queue-info {
-      flex: 1;
-      min-width: 0;
-      display: flex;
-      flex-direction: column;
-      gap: 2px;
-    }
-
-    .queue-title {
-      margin: 0;
-      font-size: 14px;
-      font-weight: 700;
-      color: var(--ink);
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-
-    .queue-channel {
-      margin: 0;
-      font-size: 12px;
-      color: var(--muted);
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-
-    .queue-owner {
-      display: inline-block;
-      margin-top: 2px;
-      font-size: 11px;
-      font-weight: 700;
-      color: #B83264;
-    }
-
-    .queue-owner.other {
-      color: #6B5CE7;
-    }
-
+    .queue-thumb { width: 92px; height: 52px; border-radius: 10px; overflow: hidden; flex-shrink: 0; background: #EDE9FE; }
+    .queue-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .queue-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+    .queue-title { margin: 0; font-size: 14px; font-weight: 700; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .queue-channel { margin: 0; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .queue-owner { display: inline-block; margin-top: 2px; font-size: 11px; font-weight: 700; color: #B83264; }
+    .queue-owner.other { color: #6B5CE7; }
     .queue-remove {
       width: 30px;
       height: 30px;
@@ -1584,143 +842,112 @@
       justify-content: center;
       cursor: pointer;
       flex-shrink: 0;
-      transition: transform 220ms var(--spring), background-color 150ms ease, color 150ms ease;
     }
+    .queue-remove:hover:not(:disabled) { background: var(--danger); color: #FFFFFF; }
+    .queue-remove:disabled { opacity: 0.4; cursor: not-allowed; }
+    .queue-empty { padding: 14px 4px; color: var(--muted); font-size: 13px; text-align: center; }
 
-    .queue-remove:hover:not(:disabled) {
-      background: var(--danger);
-      color: #FFFFFF;
-      transform: scale(1.1) rotate(8deg);
+    /* Keyboard Shortcut Bar & Lightweight Toast (for Keyboard-Only Bus Screens) */
+    .kb-bar {
+      max-width: 1160px;
+      margin: 0 auto 20px;
+      padding: 0 16px;
     }
-
-    .queue-remove:disabled {
-      opacity: 0.4;
-      cursor: not-allowed;
-    }
-
-    .queue-empty {
-      padding: 14px 4px;
+    .kb-bar-inner {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 8px 14px;
+      padding: 8px 14px;
+      border-radius: 16px;
+      background: rgba(255, 255, 255, 0.72);
+      border: 1px solid var(--card-stroke);
+      font-size: 12px;
+      font-weight: 600;
       color: var(--muted);
-      font-size: 13px;
-      text-align: center;
     }
-
-    /* Flying mini pill */
-    .flying-queue-pill {
-      position: fixed;
-      z-index: 200;
-      pointer-events: none;
+    .kb-hint {
       display: inline-flex;
       align-items: center;
-      gap: 7px;
-      padding: 7px 14px;
-      border-radius: var(--radius-pill);
-      background: linear-gradient(135deg, var(--pink), var(--lavender));
-      color: #FFFFFF;
-      font-size: 12px;
-      font-weight: 800;
-      box-shadow: 0 10px 26px rgba(255, 107, 157, 0.42);
+      gap: 5px;
       white-space: nowrap;
-      max-width: 280px;
-      overflow: hidden;
-      text-overflow: ellipsis;
     }
+    .kbd {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 22px;
+      padding: 1px 6px;
+      border-radius: 6px;
+      background: #FFFFFF;
+      border: 1px solid rgba(155, 130, 210, 0.32);
+      box-shadow: 0 1px 0 rgba(155, 130, 210, 0.22);
+      color: var(--ink);
+      font-size: 11px;
+      font-weight: 800;
+      font-family: inherit;
+    }
+    @media (hover: none) and (pointer: coarse) {
+      .kb-bar { display: none; }
+    }
+
+    .kb-toast {
+      position: fixed;
+      left: 50%;
+      bottom: 22px;
+      transform: translateX(-50%);
+      z-index: 240;
+      padding: 8px 16px;
+      border-radius: var(--radius-pill);
+      background: rgba(46, 37, 69, 0.92);
+      color: #FFFFFF;
+      font-size: 13px;
+      font-weight: 700;
+      box-shadow: 0 10px 26px rgba(46, 37, 69, 0.28);
+      pointer-events: none;
+      white-space: nowrap;
+    }
+    .kb-toast[hidden] { display: none; }
 
     /* Modals */
     .modal-backdrop {
       position: fixed;
       inset: 0;
-      background: rgba(46, 37, 69, 0.32);
-      backdrop-filter: blur(10px);
-      -webkit-backdrop-filter: blur(10px);
+      background: rgba(46, 37, 69, 0.38);
       display: flex;
       align-items: flex-end;
       justify-content: center;
-      z-index: 100;
+      z-index: 120;
       opacity: 0;
       pointer-events: none;
-      transition: opacity 180ms ease;
+      transition: opacity 160ms ease;
     }
-
-    .modal-backdrop.open {
-      opacity: 1;
-      pointer-events: auto;
-    }
-
+    .modal-backdrop.open { opacity: 1; pointer-events: auto; }
     .modal-sheet {
       width: 100%;
       max-width: 460px;
-      background: rgba(255, 255, 255, 0.95);
-      border: 2px solid #FFFFFF;
+      background: #FFFFFF;
+      border: 1.5px solid rgba(255, 255, 255, 0.9);
       border-bottom: none;
-      border-radius: 28px 28px 0 0;
-      box-shadow: 0 24px 60px rgba(96, 74, 150, 0.24);
+      border-radius: 26px 26px 0 0;
+      box-shadow: 0 20px 50px rgba(96, 74, 150, 0.22);
       padding: 20px;
       display: flex;
       flex-direction: column;
       gap: 16px;
-      transform: translateY(24px) scale(0.97);
-      transition: transform 280ms var(--spring);
+      transform: translateY(18px);
+      transition: transform 200ms var(--ease-smooth);
     }
-
-    .modal-backdrop.open .modal-sheet {
-      transform: translateY(0) scale(1);
-    }
-
-    .modal-header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-    }
-
-    .modal-title {
-      margin: 0;
-      font-size: 18px;
-      font-weight: 800;
-      color: var(--ink);
-    }
-
-    .welcome-hero {
-      text-align: center;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 8px;
-    }
-
-    .welcome-icon {
-      width: 68px;
-      height: 68px;
-      border-radius: 22px;
-      filter: drop-shadow(0 10px 20px rgba(255, 107, 157, 0.3));
-    }
-
-    .welcome-sub {
-      margin: 0;
-      font-size: 13px;
-      color: var(--muted);
-      max-width: 320px;
-    }
-
-    .form-stack {
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-    }
-
-    .field {
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-    }
-
-    .field label {
-      font-size: 12px;
-      font-weight: 700;
-      color: var(--muted);
-    }
-
+    .modal-backdrop.open .modal-sheet { transform: translateY(0); }
+    .modal-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .modal-title { margin: 0; font-size: 18px; font-weight: 800; color: var(--ink); }
+    .welcome-hero { text-align: center; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+    .welcome-icon { width: 64px; height: 64px; border-radius: 20px; }
+    .welcome-sub { margin: 0; font-size: 13px; color: var(--muted); max-width: 320px; }
+    .form-stack { display: flex; flex-direction: column; gap: 12px; }
+    .field { display: flex; flex-direction: column; gap: 6px; }
+    .field label { font-size: 12px; font-weight: 700; color: var(--muted); }
     .input {
       width: 100%;
       background: #F8F5FF;
@@ -1730,135 +957,30 @@
       font-size: 14px;
       color: var(--ink);
     }
-
-    .input:focus {
-      outline: none;
-      background: #FFFFFF;
-      border-color: var(--pink);
-      box-shadow: 0 0 0 4px rgba(255, 107, 157, 0.14);
-    }
-
-    .preview-strip {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      background: #F8F5FF;
-      border: 1.5px solid #E5DDF7;
-      border-radius: 14px;
-      padding: 8px;
-    }
-
-    .preview-strip[hidden] {
-      display: none;
-    }
-
-    .preview-thumb {
-      width: 80px;
-      aspect-ratio: 16 / 9;
-      border-radius: 8px;
-      object-fit: cover;
-      flex-shrink: 0;
-      background: #EDE9FE;
-    }
-
-    .preview-text {
-      font-size: 12px;
-      font-weight: 700;
-      color: var(--ink);
-      min-width: 0;
-    }
-
-    .form-error {
-      margin: 0;
-      font-size: 12px;
-      font-weight: 700;
-      color: var(--danger);
-      background: var(--danger-soft);
-      padding: 8px 12px;
-      border-radius: 12px;
-    }
-
-    .form-error[hidden] {
-      display: none;
-    }
-
-    .modal-actions {
-      display: flex;
-      align-items: center;
-      justify-content: flex-end;
-      gap: 8px;
-    }
+    .input:focus { outline: none; background: #FFFFFF; border-color: var(--pink); box-shadow: 0 0 0 3px rgba(255, 107, 157, 0.14); }
+    .preview-strip { display: flex; align-items: center; gap: 10px; background: #F8F5FF; border: 1.5px solid #E5DDF7; border-radius: 14px; padding: 8px; }
+    .preview-strip[hidden] { display: none; }
+    .preview-thumb { width: 80px; height: 45px; border-radius: 8px; object-fit: cover; flex-shrink: 0; background: #EDE9FE; }
+    .preview-text { font-size: 12px; font-weight: 700; color: var(--ink); min-width: 0; }
+    .form-error { margin: 0; font-size: 12px; font-weight: 700; color: var(--danger); background: var(--danger-soft); padding: 8px 12px; border-radius: 12px; }
+    .form-error[hidden] { display: none; }
+    .modal-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
 
     @media (min-width: 720px) {
-      .yt-header-inner {
-        flex-wrap: nowrap;
-      }
-
-      .brand-bar {
-        flex: 0 0 auto;
-      }
-
-      .yt-search-area {
-        flex: 1 1 420px;
-        max-width: 520px;
-        margin: 0 auto;
-      }
-
-      .modal-backdrop {
-        align-items: center;
-        padding: 16px;
-      }
-
-      .modal-sheet {
-        border-bottom: 2px solid #FFFFFF;
-        border-radius: 28px;
-        padding: 24px;
-      }
+      .yt-header-inner { flex-wrap: nowrap; }
+      .brand-bar { flex: 0 0 auto; }
+      .yt-search-area { flex: 1 1 420px; max-width: 520px; margin: 0 auto; }
+      .modal-backdrop { align-items: center; padding: 16px; }
+      .modal-sheet { border-bottom: 1.5px solid rgba(255, 255, 255, 0.9); border-radius: 26px; padding: 24px; }
     }
 
     @media (min-width: 960px) {
-      .watch-shell {
-        padding: 24px 16px;
-        grid-template-columns: minmax(0, 1fr) 375px;
-        gap: 24px;
-      }
-
-      .queue-panel {
-        position: sticky;
-        top: 78px;
-      }
-    }
-
-    @media (prefers-reduced-motion: reduce) {
-
-      .logo-q-pulse,
-      .app-title-q,
-      .blob,
-      .beat-ring,
-      .live-beat-ring {
-        animation: none !important;
-      }
+      .watch-shell { padding: 24px 16px; grid-template-columns: minmax(0, 1fr) 375px; gap: 24px; }
+      .queue-panel { position: sticky; top: 78px; }
     }
   </style>
 </head>
-
 <body>
-  <div class="bg-blobs" aria-hidden="true">
-    <div class="blob blob-1"></div>
-    <div class="blob blob-2"></div>
-    <div class="blob blob-3"></div>
-  </div>
-
-  <!-- Ambient Beat Ripples (Fallback) -->
-  <div class="beat-ripples" aria-hidden="true">
-    <div class="beat-ring"></div>
-    <div class="beat-ring"></div>
-    <div class="beat-ring"></div>
-  </div>
-
-  <!-- Real-Time Tab Audio Beat Layer -->
-  <div class="live-beat-layer" id="live-beat-layer" aria-hidden="true"></div>
-
   <!-- Header -->
   <header class="yt-header">
     <div class="yt-header-inner">
@@ -1868,22 +990,18 @@
             <svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
               <defs>
                 <linearGradient id="termq-grad-sm" x1="6" y1="4" x2="58" y2="60" gradientUnits="userSpaceOnUse">
-                  <stop offset="0%" stop-color="#FF6B9D" />
-                  <stop offset="55%" stop-color="#C07BFF" />
-                  <stop offset="100%" stop-color="#60A5FA" />
+                  <stop offset="0%" stop-color="#FF6B9D"/>
+                  <stop offset="55%" stop-color="#C07BFF"/>
+                  <stop offset="100%" stop-color="#60A5FA"/>
                 </linearGradient>
               </defs>
-              <rect x="2" y="2" width="60" height="60" rx="18" fill="url(#termq-grad-sm)" />
-              <ellipse cx="22" cy="14" rx="14" ry="7" fill="rgba(255,255,255,0.22)" />
-              <g class="logo-q-pulse">
-                <circle cx="30" cy="33" r="15" stroke="#FFFFFF" stroke-width="6.5" />
-                <path d="M40 43L48 51" stroke="#FFFFFF" stroke-width="6.5" stroke-linecap="round" />
-                <path
-                  d="M27 27.6v10.8a1.2 1.2 0 0 0 1.84 1.02l8.6-5.4a1.2 1.2 0 0 0 0-2.04l-8.6-5.4A1.2 1.2 0 0 0 27 27.6z"
-                  fill="#FFFFFF" />
-              </g>
-              <circle cx="50" cy="15" r="9" fill="#FFF7F4" />
-              <path d="M50 11v8M46 15h8" stroke="#FF6B9D" stroke-width="2.8" stroke-linecap="round" />
+              <rect x="2" y="2" width="60" height="60" rx="18" fill="url(#termq-grad-sm)"/>
+              <ellipse cx="22" cy="14" rx="14" ry="7" fill="rgba(255,255,255,0.22)"/>
+              <circle cx="30" cy="33" r="15" stroke="#FFFFFF" stroke-width="6.5"/>
+              <path d="M40 43L48 51" stroke="#FFFFFF" stroke-width="6.5" stroke-linecap="round"/>
+              <path d="M27 27.6v10.8a1.2 1.2 0 0 0 1.84 1.02l8.6-5.4a1.2 1.2 0 0 0 0-2.04l-8.6-5.4A1.2 1.2 0 0 0 27 27.6z" fill="#FFFFFF"/>
+              <circle cx="50" cy="15" r="9" fill="#FFF7F4"/>
+              <path d="M50 11v8M46 15h8" stroke="#FF6B9D" stroke-width="2.8" stroke-linecap="round"/>
             </svg>
           </span>
           <h1 class="app-title">เติม<span class="app-title-q">Q</span></h1>
@@ -1902,13 +1020,12 @@
         <div class="yt-search-box">
           <span class="yt-search-icon" aria-hidden="true">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
-              <circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="2.2" />
-              <path d="M20 20l-3.5-3.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
+              <circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="2.2"/>
+              <path d="M20 20l-3.5-3.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
             </svg>
           </span>
-          <input type="search" id="song-search-input" class="yt-search-input"
-            placeholder="พิมพ์ชื่อเพลงแล้วกด ค้นหา หรือวางลิงก์..." autocomplete="off">
-          <button type="button" class="yt-search-clear" id="search-clear-btn" hidden>✕</button>
+          <input type="text" inputmode="search" enterkeyhint="search" id="song-search-input" class="yt-search-input" placeholder="กด / เพื่อค้นหาเพลง หรือวางลิงก์..." autocomplete="off">
+          <button type="button" class="yt-search-clear" id="search-clear-btn" aria-label="ล้างข้อความ" hidden>✕</button>
           <button type="button" class="yt-search-submit" id="search-submit-btn">ค้นหา</button>
         </div>
 
@@ -1916,7 +1033,7 @@
 
         <div class="search-popover" id="search-popover" hidden>
           <div class="popover-head">
-            <span class="popover-label" id="catalog-label">พิมพ์ชื่อเพลงแล้วกด Enter หรือปุ่ม ค้นหา</span>
+            <span class="popover-label" id="catalog-label">พิมพ์ชื่อเพลงแล้วกด Enter หรือ ↑↓ เลือกเพลง</span>
             <span class="cache-badge" id="cache-badge" hidden>⚡ ฟรี 0 Token</span>
           </div>
           <p class="form-error" id="search-quota-error" role="alert" hidden></p>
@@ -1938,22 +1055,22 @@
         <div class="now-playing-card glass" id="now-playing-card"></div>
       </section>
 
-      <!-- Room Chat -->
+      <!-- Room Chat (Daily Reset) -->
       <section class="chat-panel glass" id="chat-panel">
         <div class="section-header-row" style="margin-bottom:0;">
           <h2 class="section-header">แชทห้อง</h2>
+          <span class="section-sub-badge" id="chat-date-badge">รีเซ็ตทุกเที่ยงคืน</span>
         </div>
 
         <div class="chat-messages" id="chat-messages">
-          <div class="chat-empty">ยังไม่มีข้อความ — ทักทายหรือส่งรูป/วิดีโอให้เพื่อนในห้องได้เลย!</div>
+          <div class="chat-empty">ยังไม่มีข้อความของวันนี้ — ทักทายหรือส่งรูป/วิดีโอให้เพื่อนในห้องได้เลย!</div>
         </div>
 
         <div class="chat-attachment-preview" id="chat-attachment-preview" hidden>
           <img class="chat-preview-thumb" id="chat-preview-img" src="" alt="ตัวอย่างไฟล์" hidden>
           <video class="chat-preview-thumb" id="chat-preview-video" muted playsinline hidden></video>
           <div class="chat-preview-info" id="chat-preview-label">พร้อมส่ง</div>
-          <button type="button" class="icon-btn" id="chat-remove-media-btn" aria-label="ลบไฟล์แนบ"
-            style="width:28px;height:28px;font-size:12px;">✕</button>
+          <button type="button" class="icon-btn" id="chat-remove-media-btn" aria-label="ลบไฟล์แนบ" style="width:28px;height:28px;font-size:12px;">✕</button>
         </div>
 
         <p class="form-error" id="chat-error" hidden></p>
@@ -1961,8 +1078,7 @@
         <form class="chat-form" id="chat-form" autocomplete="off">
           <input type="file" id="chat-file-input" accept="image/*,video/*" hidden>
           <button type="button" class="chat-media-btn" id="chat-media-btn" title="ส่งรูปภาพหรือวิดีโอ">📎</button>
-          <input type="text" id="chat-text-input" class="chat-input" placeholder="พิมพ์ข้อความ หรือวางรูป..."
-            maxlength="500">
+          <input type="text" id="chat-text-input" class="chat-input" placeholder="กด 1 เพื่อพิมพ์แชท หรือวางรูป..." maxlength="500">
           <button type="submit" class="btn btn-primary" id="chat-send-btn" style="padding:8px 16px;">ส่ง</button>
         </form>
       </section>
@@ -1973,10 +1089,28 @@
         <h2 class="section-header">คิวเพลงถัดไป (Up Next)</h2>
       </div>
       <ol class="queue-list" id="queue-list"></ol>
-      <div class="queue-empty" id="queue-empty">คิวว่างอยู่ — เมื่อเพลงจบ Auto-DJ จะสุ่มเพลงแนวเดียวกันต่อให้อัตโนมัติ!
-      </div>
+      <div class="queue-empty" id="queue-empty">คิวว่างอยู่ — เมื่อเพลงจบ Auto-DJ จะสุ่มเพลงแนวเดียวกัน (ไม่เกิน 7 นาที) ต่อให้อัตโนมัติ!</div>
     </aside>
   </main>
+
+  <!-- Keyboard Shortcut Hint Bar (Auto-hidden on touch-only devices) -->
+  <footer class="kb-bar" aria-label="คีย์ลัดควบคุมไร้เมาส์">
+    <div class="kb-bar-inner">
+      <span class="kb-hint"><kbd class="kbd">/</kbd> ค้นหา</span>
+      <span class="kb-hint"><kbd class="kbd">↑</kbd><kbd class="kbd">↓</kbd> เลือกเพลง</span>
+      <span class="kb-hint"><kbd class="kbd">Enter</kbd> ค้นหา / ต่อคิว</span>
+      <span class="kb-hint"><kbd class="kbd">←</kbd> ซิงก์เสียง</span>
+      <span class="kb-hint"><kbd class="kbd">→</kbd> ข้ามเพลง</span>
+      <span class="kb-hint"><kbd class="kbd">1</kbd> พิมพ์แชท</span>
+      <span class="kb-hint"><kbd class="kbd">2</kbd> วางลิงก์</span>
+      <span class="kb-hint"><kbd class="kbd">+</kbd><kbd class="kbd">-</kbd> ระดับเสียง</span>
+      <span class="kb-hint"><kbd class="kbd">M</kbd> ปิดเสียง</span>
+      <span class="kb-hint"><kbd class="kbd">Esc</kbd> ออกช่องพิมพ์</span>
+    </div>
+  </footer>
+
+  <!-- Lightweight Keyboard Action Toast -->
+  <div class="kb-toast" id="kb-toast" role="status" aria-live="polite" hidden></div>
 
   <!-- Image Lightbox -->
   <div class="lightbox-backdrop" id="image-lightbox" hidden>
@@ -1991,22 +1125,18 @@
           <svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
             <defs>
               <linearGradient id="termq-grad-lg" x1="6" y1="4" x2="58" y2="60" gradientUnits="userSpaceOnUse">
-                <stop offset="0%" stop-color="#FF6B9D" />
-                <stop offset="55%" stop-color="#C07BFF" />
-                <stop offset="100%" stop-color="#60A5FA" />
+                <stop offset="0%" stop-color="#FF6B9D"/>
+                <stop offset="55%" stop-color="#C07BFF"/>
+                <stop offset="100%" stop-color="#60A5FA"/>
               </linearGradient>
             </defs>
-            <rect x="2" y="2" width="60" height="60" rx="18" fill="url(#termq-grad-lg)" />
-            <ellipse cx="22" cy="14" rx="14" ry="7" fill="rgba(255,255,255,0.22)" />
-            <g class="logo-q-pulse">
-              <circle cx="30" cy="33" r="15" stroke="#FFFFFF" stroke-width="6.5" />
-              <path d="M40 43L48 51" stroke="#FFFFFF" stroke-width="6.5" stroke-linecap="round" />
-              <path
-                d="M27 27.6v10.8a1.2 1.2 0 0 0 1.84 1.02l8.6-5.4a1.2 1.2 0 0 0 0-2.04l-8.6-5.4A1.2 1.2 0 0 0 27 27.6z"
-                fill="#FFFFFF" />
-            </g>
-            <circle cx="50" cy="15" r="9" fill="#FFF7F4" />
-            <path d="M50 11v8M46 15h8" stroke="#FF6B9D" stroke-width="2.8" stroke-linecap="round" />
+            <rect x="2" y="2" width="60" height="60" rx="18" fill="url(#termq-grad-lg)"/>
+            <ellipse cx="22" cy="14" rx="14" ry="7" fill="rgba(255,255,255,0.22)"/>
+            <circle cx="30" cy="33" r="15" stroke="#FFFFFF" stroke-width="6.5"/>
+            <path d="M40 43L48 51" stroke="#FFFFFF" stroke-width="6.5" stroke-linecap="round"/>
+            <path d="M27 27.6v10.8a1.2 1.2 0 0 0 1.84 1.02l8.6-5.4a1.2 1.2 0 0 0 0-2.04l-8.6-5.4A1.2 1.2 0 0 0 27 27.6z" fill="#FFFFFF"/>
+            <circle cx="50" cy="15" r="9" fill="#FFF7F4"/>
+            <path d="M50 11v8M46 15h8" stroke="#FF6B9D" stroke-width="2.8" stroke-linecap="round"/>
           </svg>
         </div>
         <h2 class="modal-title">ยินดีต้อนรับสู่ เติมQ!</h2>
@@ -2016,8 +1146,7 @@
       <form class="form-stack" id="name-form" novalidate>
         <div class="field">
           <label for="user-name-input">ชื่อเล่นของคุณ</label>
-          <input type="text" id="user-name-input" class="input" placeholder="เช่น ข้าวกล้อง, มิว, พีท..." maxlength="24"
-            autocomplete="off" required>
+          <input type="text" id="user-name-input" class="input" placeholder="เช่น ข้าวกล้อง, มิว, พีท..." maxlength="24" autocomplete="off" required>
         </div>
         <p class="form-error" id="name-error" hidden></p>
         <div class="modal-actions">
@@ -2039,8 +1168,7 @@
       <form class="form-stack" id="add-song-form" novalidate>
         <div class="field">
           <label for="yt-url">วางลิงก์เพลง YouTube (ดึงชื่อเพลงอัตโนมัติ ฟรีไม่จำกัด)</label>
-          <input type="text" id="yt-url" class="input" placeholder="https://youtu.be/... หรือ youtube.com/watch?v=..."
-            required autocomplete="off">
+          <input type="text" id="yt-url" class="input" placeholder="https://youtu.be/... หรือ youtube.com/watch?v=..." required autocomplete="off">
         </div>
 
         <div class="preview-strip" id="yt-preview" hidden>
@@ -2061,7 +1189,7 @@
   <!-- YouTube IFrame Player API -->
   <script src="https://www.youtube.com/iframe_api"></script>
 
-  <!-- Firebase + High-Precision Sync + Tab Audio Beat Visualizer + Volume + Auto-DJ + Chat -->
+  <!-- Firebase + Battery-Friendly Precision Sync + Keyboard-Only Control + Auto-DJ (<= 7 min) + Daily Reset Chat -->
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
     import {
@@ -2070,26 +1198,47 @@
 
     const MAX_QUOTA = 3;
     const COOLDOWN_MS = 5 * 60 * 1000;
-    const LOCAL_CACHE_KEY = "termq_yt_search_cache_v2";
+    const MAX_AUTODJ_DURATION_SEC = 7 * 60; // ไม่สุ่มเพลงที่ยาวเกิน 7 นาที (420 วินาที)
+    const LOCAL_CACHE_KEY = "termq_yt_search_cache_v3";
     const LOCAL_CACHE_TTL_MS = 14 * 24 * 60 * 60 * 1000;
     const SHARED_CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
-    // Chat Media Limits (Free RTDB Friendly)
+    // กรองชื่อคลิปที่เป็นรวมเพลง/อัลบั้มเต็ม/ไลฟ์ยาว (กันพลาดกรณีไม่ทราบความยาว)
+    const LONG_TRACK_TITLE_RE = /(\b\d+\s*(hr|hrs|hour|hours)\b|\bfull\s*album\b|\bplaylist\b|\bnonstop\b|\bnon-stop\b|\bcompilation\b|รวมเพลง|ฟังยาว|ต่อเนื่อง|ยาวๆ|ทั้งอัลบั้ม|เมดเลย์|medley)/i;
+
+    // Chat Media Limits
     const MAX_CHAT_HISTORY = 50;
     const MAX_VIDEO_BYTES = 3.5 * 1024 * 1024;
     const MAX_GIF_BYTES = 2.5 * 1024 * 1024;
 
-    // High-Precision 2-Tier Sync Constants
-    const SYNC_LOOP_MS = 500;
-    const SYNC_NUDGE_THRESHOLD_SEC = 0.18;
-    const SYNC_HARD_SEEK_THRESHOLD_SEC = 1.35;
-    const HARD_SEEK_COOLDOWN_MS = 2400;
+    // Battery-Friendly Adaptive Precision Sync Constants
+    const SYNC_FAST_MS = 250;
+    const SYNC_LOCKED_MS = 1200;
+    const SYNC_OWNER_MS = 1000;
+    const SYNC_DEADBAND_SEC = 0.07;
+    const SYNC_HARD_SEEK_SEC = 0.85;
+    const HARD_SEEK_COOLDOWN_MS = 2200;
+    const BURST_SETTLE_MS = 320;
+    const OWNER_DRIFT_BROADCAST_SEC = 0.35;
+
+    const BANGKOK_DATE_FMT = (() => {
+      try {
+        return new Intl.DateTimeFormat("en-CA", {
+          timeZone: "Asia/Bangkok",
+          year: "numeric",
+          month: "2-digit",
+          day: "2-digit"
+        });
+      } catch {
+        return null;
+      }
+    })();
 
     function safeGetStorage(key) {
       try { return localStorage.getItem(key) || ""; } catch { return ""; }
     }
     function safeSetStorage(key, val) {
-      try { localStorage.setItem(key, val); } catch { }
+      try { localStorage.setItem(key, val); } catch {}
     }
 
     const savedVolRaw = Number(safeGetStorage("termq_volume"));
@@ -2105,14 +1254,28 @@
       history: [],
       chatMessages: [],
       pendingChatMedia: null,
-      serverTimeOffset: 0,
-      lastEventTs: Date.now(),
-      lastAddedKey: null,
       pendingCustomTrack: null,
       apiQuotaExhausted: false,
       volume: initialVol,
       isMuted: safeGetStorage("termq_muted") === "1"
     };
+
+    // Keyboard Search Navigation State
+    let currentSearchItems = [];
+    let selectedSearchIndex = -1;
+
+    // Monotonic Server Clock
+    let clockAnchorServerMs = Date.now();
+    let clockAnchorPerfMs = performance.now();
+
+    function updateServerClockOffset(offsetMs) {
+      clockAnchorServerMs = Date.now() + Number(offsetMs || 0);
+      clockAnchorPerfMs = performance.now();
+    }
+
+    function getServerNow() {
+      return clockAnchorServerMs + (performance.now() - clockAnchorPerfMs);
+    }
 
     let db = null;
     let ytApiReady = false;
@@ -2121,27 +1284,72 @@
     let currentLoadedInstanceId = null;
     let currentPlayerOwnerMode = null;
     let lastOwnerWriteAt = 0;
-    let lastHardSeekAt = 0;
-    let adaptiveSeekLeadSec = 0.28;
-    let seekStartTs = 0;
     let ownerInitialSyncedInstance = null;
     let isAdvancing = false;
+    let consecutiveOverlengthSkips = 0;
 
-    // Real-Time Tab Audio Beat Visualizer State
-    const beatViz = {
-      active: false,
-      stream: null,
-      audioCtx: null,
-      analyser: null,
-      dataArray: null,
-      rafId: null,
-      avgBass: 0.12,
-      lastBeatAt: 0,
-      ringColorIdx: 0
-    };
+    // Adaptive Sync Runtime State
+    let syncTimerId = null;
+    let cooldownTimerId = null;
+    let lockedStreakCount = 0;
+    let lastSyncDotMode = "";
+    let lastSyncTitleMsBucket = -1;
+    let driftSamples = [];
+    let lastHardSeekAt = 0;
+    let adaptiveSeekLeadSec = 0.34;
+    let pendingSeekCheck = null;
+    let burstActiveUntil = 0;
+    let burstRestoreTimer = null;
+    let postPlayLockTimer = null;
 
-    function getServerNow() {
-      return Date.now() + state.serverTimeOffset;
+    // Daily Chat Reset State
+    let currentChatDateKey = "";
+    let unsubscribeChatListener = null;
+
+    function stopSyncLoop() {
+      if (syncTimerId !== null) {
+        clearTimeout(syncTimerId);
+        syncTimerId = null;
+      }
+    }
+
+    function resetSyncRuntime() {
+      stopSyncLoop();
+      lockedStreakCount = 0;
+      lastSyncDotMode = "";
+      lastSyncTitleMsBucket = -1;
+      driftSamples = [];
+      pendingSeekCheck = null;
+      burstActiveUntil = 0;
+      clearTimeout(burstRestoreTimer);
+      clearTimeout(postPlayLockTimer);
+      burstRestoreTimer = null;
+      postPlayLockTimer = null;
+      if (ytPlayer && ytPlayerReady && typeof ytPlayer.setPlaybackRate === "function") {
+        try { ytPlayer.setPlaybackRate(1); } catch {}
+      }
+    }
+
+    function median3(arr) {
+      const sorted = [...arr].sort((a, b) => a - b);
+      return sorted[Math.floor(sorted.length / 2)];
+    }
+
+    function getTodayDateKey() {
+      const nowDate = new Date(getServerNow());
+      if (BANGKOK_DATE_FMT) {
+        try {
+          const parts = BANGKOK_DATE_FMT.formatToParts(nowDate);
+          const y = parts.find((p) => p.type === "year").value;
+          const m = parts.find((p) => p.type === "month").value;
+          const d = parts.find((p) => p.type === "day").value;
+          return `${y}-${m}-${d}`;
+        } catch {}
+      }
+      const y = nowDate.getFullYear();
+      const m = String(nowDate.getMonth() + 1).padStart(2, "0");
+      const d = String(nowDate.getDate()).padStart(2, "0");
+      return `${y}-${m}-${d}`;
     }
 
     function isCurrentTrackOwner(track) {
@@ -2157,11 +1365,6 @@
       const refTime = Number(track.updatedAt || track.startedAt || getServerNow());
       const elapsed = Math.max(0, (getServerNow() - refTime) / 1000);
       return base + elapsed;
-    }
-
-    function updateAmbientBeatState() {
-      const playing = Boolean(state.nowPlaying && state.nowPlaying.isPlaying);
-      document.body.classList.toggle("is-music-playing", playing);
     }
 
     // Volume Control Helpers (Per-Device)
@@ -2181,7 +1384,7 @@
         } else {
           if (typeof ytPlayer.unMute === "function") ytPlayer.unMute();
         }
-      } catch { }
+      } catch {}
     }
 
     function updateVolumeUI() {
@@ -2210,15 +1413,15 @@
 
     // DOM Elements
     const elSystemBanner = document.getElementById("system-banner");
-    const elLiveBeatLayer = document.getElementById("live-beat-layer");
+    const elKbToast = document.getElementById("kb-toast");
     const elNowPlaying = document.getElementById("now-playing-card");
-    const elQueuePanel = document.getElementById("queue-panel");
     const elQueueList = document.getElementById("queue-list");
     const elQueueEmpty = document.getElementById("queue-empty");
     const elQuotaIndicator = document.getElementById("quota-indicator");
     const elUserNamePill = document.getElementById("user-name-pill");
     const elCurrentUserLabel = document.getElementById("current-user-label");
 
+    const elChatDateBadge = document.getElementById("chat-date-badge");
     const elChatMessages = document.getElementById("chat-messages");
     const elChatForm = document.getElementById("chat-form");
     const elChatTextInput = document.getElementById("chat-text-input");
@@ -2273,173 +1476,13 @@
       }
     }
 
-    // =========================================================
-    // Real-Time Tab Audio Beat Visualizer (getDisplayMedia + Web Audio API)
-    // =========================================================
-    function spawnLiveBeatRing(strength) {
-      if (!elLiveBeatLayer || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-      const ring = document.createElement("div");
-      const colors = ["", "lavender", "sky"];
-      const colorClass = colors[beatViz.ringColorIdx % colors.length];
-      beatViz.ringColorIdx += 1;
-
-      ring.className = "live-beat-ring" + (colorClass ? " " + colorClass : "");
-
-      let cx = window.innerWidth * 0.36;
-      let cy = window.innerHeight * 0.42;
-      if (elNowPlaying) {
-        const rect = elNowPlaying.getBoundingClientRect();
-        cx = rect.left + rect.width / 2;
-        cy = rect.top + rect.height * 0.45;
-      }
-      ring.style.left = `${cx}px`;
-      ring.style.top = `${cy}px`;
-      ring.style.setProperty("--wave-max-scale", String((2.6 + strength * 2.2).toFixed(2)));
-      elLiveBeatLayer.appendChild(ring);
-      setTimeout(() => ring.remove(), 1400);
-    }
-
-    function updateBeatButtonUI() {
-      const btn = document.getElementById("beat-viz-btn");
-      if (!btn) return;
-      btn.classList.toggle("active", beatViz.active);
-      if (beatViz.active) {
-        btn.innerHTML = `
-          <span class="eq-bars" aria-hidden="true">
-            <span class="eq-bar" id="eq-b1"></span>
-            <span class="eq-bar" id="eq-b2"></span>
-            <span class="eq-bar" id="eq-b3"></span>
-            <span class="eq-bar" id="eq-b4"></span>
-          </span>
-          <span>กำลังจับบีท</span>
-        `;
-      } else {
-        btn.innerHTML = `<span>🎧</span><span>จับบีทจริง</span>`;
-      }
-    }
-
-    function stopLiveBeatVisualizer() {
-      beatViz.active = false;
-      if (beatViz.rafId) {
-        cancelAnimationFrame(beatViz.rafId);
-        beatViz.rafId = null;
-      }
-      if (beatViz.stream) {
-        beatViz.stream.getTracks().forEach((t) => {
-          try { t.stop(); } catch { }
-        });
-        beatViz.stream = null;
-      }
-      if (beatViz.audioCtx) {
-        beatViz.audioCtx.close().catch(() => { });
-        beatViz.audioCtx = null;
-      }
-      beatViz.analyser = null;
-      beatViz.dataArray = null;
-      document.body.classList.remove("live-beat-active");
-      document.documentElement.style.setProperty("--beat-energy", "0");
-      document.documentElement.style.setProperty("--beat-scale", "1");
-      updateBeatButtonUI();
-    }
-
-    function runBeatAnalysisLoop() {
-      if (!beatViz.active || !beatViz.analyser || !beatViz.dataArray) return;
-      beatViz.analyser.getByteFrequencyData(beatViz.dataArray);
-      const bins = beatViz.dataArray;
-
-      let bassSum = 0;
-      for (let i = 1; i <= 9; i++) bassSum += bins[i];
-      const bass = bassSum / (9 * 255);
-
-      const b1 = Math.min(1, bins[2] / 230);
-      const b2 = Math.min(1, bins[5] / 230);
-      const b3 = Math.min(1, bins[10] / 210);
-      const b4 = Math.min(1, bins[18] / 190);
-
-      beatViz.avgBass = beatViz.avgBass * 0.92 + bass * 0.08;
-      const energy = Math.min(1, Math.max(0, bass * 1.25));
-      const scale = 1 + energy * 0.055;
-
-      document.documentElement.style.setProperty("--beat-energy", energy.toFixed(3));
-      document.documentElement.style.setProperty("--beat-scale", scale.toFixed(4));
-
-      const eq1 = document.getElementById("eq-b1");
-      const eq2 = document.getElementById("eq-b2");
-      const eq3 = document.getElementById("eq-b3");
-      const eq4 = document.getElementById("eq-b4");
-      if (eq1) eq1.style.height = `${Math.max(3, Math.round(b1 * 12))}px`;
-      if (eq2) eq2.style.height = `${Math.max(3, Math.round(b2 * 12))}px`;
-      if (eq3) eq3.style.height = `${Math.max(3, Math.round(b3 * 12))}px`;
-      if (eq4) eq4.style.height = `${Math.max(3, Math.round(b4 * 12))}px`;
-
-      const now = performance.now();
-      const threshold = Math.max(0.24, beatViz.avgBass * 1.28);
-      if (bass > threshold && now - beatViz.lastBeatAt > 210) {
-        beatViz.lastBeatAt = now;
-        spawnLiveBeatRing(energy);
-      }
-
-      beatViz.rafId = requestAnimationFrame(runBeatAnalysisLoop);
-    }
-
-    async function toggleLiveBeatVisualizer() {
-      if (beatViz.active) {
-        stopLiveBeatVisualizer();
-        return;
-      }
-
-      if (!navigator.mediaDevices || typeof navigator.mediaDevices.getDisplayMedia !== "function") {
-        showSystemBanner("เบราว์เซอร์บนมือถือ/iPad ยังไม่รองรับการจับเสียงแท็บ (ใช้ได้บน Chrome/Edge บนคอมพิวเตอร์ — บนมือถือจะใช้คลื่นแอมเบียนต์อัตโนมัติครับ)", true, 6000);
-        return;
-      }
-
-      try {
-        const stream = await navigator.mediaDevices.getDisplayMedia({
-          video: { width: 1, height: 1, frameRate: 1 },
-          audio: {
-            echoCancellation: false,
-            noiseSuppression: false,
-            autoGainControl: false
-          },
-          preferCurrentTab: true,
-          systemAudio: "include"
-        });
-
-        const audioTracks = stream.getAudioTracks();
-        if (!audioTracks || audioTracks.length === 0) {
-          stream.getTracks().forEach((t) => t.stop());
-          showSystemBanner("ยังไม่ได้แชร์เสียงแท็บ — กรุณากดใหม่ เลือกแท็บ 'เติมQ' แล้วติ๊กถูกช่อง 'แชร์เสียงแท็บ (Share tab audio)' นะครับ", true, 7000);
-          return;
-        }
-
-        stream.getVideoTracks().forEach((vt) => { vt.enabled = false; });
-
-        const AudioCtx = window.AudioContext || window.webkitAudioContext;
-        const audioCtx = new AudioCtx();
-        if (audioCtx.state === "suspended") await audioCtx.resume();
-
-        const source = audioCtx.createMediaStreamSource(stream);
-        const analyser = audioCtx.createAnalyser();
-        analyser.fftSize = 256;
-        analyser.smoothingTimeConstant = 0.78;
-        source.connect(analyser);
-
-        beatViz.stream = stream;
-        beatViz.audioCtx = audioCtx;
-        beatViz.analyser = analyser;
-        beatViz.dataArray = new Uint8Array(analyser.frequencyBinCount);
-        beatViz.active = true;
-        beatViz.avgBass = 0.14;
-
-        audioTracks[0].addEventListener("ended", stopLiveBeatVisualizer);
-        document.body.classList.add("live-beat-active");
-        updateBeatButtonUI();
-        runBeatAnalysisLoop();
-      } catch (err) {
-        if (err && err.name !== "NotAllowedError") {
-          showSystemBanner("ไม่สามารถเริ่มจับเสียงแท็บได้: " + err.message, true, 5000);
-        }
-      }
+    let kbToastTimer = null;
+    function showKbToast(msg) {
+      if (!elKbToast) return;
+      clearTimeout(kbToastTimer);
+      elKbToast.textContent = msg;
+      elKbToast.hidden = false;
+      kbToastTimer = setTimeout(() => { elKbToast.hidden = true; }, 1400);
     }
 
     window.onYouTubeIframeAPIReady = () => {
@@ -2448,7 +1491,7 @@
     };
     if (window.YT && window.YT.Player) ytApiReady = true;
 
-    // Name Modal (ผูกก่อนเชื่อม Firebase เพื่อไม่ให้ค้าง)
+    // Name Modal
     function openNameModal(allowCancel) {
       elUserNameInput.value = state.currentUser;
       elNameError.hidden = true;
@@ -2475,33 +1518,6 @@
       renderNowPlaying(true);
       renderQueue();
       renderChat();
-    });
-
-    // Liquid Water-Droplet Ripple & Squish
-    function spawnLiquidRipple(el, clientX, clientY) {
-      if (!el || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-      const rect = el.getBoundingClientRect();
-      const size = Math.max(rect.width, rect.height) * 0.9;
-      const ripple = document.createElement("span");
-      ripple.className = "liquid-ripple";
-      ripple.style.width = `${size}px`;
-      ripple.style.height = `${size}px`;
-      ripple.style.left = `${clientX ? clientX - rect.left : rect.width / 2}px`;
-      ripple.style.top = `${clientY ? clientY - rect.top : rect.height / 2}px`;
-      el.classList.add("ripple-host");
-      el.appendChild(ripple);
-      setTimeout(() => ripple.remove(), 700);
-    }
-
-    document.addEventListener("pointerdown", (e) => {
-      const target = e.target.closest("button, .status-pill, .search-row, .queue-item");
-      if (!target || target.disabled) return;
-      spawnLiquidRipple(target, e.clientX, e.clientY);
-      if (target.tagName === "BUTTON") {
-        target.classList.remove("is-bouncing");
-        void target.offsetWidth;
-        target.classList.add("is-bouncing");
-      }
     });
 
     // Helpers
@@ -2546,6 +1562,24 @@
     function getThumbUrl(videoId) {
       return `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
     }
+    function parseIsoDurationToSec(iso) {
+      if (!iso || typeof iso !== "string") return null;
+      const m = iso.match(/^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/);
+      if (!m) return null;
+      const h = Number(m[1] || 0);
+      const min = Number(m[2] || 0);
+      const s = Number(m[3] || 0);
+      return h * 3600 + min * 60 + s;
+    }
+
+    function isAllowedAutoDjTrack(item) {
+      if (!item || !item.videoId) return false;
+      if (typeof item.durationSec === "number" && item.durationSec > 0) {
+        return item.durationSec <= MAX_AUTODJ_DURATION_SEC;
+      }
+      if (LONG_TRACK_TITLE_RE.test(item.title || "")) return false;
+      return true;
+    }
 
     async function fetchYouTubeOEmbed(videoId) {
       const watchUrl = `https://www.youtube.com/watch?v=${videoId}`;
@@ -2563,9 +1597,59 @@
       }
     }
 
-    // =========================================================
-    // Room Chat (Text + Timestamp + Name + Image/Video)
-    // =========================================================
+    // Room Chat — Daily Auto-Reset
+    function updateChatDateBadge(dateKey) {
+      if (!elChatDateBadge || !dateKey) return;
+      const parts = dateKey.split("-");
+      if (parts.length === 3) {
+        elChatDateBadge.textContent = `แชทวันนี้ (${parts[2]}/${parts[1]}) • รีเซ็ตเที่ยงคืน`;
+      }
+    }
+
+    async function cleanupOldChatDays(todayKey) {
+      if (!db) return;
+      try {
+        const snap = await get(ref(db, "room/chatByDay"));
+        const val = snap.val();
+        if (val && typeof val === "object") {
+          Object.keys(val).forEach((dayKey) => {
+            if (dayKey !== todayKey) {
+              remove(ref(db, `room/chatByDay/${dayKey}`)).catch(() => {});
+            }
+          });
+        }
+        remove(ref(db, "room/chat")).catch(() => {});
+      } catch {}
+    }
+
+    function subscribeTodayChat() {
+      if (!db) return;
+      const todayKey = getTodayDateKey();
+      if (todayKey === currentChatDateKey && unsubscribeChatListener) return;
+
+      if (typeof unsubscribeChatListener === "function") {
+        unsubscribeChatListener();
+        unsubscribeChatListener = null;
+      }
+
+      currentChatDateKey = todayKey;
+      updateChatDateBadge(todayKey);
+      state.chatMessages = [];
+      renderChat();
+
+      const todayChatRef = query(ref(db, `room/chatByDay/${todayKey}`), limitToLast(MAX_CHAT_HISTORY));
+      unsubscribeChatListener = onValue(todayChatRef, (snap) => {
+        const msgs = [];
+        snap.forEach((child) => {
+          msgs.push({ key: child.key, ...child.val() });
+        });
+        state.chatMessages = msgs;
+        renderChat();
+      });
+
+      cleanupOldChatDays(todayKey);
+    }
+
     function showChatError(msg) {
       if (!msg) {
         elChatError.hidden = true;
@@ -2696,10 +1780,11 @@
 
       elChatMessages.innerHTML = "";
       if (!state.chatMessages.length) {
-        elChatMessages.innerHTML = `<div class="chat-empty">ยังไม่มีข้อความ — ทักทายหรือส่งรูป/วิดีโอให้เพื่อนในห้องได้เลย!</div>`;
+        elChatMessages.innerHTML = `<div class="chat-empty">ยังไม่มีข้อความของวันนี้ — ทักทายหรือส่งรูป/วิดีโอให้เพื่อนในห้องได้เลย!</div>`;
         return;
       }
 
+      const frag = document.createDocumentFragment();
       state.chatMessages.forEach((msg) => {
         const isMine = Boolean(state.currentUser && msg.user === state.currentUser);
         const wrap = document.createElement("div");
@@ -2721,6 +1806,7 @@
           img.src = msg.mediaData;
           img.alt = "รูปภาพในแชท";
           img.loading = "lazy";
+          img.decoding = "async";
           img.addEventListener("click", () => {
             elLightboxImg.src = msg.mediaData;
             elLightbox.hidden = false;
@@ -2745,8 +1831,9 @@
 
         wrap.innerHTML = metaHtml;
         wrap.appendChild(bubble);
-        elChatMessages.appendChild(wrap);
+        frag.appendChild(wrap);
       });
+      elChatMessages.appendChild(frag);
 
       if (wasNearBottom) {
         elChatMessages.scrollTop = elChatMessages.scrollHeight;
@@ -2796,6 +1883,11 @@
       elChatSendBtn.disabled = true;
 
       try {
+        const todayKey = getTodayDateKey();
+        if (todayKey !== currentChatDateKey) {
+          subscribeTodayChat();
+        }
+
         const payload = {
           user: state.currentUser,
           text: text || "",
@@ -2806,21 +1898,20 @@
           payload.mediaData = media.data;
         }
 
-        const newMsgRef = push(ref(db, "room/chat"));
+        const newMsgRef = push(ref(db, `room/chatByDay/${todayKey}`));
         await set(newMsgRef, payload);
 
         elChatTextInput.value = "";
         clearPendingChatMedia();
         elChatMessages.scrollTop = elChatMessages.scrollHeight;
 
-        // Trim oldest chat messages to keep RTDB fast & free
         if (state.chatMessages.length > MAX_CHAT_HISTORY) {
           const overflow = state.chatMessages.slice(0, state.chatMessages.length - MAX_CHAT_HISTORY);
           overflow.forEach((old) => {
-            if (old.key) remove(ref(db, `room/chat/${old.key}`)).catch(() => { });
+            if (old.key) remove(ref(db, `room/chatByDay/${todayKey}/${old.key}`)).catch(() => {});
           });
         }
-      } catch (err) {
+      } catch {
         showChatError("ส่งข้อความไม่สำเร็จ (ไฟล์อาจใหญ่เกินไปหรือการเชื่อมต่อขัดข้อง)");
       } finally {
         elChatSendBtn.disabled = false;
@@ -2909,7 +2000,7 @@
           keys.slice(0, keys.length - 80).forEach((k) => delete map[k]);
         }
         safeSetStorage(LOCAL_CACHE_KEY, JSON.stringify(map));
-      } catch { }
+      } catch {}
     }
 
     function searchLocalSuggestions(q) {
@@ -2921,7 +2012,7 @@
         const hay = `${item.title || ""} ${item.channel || ""}`.toLowerCase();
         if (hay.includes(lower)) {
           seen.add(item.videoId);
-          matches.push({ videoId: item.videoId, title: item.title, channel: item.channel });
+          matches.push({ videoId: item.videoId, title: item.title, channel: item.channel, durationSec: item.durationSec });
         }
       };
 
@@ -2953,10 +2044,33 @@
           ts: getServerNow(),
           items
         });
-      } catch { }
+      } catch {}
     }
 
-    async function callYouTubeSearchApi(q, maxResults = 6) {
+    async function fetchVideoDurationsMap(videoIds) {
+      const map = {};
+      if (!Array.isArray(videoIds) || !videoIds.length || state.apiQuotaExhausted) return map;
+      const ytKey = (window.TERMQ_YOUTUBE_API_KEY || "").trim();
+      if (!ytKey || ytKey.includes("ใส่_YOUTUBE_API_KEY")) return map;
+      try {
+        const ids = [...new Set(videoIds)].slice(0, 50).join(",");
+        const url = `https://www.googleapis.com/youtube/v3/videos?part=contentDetails&id=${encodeURIComponent(ids)}&key=${encodeURIComponent(ytKey)}`;
+        const res = await fetch(url);
+        if (res.status === 403) {
+          state.apiQuotaExhausted = true;
+          return map;
+        }
+        if (!res.ok) return map;
+        const data = await res.json();
+        (data.items || []).forEach((it) => {
+          const sec = parseIsoDurationToSec(it.contentDetails && it.contentDetails.duration);
+          if (sec !== null) map[it.id] = sec;
+        });
+      } catch {}
+      return map;
+    }
+
+    async function callYouTubeSearchApi(q, maxResults = 6, withDurationCheck = false) {
       if (state.apiQuotaExhausted) return null;
       const ytKey = (window.TERMQ_YOUTUBE_API_KEY || "").trim();
       if (!ytKey || ytKey.includes("ใส่_YOUTUBE_API_KEY")) return null;
@@ -2968,13 +2082,27 @@
       }
       if (!res.ok) throw new Error("API error");
       const data = await res.json();
-      return (data.items || []).map((it) => ({
+      let items = (data.items || []).map((it) => ({
         videoId: it.id.videoId,
         title: decodeHtmlEntities(it.snippet.title),
         channel: decodeHtmlEntities(it.snippet.channelTitle)
       }));
+
+      if (withDurationCheck && items.length > 0) {
+        const durMap = await fetchVideoDurationsMap(items.map((it) => it.videoId));
+        items = items
+          .map((it) => ({ ...it, durationSec: durMap[it.videoId] ?? null }))
+          .filter((it) => {
+            if (typeof it.durationSec === "number") {
+              return it.durationSec > 0 && it.durationSec <= MAX_AUTODJ_DURATION_SEC;
+            }
+            return !LONG_TRACK_TITLE_RE.test(it.title || "");
+          });
+      }
+      return items;
     }
 
+    // Auto-DJ: สุ่มเพลงแนวเดียวกัน + ภาษาเดียวกัน + ความยาวไม่เกิน 7 นาที
     async function pickAutoDjTrack(finishedTrack) {
       const profile = detectTrackProfile(finishedTrack.title, finishedTrack.channel);
       const excludeId = finishedTrack.videoId;
@@ -2983,6 +2111,7 @@
 
       const histCandidates = state.history.filter((h) => {
         if (!h || !h.videoId || recentIds.has(h.videoId)) return false;
+        if (!isAllowedAutoDjTrack(h)) return false;
         const p = detectTrackProfile(h.title, h.channel);
         return p.lang === profile.lang && p.genre === profile.genre;
       });
@@ -2990,94 +2119,61 @@
         return histCandidates[Math.floor(Math.random() * histCandidates.length)];
       }
 
-      const autoKey = `autodj_${profile.lang}_${profile.genre}`;
+      const autoKey = `autodj_7m_${profile.lang}_${profile.genre}`;
       let pool = readLocalSearchCache(autoKey) || await readSharedSearchCache(autoKey);
 
       if (!pool || pool.length === 0) {
         try {
           const queryStr = buildAutoDjQuery(profile.lang, profile.genre);
-          const fetched = await callYouTubeSearchApi(queryStr, 10);
+          const fetched = await callYouTubeSearchApi(queryStr, 15, true);
           if (fetched && fetched.length > 0) {
             pool = fetched;
             writeLocalSearchCache(autoKey, pool);
             writeSharedSearchCache(autoKey, pool);
           }
-        } catch { }
+        } catch {}
       }
 
       if (pool && pool.length > 0) {
-        const fresh = pool.filter((it) => it.videoId && !recentIds.has(it.videoId));
-        const list = fresh.length > 0 ? fresh : pool.filter((it) => it.videoId !== excludeId);
+        const allowedPool = pool.filter(isAllowedAutoDjTrack);
+        const fresh = allowedPool.filter((it) => it.videoId && !recentIds.has(it.videoId));
+        const list = fresh.length > 0 ? fresh : allowedPool.filter((it) => it.videoId !== excludeId);
         if (list.length > 0) return list[Math.floor(Math.random() * list.length)];
       }
 
-      const sameLang = state.history.filter((h) => h && h.videoId && h.videoId !== excludeId && detectTrackProfile(h.title, h.channel).lang === profile.lang);
+      const sameLang = state.history.filter((h) =>
+        h &&
+        h.videoId &&
+        h.videoId !== excludeId &&
+        isAllowedAutoDjTrack(h) &&
+        detectTrackProfile(h.title, h.channel).lang === profile.lang
+      );
       if (sameLang.length > 0) {
         return sameLang[Math.floor(Math.random() * sameLang.length)];
       }
       return null;
     }
 
-    function recordTrackHistory(track) {
+    function recordTrackHistory(track, knownDurationSec) {
       if (!db || !track || !track.videoId) return;
       const profile = detectTrackProfile(track.title, track.channel);
-      set(ref(db, `room/history/${track.videoId}`), {
+      const existing = state.history.find((h) => h.videoId === track.videoId);
+      const dur = typeof knownDurationSec === "number" && knownDurationSec > 0
+        ? Math.round(knownDurationSec)
+        : (typeof track.durationSec === "number" && track.durationSec > 0
+          ? Math.round(track.durationSec)
+          : (existing && typeof existing.durationSec === "number" ? existing.durationSec : null));
+
+      const data = {
         videoId: track.videoId,
         title: track.title,
         channel: track.channel || "YouTube",
         lang: profile.lang,
         genre: profile.genre,
         lastPlayedAt: getServerNow()
-      }).catch(() => { });
-    }
-
-    // Flying Droplet Animation
-    function spawnSplashRing(x, y) {
-      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-      const ring = document.createElement("div");
-      ring.className = "droplet-splash-ring";
-      ring.style.left = `${x}px`;
-      ring.style.top = `${y}px`;
-      document.body.appendChild(ring);
-      setTimeout(() => ring.remove(), 660);
-    }
-
-    function playQueueFlyAnimation(userName, songTitle, isFirst) {
-      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-      const dest = isFirst ? elNowPlaying : elQueuePanel;
-      const pill = document.createElement("div");
-      pill.className = "flying-queue-pill";
-      pill.innerHTML = `<span>🎵</span><span>${escapeHtml(userName)} เพิ่ม "${escapeHtml(songTitle)}"</span>`;
-      document.body.appendChild(pill);
-
-      const startX = Math.max(16, window.innerWidth / 2 - 120);
-      const startY = 74;
-      let endX = window.innerWidth / 2 - 80;
-      let endY = 260;
-      if (dest) {
-        const rect = dest.getBoundingClientRect();
-        endX = rect.left + Math.min(rect.width * 0.25, 80);
-        endY = rect.top + Math.min(rect.height * 0.4, 90);
-      }
-      pill.style.left = `${startX}px`;
-      pill.style.top = `${startY}px`;
-
-      const dx = endX - startX;
-      const dy = endY - startY;
-      const anim = pill.animate(
-        [
-          { transform: "translate(0, -16px) scale(0.7, 1.25)", opacity: 0 },
-          { transform: "translate(0, 6px) scale(1.08, 0.92)", opacity: 1, offset: 0.2 },
-          { transform: "translate(0, 0) scale(1, 1)", opacity: 1, offset: 0.44 },
-          { transform: `translate(${dx * 0.55}px, ${dy * 0.32 - 26}px) scale(0.96, 0.82)`, opacity: 0.96, offset: 0.74 },
-          { transform: `translate(${dx}px, ${dy}px) scale(0.42, 0.65)`, opacity: 0 }
-        ],
-        { duration: 960, easing: "cubic-bezier(0.22, 1, 0.36, 1)", fill: "forwards" }
-      );
-      anim.onfinish = () => {
-        spawnSplashRing(endX + 48, endY + 14);
-        pill.remove();
       };
+      if (dur !== null) data.durationSec = dur;
+      set(ref(db, `room/history/${track.videoId}`), data).catch(() => {});
     }
 
     // Quota & Cooldown
@@ -3090,6 +2186,17 @@
         return { usedInCycle: 0, playedInCycle: 0, cooldownUntil: null };
       }
       return rec;
+    }
+
+    function ensureCooldownTimer(active) {
+      if (active && cooldownTimerId === null) {
+        cooldownTimerId = setInterval(() => {
+          if (!document.hidden) updateStatusUI();
+        }, 1000);
+      } else if (!active && cooldownTimerId !== null) {
+        clearInterval(cooldownTimerId);
+        cooldownTimerId = null;
+      }
     }
 
     function canUserAddSong() {
@@ -3113,7 +2220,7 @@
     async function enqueueTrack(trackInfo) {
       const check = canUserAddSong();
       if (!check.ok) {
-        alert(check.reason);
+        showKbToast("⚠️ " + check.reason);
         return false;
       }
 
@@ -3133,7 +2240,7 @@
       });
 
       if (!txResult.committed) {
-        alert("โควตาเพลงของคุณเต็มแล้วครับ");
+        showKbToast("⚠️ โควตาเพลงของคุณเต็มแล้ว");
         return false;
       }
 
@@ -3147,7 +2254,8 @@
         isAutoDj: false
       };
 
-      recordTrackHistory(payload);
+      recordTrackHistory(payload, trackInfo.durationSec);
+      consecutiveOverlengthSkips = 0;
 
       const isFirst = !state.nowPlaying || Boolean(state.nowPlaying.isAutoDj);
       if (isFirst) {
@@ -3160,21 +2268,13 @@
         });
       } else {
         const newRef = push(ref(db, "room/queue"));
-        state.lastAddedKey = newRef.key;
         await set(newRef, payload);
       }
 
-      await set(ref(db, "room/lastEvent"), {
-        type: "add",
-        userName: state.currentUser,
-        songTitle: payload.title,
-        isFirst,
-        ts: now
-      });
+      showKbToast(`🎵 เพิ่ม "${trackInfo.title.slice(0, 28)}" เข้าคิวแล้ว`);
       return true;
     }
 
-    // Advance track safely with Transaction + Double-Click Lock + Auto-DJ fallback
     async function advanceTrack(expectedInstanceId) {
       if (!db || !state.nowPlaying || isAdvancing) return;
       isAdvancing = true;
@@ -3189,6 +2289,7 @@
 
         let nextPayload = null;
         if (next) {
+          consecutiveOverlengthSkips = 0;
           nextPayload = {
             instanceId: makeInstanceId(),
             videoId: next.videoId,
@@ -3225,7 +2326,7 @@
         if (!tx.committed) return;
 
         if (next) await remove(ref(db, `room/queue/${next.key}`));
-        if (nextPayload) recordTrackHistory(nextPayload);
+        if (nextPayload) recordTrackHistory(nextPayload, next ? next.durationSec : null);
 
         if (finished && finished.addedBy && !finished.isAutoDj) {
           const ownerKey = safeUserKey(finished.addedBy);
@@ -3245,10 +2346,9 @@
       }
     }
 
-    // Owner broadcasts native YouTube play/pause/seek to everyone automatically
     async function broadcastOwnerPlayback(isPlaying, positionSec) {
       if (!db || !state.nowPlaying || !isCurrentTrackOwner(state.nowPlaying)) return;
-      lastOwnerWriteAt = Date.now();
+      lastOwnerWriteAt = performance.now();
       await set(ref(db, "room/nowPlaying"), {
         ...state.nowPlaying,
         isPlaying: Boolean(isPlaying),
@@ -3257,7 +2357,74 @@
       });
     }
 
-    // High-Precision 2-Tier Auto-Sync (Smooth Rate-Nudge + Adaptive Hard Seek)
+    // Battery-Friendly Adaptive Precision Sync Engine
+    function updateSyncIndicator(absDriftSec) {
+      const mode = absDriftSec > SYNC_HARD_SEEK_SEC
+        ? "drifting"
+        : (absDriftSec > SYNC_DEADBAND_SEC ? "nudging" : "ok");
+
+      if (mode !== lastSyncDotMode) {
+        lastSyncDotMode = mode;
+        const syncDot = document.getElementById("sync-dot");
+        if (syncDot) {
+          syncDot.classList.toggle("drifting", mode === "drifting");
+          syncDot.classList.toggle("nudging", mode === "nudging");
+        }
+      }
+
+      if (Number.isFinite(absDriftSec)) {
+        const msBucket = Math.round((absDriftSec * 1000) / 50) * 50;
+        if (msBucket !== lastSyncTitleMsBucket) {
+          lastSyncTitleMsBucket = msBucket;
+          const syncBtn = document.getElementById("manual-sync-btn");
+          if (syncBtn) syncBtn.title = `ความต่างเวลา ~${msBucket}ms (กด ← หรือคลิกเพื่อซิงก์ทันที)`;
+        }
+      }
+    }
+
+    function performAdaptiveHardSeek(targetSec) {
+      if (!ytPlayer || !ytPlayerReady) return;
+      const nowPerf = performance.now();
+      lastHardSeekAt = nowPerf;
+      lockedStreakCount = 0;
+      driftSamples = [];
+      burstActiveUntil = 0;
+      clearTimeout(burstRestoreTimer);
+      burstRestoreTimer = null;
+
+      if (typeof ytPlayer.setPlaybackRate === "function") {
+        try { ytPlayer.setPlaybackRate(1); } catch {}
+      }
+
+      const seekPos = Math.max(0, targetSec + adaptiveSeekLeadSec);
+      pendingSeekCheck = {
+        issuedAtPerf: nowPerf,
+        leadUsedSec: adaptiveSeekLeadSec
+      };
+      ytPlayer.seekTo(seekPos, true);
+    }
+
+    function triggerCalculatedMicroBurst(signedDriftSec) {
+      if (!ytPlayer || !ytPlayerReady || typeof ytPlayer.setPlaybackRate !== "function") return;
+      const absDrift = Math.abs(signedDriftSec);
+      const rate = signedDriftSec < 0 ? 1.25 : 0.75;
+      const burstMs = Math.min(1100, Math.max(160, Math.round((absDrift / 0.25) * 1000)));
+      const nowPerf = performance.now();
+
+      lockedStreakCount = 0;
+      burstActiveUntil = nowPerf + burstMs + BURST_SETTLE_MS;
+      driftSamples = [];
+
+      try { ytPlayer.setPlaybackRate(rate); } catch {}
+      clearTimeout(burstRestoreTimer);
+      burstRestoreTimer = setTimeout(() => {
+        if (ytPlayer && ytPlayerReady && typeof ytPlayer.setPlaybackRate === "function") {
+          try { ytPlayer.setPlaybackRate(1); } catch {}
+        }
+        burstRestoreTimer = null;
+      }, burstMs);
+    }
+
     function applyViewerSync(forceSeek) {
       if (!ytPlayer || !ytPlayerReady || !state.nowPlaying) return;
       const track = state.nowPlaying;
@@ -3266,36 +2433,15 @@
       const targetSec = getTargetPlaybackSec(track);
       const playerState = typeof ytPlayer.getPlayerState === "function" ? ytPlayer.getPlayerState() : -1;
       const currentSec = typeof ytPlayer.getCurrentTime === "function" ? ytPlayer.getCurrentTime() : 0;
-      const signedDrift = currentSec - targetSec;
-      const absDrift = Math.abs(signedDrift);
-
-      const syncDot = document.getElementById("sync-dot");
-      if (syncDot) {
-        syncDot.classList.toggle("drifting", absDrift > SYNC_HARD_SEEK_THRESHOLD_SEC);
-        syncDot.classList.toggle("nudging", absDrift > SYNC_NUDGE_THRESHOLD_SEC && absDrift <= SYNC_HARD_SEEK_THRESHOLD_SEC);
-      }
+      const rawDrift = currentSec - targetSec;
+      const absRawDrift = Math.abs(rawDrift);
 
       if (!track.isPlaying) {
-        if (typeof ytPlayer.setPlaybackRate === "function") ytPlayer.setPlaybackRate(1);
-        if (absDrift > 0.35 || forceSeek) ytPlayer.seekTo(Math.max(0, targetSec), true);
+        resetSyncRuntime();
+        if (absRawDrift > 0.2 || forceSeek) ytPlayer.seekTo(Math.max(0, targetSec), true);
         if (playerState === window.YT.PlayerState.PLAYING) ytPlayer.pauseVideo();
+        updateSyncIndicator(0);
         return;
-      }
-
-      const nowMs = Date.now();
-      if (forceSeek || (absDrift > SYNC_HARD_SEEK_THRESHOLD_SEC && nowMs - lastHardSeekAt > HARD_SEEK_COOLDOWN_MS)) {
-        lastHardSeekAt = nowMs;
-        seekStartTs = nowMs;
-        if (typeof ytPlayer.setPlaybackRate === "function") ytPlayer.setPlaybackRate(1);
-        ytPlayer.seekTo(Math.max(0, targetSec + adaptiveSeekLeadSec), true);
-      } else if (absDrift > SYNC_NUDGE_THRESHOLD_SEC && playerState === window.YT.PlayerState.PLAYING) {
-        if (typeof ytPlayer.setPlaybackRate === "function") {
-          ytPlayer.setPlaybackRate(signedDrift < 0 ? 1.25 : 0.75);
-        }
-      } else if (absDrift <= SYNC_NUDGE_THRESHOLD_SEC) {
-        if (typeof ytPlayer.setPlaybackRate === "function" && ytPlayer.getPlaybackRate() !== 1) {
-          ytPlayer.setPlaybackRate(1);
-        }
       }
 
       if (playerState !== window.YT.PlayerState.PLAYING && playerState !== window.YT.PlayerState.BUFFERING) {
@@ -3305,13 +2451,89 @@
       const tapOverlay = document.getElementById("tap-unmute-overlay");
       if (tapOverlay) {
         const blocked = track.isPlaying && (playerState === -1 || playerState === window.YT.PlayerState.CUED);
-        tapOverlay.hidden = !blocked;
+        if (tapOverlay.hidden === blocked) tapOverlay.hidden = !blocked;
+      }
+
+      const nowPerf = performance.now();
+
+      if (forceSeek) {
+        performAdaptiveHardSeek(targetSec);
+        updateSyncIndicator(absRawDrift);
+        return;
+      }
+
+      if (playerState !== window.YT.PlayerState.PLAYING) {
+        lockedStreakCount = 0;
+        updateSyncIndicator(absRawDrift);
+        return;
+      }
+
+      if (nowPerf < burstActiveUntil) {
+        updateSyncIndicator(absRawDrift);
+        return;
+      }
+
+      driftSamples.push(rawDrift);
+      if (driftSamples.length > 3) driftSamples.shift();
+      const filteredDrift = driftSamples.length >= 3 ? median3(driftSamples) : rawDrift;
+      const absDrift = Math.abs(filteredDrift);
+
+      updateSyncIndicator(absDrift);
+
+      if (absDrift > SYNC_HARD_SEEK_SEC && nowPerf - lastHardSeekAt > HARD_SEEK_COOLDOWN_MS) {
+        performAdaptiveHardSeek(targetSec);
+      } else if (absDrift > SYNC_DEADBAND_SEC && driftSamples.length >= 2) {
+        triggerCalculatedMicroBurst(filteredDrift);
+      } else if (absDrift <= SYNC_DEADBAND_SEC) {
+        lockedStreakCount = Math.min(10, lockedStreakCount + 1);
       }
     }
 
+    function scheduleNextSyncTick() {
+      stopSyncLoop();
+      if (document.hidden) return;
+      if (!state.nowPlaying || !state.nowPlaying.isPlaying || !ytPlayer || !ytPlayerReady) return;
+
+      let delay = SYNC_FAST_MS;
+      if (isCurrentTrackOwner(state.nowPlaying)) {
+        delay = SYNC_OWNER_MS;
+      } else if (lockedStreakCount >= 3) {
+        delay = SYNC_LOCKED_MS;
+      }
+
+      syncTimerId = setTimeout(runAdaptiveSyncTick, delay);
+    }
+
+    function runAdaptiveSyncTick() {
+      syncTimerId = null;
+      if (document.hidden || !state.nowPlaying || !state.nowPlaying.isPlaying || !ytPlayer || !ytPlayerReady) {
+        return;
+      }
+
+      if (isCurrentTrackOwner(state.nowPlaying)) {
+        if (performance.now() - lastOwnerWriteAt > 800 && typeof ytPlayer.getCurrentTime === "function") {
+          const curSec = ytPlayer.getCurrentTime();
+          const expectedSec = getTargetPlaybackSec(state.nowPlaying);
+          if (Math.abs(curSec - expectedSec) > OWNER_DRIFT_BROADCAST_SEC) {
+            const pState = typeof ytPlayer.getPlayerState === "function" ? ytPlayer.getPlayerState() : -1;
+            const playingNow = pState === window.YT.PlayerState.PLAYING || pState === window.YT.PlayerState.BUFFERING;
+            broadcastOwnerPlayback(playingNow, curSec);
+          }
+        }
+      } else {
+        applyViewerSync(false);
+      }
+
+      scheduleNextSyncTick();
+    }
+
     async function handleManualSync() {
-      if (!state.nowPlaying || !ytPlayer || !ytPlayerReady) return;
+      if (!state.nowPlaying || !ytPlayer || !ytPlayerReady) {
+        showKbToast("ยังไม่มีเพลงที่กำลังเล่น");
+        return;
+      }
       const syncBtn = document.getElementById("manual-sync-btn");
+      lockedStreakCount = 0;
       if (isCurrentTrackOwner(state.nowPlaying)) {
         const curSec = typeof ytPlayer.getCurrentTime === "function" ? ytPlayer.getCurrentTime() : 0;
         const pState = typeof ytPlayer.getPlayerState === "function" ? ytPlayer.getPlayerState() : -1;
@@ -3319,11 +2541,13 @@
         await broadcastOwnerPlayback(playingNow, curSec);
       } else {
         applyViewerSync(true);
+        scheduleNextSyncTick();
       }
+      showKbToast("🟢 ซิงก์เสียงตรงกันแล้ว!");
       if (syncBtn) {
         const original = syncBtn.innerHTML;
         syncBtn.innerHTML = `<span class="sync-dot"></span><span>ตรงแล้ว!</span>`;
-        setTimeout(() => { syncBtn.innerHTML = original; }, 1100);
+        setTimeout(() => { syncBtn.innerHTML = original; }, 1000);
       }
     }
 
@@ -3333,6 +2557,7 @@
       const hostEl = document.getElementById("yt-player-host");
 
       if (!track || !hostEl) {
+        resetSyncRuntime();
         if (ytPlayer && typeof ytPlayer.destroy === "function") {
           ytPlayer.destroy();
           ytPlayer = null;
@@ -3347,10 +2572,13 @@
       const startSec = Math.floor(getTargetPlaybackSec(track));
 
       if (!forceRecreate && ytPlayer && ytPlayerReady && currentLoadedInstanceId === track.instanceId && currentPlayerOwnerMode === ownerMode) {
+        lockedStreakCount = 0;
         applyViewerSync(false);
+        scheduleNextSyncTick();
         return;
       }
 
+      resetSyncRuntime();
       if (ytPlayer && typeof ytPlayer.destroy === "function") {
         ytPlayer.destroy();
         ytPlayer = null;
@@ -3363,7 +2591,7 @@
       const playerVars = {
         autoplay: track.isPlaying ? 1 : 0,
         controls: ownerMode ? 1 : 0,
-        disablekb: ownerMode ? 0 : 1,
+        disablekb: 1, // ปิดคีย์ลัดใน iframe เพื่อไม่ให้ชนกับคีย์ลัดไร้เมาส์ของเว็บ
         start: startSec,
         rel: 0,
         modestbranding: 1,
@@ -3385,20 +2613,63 @@
             } else if (track.isPlaying) {
               ytPlayer.playVideo();
             }
+            scheduleNextSyncTick();
           },
           onStateChange: (event) => {
             const tapOverlay = document.getElementById("tap-unmute-overlay");
             if (event.data === window.YT.PlayerState.PLAYING) {
               if (tapOverlay) tapOverlay.hidden = true;
-              if (seekStartTs > 0) {
-                const measuredSec = Math.min(1.1, Math.max(0.1, (Date.now() - seekStartTs) / 1000));
-                adaptiveSeekLeadSec = adaptiveSeekLeadSec * 0.6 + measuredSec * 0.4;
-                seekStartTs = 0;
+
+              if (state.nowPlaying && typeof ytPlayer.getDuration === "function") {
+                const dur = ytPlayer.getDuration();
+                if (dur > 0) {
+                  recordTrackHistory(state.nowPlaying, dur);
+                  if (state.nowPlaying.isAutoDj && dur > MAX_AUTODJ_DURATION_SEC) {
+                    if (consecutiveOverlengthSkips < 3) {
+                      consecutiveOverlengthSkips++;
+                      advanceTrack(state.nowPlaying.instanceId);
+                      return;
+                    }
+                  } else if (state.nowPlaying.isAutoDj) {
+                    consecutiveOverlengthSkips = 0;
+                  }
+                }
               }
+
+              if (state.nowPlaying && !isCurrentTrackOwner(state.nowPlaying)) {
+                clearTimeout(postPlayLockTimer);
+                postPlayLockTimer = setTimeout(() => {
+                  if (!ytPlayer || !ytPlayerReady || !state.nowPlaying || isCurrentTrackOwner(state.nowPlaying)) return;
+                  if (ytPlayer.getPlayerState() !== window.YT.PlayerState.PLAYING) return;
+
+                  const cur = ytPlayer.getCurrentTime();
+                  const target = getTargetPlaybackSec(state.nowPlaying);
+                  const residualDrift = cur - target;
+
+                  if (pendingSeekCheck) {
+                    const desiredLead = pendingSeekCheck.leadUsedSec - residualDrift;
+                    const clampedLead = Math.min(1.4, Math.max(0.05, desiredLead));
+                    adaptiveSeekLeadSec = adaptiveSeekLeadSec * 0.55 + clampedLead * 0.45;
+                    pendingSeekCheck = null;
+                  }
+
+                  const absRes = Math.abs(residualDrift);
+                  updateSyncIndicator(absRes);
+                  if (absRes > SYNC_DEADBAND_SEC && absRes <= SYNC_HARD_SEEK_SEC) {
+                    triggerCalculatedMicroBurst(residualDrift);
+                  } else if (absRes > SYNC_HARD_SEEK_SEC && performance.now() - lastHardSeekAt > HARD_SEEK_COOLDOWN_MS) {
+                    performAdaptiveHardSeek(target);
+                  }
+                  scheduleNextSyncTick();
+                }, 360);
+              }
+              scheduleNextSyncTick();
             }
+
             if (!state.nowPlaying) return;
 
             if (event.data === window.YT.PlayerState.ENDED) {
+              stopSyncLoop();
               advanceTrack(state.nowPlaying.instanceId);
               return;
             }
@@ -3409,11 +2680,12 @@
                 if (ownerInitialSyncedInstance !== state.nowPlaying.instanceId) {
                   ownerInitialSyncedInstance = state.nowPlaying.instanceId;
                   broadcastOwnerPlayback(true, nowPos);
-                } else if (!state.nowPlaying.isPlaying || Math.abs(nowPos - getTargetPlaybackSec(state.nowPlaying)) > 0.45) {
+                } else if (!state.nowPlaying.isPlaying || Math.abs(nowPos - getTargetPlaybackSec(state.nowPlaying)) > OWNER_DRIFT_BROADCAST_SEC) {
                   broadcastOwnerPlayback(true, nowPos);
                 }
               } else if (event.data === window.YT.PlayerState.PAUSED) {
-                if (state.nowPlaying.isPlaying || Math.abs(nowPos - Number(state.nowPlaying.basePosition || 0)) > 0.45) {
+                stopSyncLoop();
+                if (state.nowPlaying.isPlaying || Math.abs(nowPos - Number(state.nowPlaying.basePosition || 0)) > OWNER_DRIFT_BROADCAST_SEC) {
                   broadcastOwnerPlayback(false, nowPos);
                 }
               }
@@ -3425,28 +2697,36 @@
 
     // Render Functions
     function updateStatusUI() {
-      elCurrentUserLabel.textContent = state.currentUser || "ตั้งชื่อเล่น";
+      const nextUserLabel = state.currentUser || "ตั้งชื่อเล่น";
+      if (elCurrentUserLabel.textContent !== nextUserLabel) {
+        elCurrentUserLabel.textContent = nextUserLabel;
+      }
       const rec = getMyRecord();
-      if (!rec) {
-        elQuotaIndicator.textContent = `0 / ${MAX_QUOTA} เพลง`;
-        elQuotaIndicator.classList.remove("cooldown");
-        return;
+      let quotaText = `0 / ${MAX_QUOTA} เพลง`;
+      let isCooldown = false;
+
+      if (rec) {
+        if (rec.cooldownUntil && getServerNow() < rec.cooldownUntil) {
+          const rem = Math.ceil((rec.cooldownUntil - getServerNow()) / 1000);
+          quotaText = `⏳ คูลดาวน์ ${formatTime(rem)}`;
+          isCooldown = true;
+        } else {
+          quotaText = `${rec.usedInCycle || 0} / ${MAX_QUOTA} เพลง`;
+        }
       }
-      if (rec.cooldownUntil && getServerNow() < rec.cooldownUntil) {
-        const rem = Math.ceil((rec.cooldownUntil - getServerNow()) / 1000);
-        elQuotaIndicator.textContent = `⏳ คูลดาวน์ ${formatTime(rem)}`;
-        elQuotaIndicator.classList.add("cooldown");
-      } else {
-        elQuotaIndicator.textContent = `${rec.usedInCycle || 0} / ${MAX_QUOTA} เพลง`;
-        elQuotaIndicator.classList.remove("cooldown");
+
+      if (elQuotaIndicator.textContent !== quotaText) {
+        elQuotaIndicator.textContent = quotaText;
       }
+      elQuotaIndicator.classList.toggle("cooldown", isCooldown);
+      ensureCooldownTimer(isCooldown);
     }
 
     function renderNowPlaying(forceRebuild) {
       const track = state.nowPlaying;
-      updateAmbientBeatState();
 
       if (!track) {
+        resetSyncRuntime();
         currentLoadedInstanceId = null;
         currentPlayerOwnerMode = null;
         if (ytPlayer && typeof ytPlayer.destroy === "function") {
@@ -3464,7 +2744,7 @@
           <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap;">
             <div>
               <p style="margin:0; font-weight:800;">เริ่มเปิดเพลงแรกของห้องกันเลย</p>
-              <p style="margin:2px 0 0; font-size:12px; color:var(--muted);">ค้นหาเพลง YouTube ด้านบน หรือกด "+ เพิ่มเอง"</p>
+              <p style="margin:2px 0 0; font-size:12px; color:var(--muted);">กด / เพื่อค้นหาเพลง YouTube หรือกด 2 เพื่อวางลิงก์</p>
             </div>
             <button type="button" class="btn btn-primary" id="empty-add-btn">วางลิงก์เพลง</button>
           </div>
@@ -3478,17 +2758,19 @@
       const canSkip = ownerMode || isAutoDj;
 
       if (!forceRebuild && document.getElementById("yt-player-host") && currentLoadedInstanceId === track.instanceId && currentPlayerOwnerMode === ownerMode) {
+        lockedStreakCount = 0;
         applyViewerSync(false);
+        scheduleNextSyncTick();
         return;
       }
 
       const initial = (track.channel || "Y").trim().charAt(0).toUpperCase();
       const skipBtnHtml = canSkip
-        ? `<button type="button" class="btn btn-soft" id="owner-skip-btn" style="padding:5px 12px; font-size:12px;">${isAutoDj ? "ข้ามเพลงสุ่ม ⏭" : "ข้ามเพลง ⏭"}</button>`
+        ? `<button type="button" class="btn btn-soft" id="owner-skip-btn" style="padding:5px 12px; font-size:12px;" title="กด → เพื่อข้าม">${isAutoDj ? "ข้ามเพลงสุ่ม ⏭" : "ข้ามเพลง ⏭"}</button>`
         : `<span class="owner-hint">คุมโดย ${escapeHtml(track.addedBy)}</span>`;
 
       const addedChipText = isAutoDj
-        ? `✨ Auto-DJ แนวเดียวกัน (ทุกคนกดข้ามได้)`
+        ? `✨ Auto-DJ แนวเดียวกัน (ไม่เกิน 7 นาที • ทุกคนกดข้ามได้)`
         : `โดย ${escapeHtml(track.addedBy)}${ownerMode ? " (คุณ)" : ""}`;
 
       const shieldHtml = ownerMode ? "" : `<div class="viewer-shield" aria-hidden="true"></div>`;
@@ -3514,15 +2796,12 @@
           <div class="np-added-row">
             <span class="added-by-chip ${isAutoDj ? "autodj" : ""}">${addedChipText}</span>
             <div class="np-actions-right">
-              <div class="volume-control-pill" title="ปรับระดับเสียงของเครื่องคุณ">
+              <div class="volume-control-pill" title="ปรับระดับเสียงของเครื่องคุณ (+ / - / M)">
                 <button type="button" class="volume-mute-btn" id="volume-mute-btn" aria-label="ปิดหรือเปิดเสียง">${getVolumeIcon(state.volume, state.isMuted)}</button>
                 <input type="range" class="volume-slider" id="volume-slider" min="0" max="100" value="${effectiveVol}" style="--vol-pct:${effectiveVol}%" aria-label="ระดับเสียง">
                 <span class="volume-pct" id="volume-pct">${effectiveVol}%</span>
               </div>
-              <button type="button" class="btn btn-beat-sm" id="beat-viz-btn" title="จับเสียงแท็บจริงเพื่อให้คลื่นและพื้นหลังเด้งตามบีทเพลง">
-                <span>🎧</span><span>จับบีทจริง</span>
-              </button>
-              <button type="button" class="btn btn-sync-sm" id="manual-sync-btn" title="กดเพื่อซิงก์เสียงให้ตรงกัน">
+              <button type="button" class="btn btn-sync-sm" id="manual-sync-btn" title="กด ← หรือคลิกเพื่อซิงก์เสียงให้ตรงกัน">
                 <span class="sync-dot" id="sync-dot"></span>
                 <span>ซิงก์เสียง</span>
               </button>
@@ -3549,9 +2828,6 @@
         setDeviceVolume(val, val === 0);
       });
 
-      document.getElementById("beat-viz-btn").addEventListener("click", toggleLiveBeatVisualizer);
-      updateBeatButtonUI();
-
       document.getElementById("manual-sync-btn").addEventListener("click", handleManualSync);
 
       if (canSkip) {
@@ -3566,6 +2842,7 @@
           applyVolumeToPlayer();
           applyViewerSync(true);
           ytPlayer.playVideo();
+          scheduleNextSyncTick();
         }
         document.getElementById("tap-unmute-overlay").hidden = true;
       });
@@ -3581,10 +2858,11 @@
       }
       elQueueEmpty.hidden = true;
 
+      const frag = document.createDocumentFragment();
       state.queue.forEach((track, idx) => {
         const isOwner = track.addedBy === state.currentUser;
         const li = document.createElement("li");
-        li.className = "queue-item" + (track.key === state.lastAddedKey ? " just-added" : "");
+        li.className = "queue-item";
 
         const deleteBtnHtml = isOwner
           ? `<button type="button" class="queue-remove" aria-label="ลบเพลง">✕</button>`
@@ -3592,7 +2870,7 @@
 
         li.innerHTML = `
           <span class="queue-num">${idx + 1}</span>
-          <div class="queue-thumb"><img src="${getThumbUrl(track.videoId)}" alt="${escapeHtml(track.title)}" loading="lazy"></div>
+          <div class="queue-thumb"><img src="${getThumbUrl(track.videoId)}" alt="${escapeHtml(track.title)}" loading="lazy" decoding="async"></div>
           <div class="queue-info">
             <p class="queue-title">${escapeHtml(track.title)}</p>
             <p class="queue-channel">${escapeHtml(track.channel)}</p>
@@ -3603,44 +2881,61 @@
 
         if (isOwner) {
           const delBtn = li.querySelector(".queue-remove");
-          delBtn.addEventListener("click", () => {
+          delBtn.addEventListener("click", async () => {
             delBtn.disabled = true;
-            li.classList.add("removing");
-            setTimeout(async () => {
-              if (!db) return;
-              await remove(ref(db, `room/queue/${track.key}`));
-              const ownerKey = safeUserKey(track.addedBy);
-              await runTransaction(ref(db, `room/users/${ownerKey}`), (cur) => {
-                if (!cur) return cur;
-                cur.usedInCycle = Math.max(0, (cur.usedInCycle || 1) - 1);
-                return cur;
-              });
-            }, 240);
+            if (!db) return;
+            await remove(ref(db, `room/queue/${track.key}`));
+            const ownerKey = safeUserKey(track.addedBy);
+            await runTransaction(ref(db, `room/users/${ownerKey}`), (cur) => {
+              if (!cur) return cur;
+              cur.usedInCycle = Math.max(0, (cur.usedInCycle || 1) - 1);
+              return cur;
+            });
           });
         }
-        elQueueList.appendChild(li);
+        frag.appendChild(li);
+      });
+      elQueueList.appendChild(frag);
+    }
+
+    // Minimal-API Search + Keyboard Selection
+    function updateSearchHighlight() {
+      const rows = elSearchResults.querySelectorAll(".search-row");
+      rows.forEach((row, i) => {
+        const isSel = i === selectedSearchIndex;
+        row.classList.toggle("kb-selected", isSel);
+        if (isSel) {
+          row.scrollIntoView({ block: "nearest" });
+        }
       });
     }
 
-    // Minimal-API Search: Typing = Local/Free only, Submit/Enter = Shared Cache -> YouTube API
+    function closeSearchPopoverAndReset() {
+      elSearchPopover.hidden = true;
+      selectedSearchIndex = -1;
+      updateSearchHighlight();
+    }
+
     async function previewFreeSearch(queryText) {
       const q = queryText.trim();
       elSearchClearBtn.hidden = !q;
       elCacheBadge.hidden = true;
+      selectedSearchIndex = -1;
 
       const check = canUserAddSong();
       elSearchQuotaError.hidden = check.ok;
       elSearchQuotaError.textContent = check.ok ? "" : check.reason;
 
       if (!q) {
-        elCatalogLabel.textContent = "พิมพ์ชื่อเพลงแล้วกด Enter หรือปุ่ม ค้นหา";
+        elCatalogLabel.textContent = "พิมพ์ชื่อเพลงแล้วกด Enter หรือ ↑↓ เลือกเพลง";
+        currentSearchItems = [];
         elSearchResults.innerHTML = "";
         return;
       }
 
       const directId = extractYouTubeId(q);
       if (directId) {
-        elCatalogLabel.textContent = "พบลิงก์ YouTube";
+        elCatalogLabel.textContent = "พบลิงก์ YouTube (กด ↓ แล้ว Enter เพื่อต่อคิว)";
         elCacheBadge.hidden = false;
         const meta = await fetchYouTubeOEmbed(directId);
         renderSearchItems([meta], check.ok);
@@ -3649,11 +2944,12 @@
 
       const freeHits = searchLocalSuggestions(q);
       if (freeHits.length > 0) {
-        elCatalogLabel.textContent = `เพลงที่เคยค้นหา/เปิดในห้อง (${freeHits.length}) — กด ค้นหา เพื่อดูเพิ่ม`;
+        elCatalogLabel.textContent = `เพลงที่เคยค้นหา/เปิดในห้อง (${freeHits.length}) — กด Enter ค้นหาเพิ่ม หรือ ↑↓ เลือกเลย`;
         elCacheBadge.hidden = false;
         renderSearchItems(freeHits, check.ok);
       } else {
-        elCatalogLabel.textContent = "กด Enter หรือปุ่ม ค้นหา เพื่อค้นหาบน YouTube";
+        elCatalogLabel.textContent = "กด Enter เพื่อค้นหาบน YouTube";
+        currentSearchItems = [];
         elSearchResults.innerHTML = "";
       }
     }
@@ -3663,6 +2959,7 @@
       elSearchPopover.hidden = false;
       elSearchClearBtn.hidden = !q;
       elCacheBadge.hidden = true;
+      selectedSearchIndex = -1;
 
       const check = canUserAddSong();
       elSearchQuotaError.hidden = check.ok;
@@ -3672,7 +2969,7 @@
 
       const directId = extractYouTubeId(q);
       if (directId) {
-        elCatalogLabel.textContent = "พบลิงก์ YouTube";
+        elCatalogLabel.textContent = "พบลิงก์ YouTube (กด ↓ แล้ว Enter เพื่อต่อคิว)";
         elCacheBadge.hidden = false;
         const meta = await fetchYouTubeOEmbed(directId);
         renderSearchItems([meta], check.ok);
@@ -3688,7 +2985,7 @@
 
       const localHit = readLocalSearchCache(qKey);
       if (localHit) {
-        elCatalogLabel.textContent = `ผลการค้นหา (${localHit.length})`;
+        elCatalogLabel.textContent = `ผลการค้นหา (${localHit.length}) — ใช้ ↑↓ เลือกแล้วกด Enter ต่อคิว`;
         elCacheBadge.hidden = false;
         renderSearchItems(localHit, check.ok);
         return;
@@ -3697,69 +2994,88 @@
       const sharedHit = await readSharedSearchCache(qKey);
       if (sharedHit) {
         writeLocalSearchCache(qKey, sharedHit);
-        elCatalogLabel.textContent = `ผลการค้นหา (${sharedHit.length})`;
+        elCatalogLabel.textContent = `ผลการค้นหา (${sharedHit.length}) — ใช้ ↑↓ เลือกแล้วกด Enter ต่อคิว`;
         elCacheBadge.hidden = false;
         renderSearchItems(sharedHit, check.ok);
         return;
       }
 
       if (state.apiQuotaExhausted) {
-        elCatalogLabel.textContent = "โควตาค้นหา YouTube วันนี้เต็มแล้ว — ใช้ปุ่ม + เพิ่มเอง วางลิงก์ได้ฟรีไม่จำกัด!";
+        elCatalogLabel.textContent = "โควตาค้นหา YouTube วันนี้เต็มแล้ว — กด 2 เพื่อวางลิงก์ได้ฟรีไม่จำกัด!";
         return;
       }
 
       const ytKey = (window.TERMQ_YOUTUBE_API_KEY || "").trim();
       if (!ytKey || ytKey.includes("ใส่_YOUTUBE_API_KEY")) {
-        elCatalogLabel.textContent = "ยังไม่ได้ใส่ YouTube API Key (ใช้ปุ่ม + เพิ่มเอง วางลิงก์ได้ทันที)";
+        elCatalogLabel.textContent = "ยังไม่ได้ใส่ YouTube API Key (กด 2 เพื่อวางลิงก์ได้ทันที)";
         return;
       }
 
       elCatalogLabel.textContent = "กำลังค้นหาบน YouTube...";
       try {
-        const items = await callYouTubeSearchApi(q, 6);
+        const items = await callYouTubeSearchApi(q, 6, false);
         if (items === null) {
-          elCatalogLabel.textContent = "โควตาค้นหา YouTube วันนี้เต็มแล้ว — ใช้ปุ่ม + เพิ่มเอง วางลิงก์ได้ฟรีไม่จำกัด!";
+          elCatalogLabel.textContent = "โควตาค้นหา YouTube วันนี้เต็มแล้ว — กด 2 เพื่อวางลิงก์ได้ฟรีไม่จำกัด!";
           return;
         }
         writeLocalSearchCache(qKey, items);
         writeSharedSearchCache(qKey, items);
-        elCatalogLabel.textContent = `ผลการค้นหาจาก YouTube (${items.length})`;
+        elCatalogLabel.textContent = `ผลการค้นหาจาก YouTube (${items.length}) — ใช้ ↑↓ เลือกแล้วกด Enter ต่อคิว`;
         renderSearchItems(items, check.ok);
       } catch {
-        elCatalogLabel.textContent = "ค้นหาไม่สำเร็จ (ลองวางลิงก์ผ่านปุ่ม + เพิ่มเอง ได้ฟรีตลอด)";
+        elCatalogLabel.textContent = "ค้นหาไม่สำเร็จ (กด 2 วางลิงก์ได้ฟรีตลอด)";
+      }
+    }
+
+    async function selectAndEnqueueSearchItem(idx) {
+      const item = currentSearchItems[idx];
+      if (!item) return;
+      const rows = elSearchResults.querySelectorAll(".search-row");
+      const btn = rows[idx] ? rows[idx].querySelector("button") : null;
+      if (btn) btn.disabled = true;
+      if (await enqueueTrack(item)) {
+        elSearchInput.value = "";
+        elSearchClearBtn.hidden = true;
+        currentSearchItems = [];
+        closeSearchPopoverAndReset();
+        elSearchInput.blur();
+      } else if (btn) {
+        btn.disabled = false;
       }
     }
 
     function renderSearchItems(items, canAdd) {
+      currentSearchItems = items || [];
+      selectedSearchIndex = -1;
       elSearchResults.innerHTML = "";
-      if (!items.length) {
+      elSearchResults.scrollTop = 0;
+
+      if (!currentSearchItems.length) {
         elSearchResults.innerHTML = `<li style="padding:8px; color:var(--muted);">ไม่พบเพลงที่ค้นหา</li>`;
         return;
       }
-      items.forEach((item) => {
+
+      const frag = document.createDocumentFragment();
+      currentSearchItems.forEach((item, idx) => {
         const li = document.createElement("li");
         li.className = "search-row";
         li.innerHTML = `
-          <div class="search-thumb"><img src="${getThumbUrl(item.videoId)}" alt="${escapeHtml(item.title)}"></div>
+          <div class="search-thumb"><img src="${getThumbUrl(item.videoId)}" alt="${escapeHtml(item.title)}" loading="lazy" decoding="async"></div>
           <div class="search-info">
             <p class="search-title">${escapeHtml(item.title)}</p>
             <p class="search-meta">${escapeHtml(item.channel)}</p>
           </div>
           <button type="button" class="btn btn-primary btn-queue-sm" ${canAdd ? "" : "disabled"}>+ ต่อคิว</button>
         `;
-        const btn = li.querySelector("button");
-        btn.addEventListener("click", async () => {
-          btn.disabled = true;
-          if (await enqueueTrack(item)) {
-            elSearchInput.value = "";
-            elSearchClearBtn.hidden = true;
-            elSearchPopover.hidden = true;
-          } else {
-            btn.disabled = false;
-          }
+        li.addEventListener("mouseenter", () => {
+          selectedSearchIndex = idx;
+          updateSearchHighlight();
         });
-        elSearchResults.appendChild(li);
+        const btn = li.querySelector("button");
+        btn.addEventListener("click", () => selectAndEnqueueSearchItem(idx));
+        frag.appendChild(li);
       });
+      elSearchResults.appendChild(frag);
     }
 
     elSearchInput.addEventListener("focus", () => {
@@ -3771,9 +3087,37 @@
       previewFreeSearch(elSearchInput.value);
     });
     elSearchInput.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowDown") {
+        if (currentSearchItems.length > 0) {
+          e.preventDefault();
+          elSearchPopover.hidden = false;
+          selectedSearchIndex = (selectedSearchIndex + 1) % currentSearchItems.length;
+          updateSearchHighlight();
+        }
+        return;
+      }
+      if (e.key === "ArrowUp") {
+        if (currentSearchItems.length > 0) {
+          e.preventDefault();
+          elSearchPopover.hidden = false;
+          selectedSearchIndex = selectedSearchIndex <= 0 ? currentSearchItems.length - 1 : selectedSearchIndex - 1;
+          updateSearchHighlight();
+        }
+        return;
+      }
       if (e.key === "Enter") {
         e.preventDefault();
-        performFullYouTubeSearch(elSearchInput.value);
+        if (!elSearchPopover.hidden && selectedSearchIndex >= 0 && selectedSearchIndex < currentSearchItems.length) {
+          selectAndEnqueueSearchItem(selectedSearchIndex);
+        } else {
+          performFullYouTubeSearch(elSearchInput.value);
+        }
+        return;
+      }
+      if (e.key === "Escape") {
+        e.preventDefault();
+        closeSearchPopoverAndReset();
+        elSearchInput.blur();
       }
     });
     elSearchSubmitBtn.addEventListener("click", () => {
@@ -3784,18 +3128,20 @@
       elSearchInput.value = "";
       elSearchClearBtn.hidden = true;
       elCacheBadge.hidden = true;
+      currentSearchItems = [];
+      selectedSearchIndex = -1;
       elSearchResults.innerHTML = "";
       elSearchInput.focus();
     });
     document.addEventListener("click", (e) => {
-      if (!elSearchArea.contains(e.target)) elSearchPopover.hidden = true;
+      if (!elSearchArea.contains(e.target)) closeSearchPopoverAndReset();
     });
 
     // Custom Link Modal
     let oembedTimer = null;
     function openCustomModal() {
       if (!state.currentUser) { openNameModal(false); return; }
-      elSearchPopover.hidden = true;
+      closeSearchPopoverAndReset();
       elForm.reset();
       state.pendingCustomTrack = null;
       elPreviewStrip.hidden = true;
@@ -3852,7 +3198,188 @@
       }
     });
 
-    // Render initial UI before Firebase connects
+    // =========================================================
+    // Global Keyboard-Only Controller (Works with Thai/EN layout)
+    // =========================================================
+    document.addEventListener("keydown", (e) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+      const activeEl = document.activeElement;
+      const isTyping = Boolean(
+        activeEl && (
+          activeEl.tagName === "INPUT" ||
+          activeEl.tagName === "TEXTAREA" ||
+          activeEl.isContentEditable
+        )
+      );
+
+      // Escape: ปิด Lightbox / Modal / ช่องค้นหา / ออกจากช่องพิมพ์
+      if (e.key === "Escape") {
+        if (!elLightbox.hidden) {
+          e.preventDefault();
+          elLightbox.hidden = true;
+          elLightboxImg.src = "";
+          return;
+        }
+        if (elModal.classList.contains("open")) {
+          e.preventDefault();
+          closeCustomModal();
+          return;
+        }
+        if (elNameModal.classList.contains("open")) {
+          if (state.currentUser) {
+            e.preventDefault();
+            closeNameModal();
+          }
+          return;
+        }
+        if (!elSearchPopover.hidden) {
+          e.preventDefault();
+          closeSearchPopoverAndReset();
+        }
+        if (isTyping) {
+          e.preventDefault();
+          activeEl.blur();
+          showKbToast("ออกจากช่องพิมพ์แล้ว (ใช้คีย์ลัดได้เลย)");
+        }
+        return;
+      }
+
+      // ถ้ามี Modal หรือ Lightbox เปิดอยู่ ให้หยุดคีย์ลัดหน้าหลัก
+      if (!elLightbox.hidden || elModal.classList.contains("open") || elNameModal.classList.contains("open")) {
+        return;
+      }
+
+      // ถ้ากำลังพิมพ์อยู่ในช่อง input อื่น ๆ (เช่น แชท) ไม่ให้ทริกเกอร์คีย์ลัดหน้าหลัก
+      if (isTyping) return;
+
+      // เมื่อผลค้นหายังเปิดค้างอยู่ ให้ ↑↓ / Enter เลือกเพลงต่อได้ทันที
+      if (!elSearchPopover.hidden && currentSearchItems.length > 0) {
+        if (e.key === "ArrowDown") {
+          e.preventDefault();
+          selectedSearchIndex = (selectedSearchIndex + 1) % currentSearchItems.length;
+          updateSearchHighlight();
+          return;
+        }
+        if (e.key === "ArrowUp") {
+          e.preventDefault();
+          selectedSearchIndex = selectedSearchIndex <= 0 ? currentSearchItems.length - 1 : selectedSearchIndex - 1;
+          updateSearchHighlight();
+          return;
+        }
+        if (e.key === "Enter" && selectedSearchIndex >= 0) {
+          e.preventDefault();
+          selectAndEnqueueSearchItem(selectedSearchIndex);
+          return;
+        }
+      }
+
+      // / (รองรับทั้งแป้นไทย/อังกฤษ) = เข้าช่องค้นหาเพลง
+      if (e.key === "/" || e.code === "Slash" || e.code === "NumpadDivide") {
+        e.preventDefault();
+        if (!state.currentUser) { openNameModal(false); return; }
+        elSearchPopover.hidden = false;
+        elSearchInput.focus();
+        elSearchInput.select();
+        return;
+      }
+
+      // 1 (รองรับทั้งแป้นไทย/อังกฤษ/Numpad) = เข้าพิมพ์ช่องแชท
+      if (e.key === "1" || e.code === "Digit1" || e.code === "Numpad1") {
+        e.preventDefault();
+        if (!state.currentUser) { openNameModal(false); return; }
+        closeSearchPopoverAndReset();
+        elChatTextInput.scrollIntoView({ behavior: "smooth", block: "center" });
+        elChatTextInput.focus();
+        showKbToast("💬 เข้าช่องแชทแล้ว (กด Esc เพื่อออก)");
+        return;
+      }
+
+      // 2 = เปิดหน้าต่างวางลิงก์ YouTube (+ เพิ่มเอง)
+      if (e.key === "2" || e.code === "Digit2" || e.code === "Numpad2") {
+        e.preventDefault();
+        openCustomModal();
+        return;
+      }
+
+      // ← = ซิงก์เสียงทันที
+      if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        handleManualSync();
+        return;
+      }
+
+      // → = ข้ามเพลง (เจ้าของเพลง หรือ Auto-DJ)
+      if (e.key === "ArrowRight") {
+        e.preventDefault();
+        if (!state.nowPlaying) {
+          showKbToast("ยังไม่มีเพลงที่กำลังเล่น");
+          return;
+        }
+        const canSkip = isCurrentTrackOwner(state.nowPlaying) || Boolean(state.nowPlaying.isAutoDj);
+        if (canSkip) {
+          showKbToast("⏭ กำลังข้ามเพลง...");
+          advanceTrack(state.nowPlaying.instanceId);
+        } else {
+          showKbToast(`🔒 เพลงนี้คุมโดย ${state.nowPlaying.addedBy}`);
+        }
+        return;
+      }
+
+      // ↑ / ↓ (เมื่อไม่ได้เปิดผลค้นหา) = เลือกเปิดผลค้นหาถ้ามี หรือปรับเสียงไม่ได้ชนกับการเลื่อน
+      if (e.key === "ArrowDown" && currentSearchItems.length > 0 && elSearchPopover.hidden) {
+        e.preventDefault();
+        elSearchPopover.hidden = false;
+        selectedSearchIndex = 0;
+        updateSearchHighlight();
+        return;
+      }
+
+      // + / = เพิ่มเสียง 5%, - ลดเสียง 5%
+      if (e.key === "+" || e.key === "=" || e.code === "Equal" || e.code === "NumpadAdd") {
+        e.preventDefault();
+        const nextVol = Math.min(100, (state.isMuted ? 0 : state.volume) + 5);
+        setDeviceVolume(nextVol, nextVol === 0);
+        showKbToast(`${getVolumeIcon(state.volume, state.isMuted)} เสียง ${state.isMuted ? 0 : state.volume}%`);
+        return;
+      }
+      if (e.key === "-" || e.code === "Minus" || e.code === "NumpadSubtract") {
+        e.preventDefault();
+        const nextVol = Math.max(0, (state.isMuted ? 0 : state.volume) - 5);
+        setDeviceVolume(nextVol, nextVol === 0);
+        showKbToast(`${getVolumeIcon(state.volume, state.isMuted)} เสียง ${state.isMuted ? 0 : state.volume}%`);
+        return;
+      }
+
+      // M (รองรับทั้งแป้นไทย/อังกฤษ) = ปิด/เปิดเสียง
+      if (e.code === "KeyM") {
+        e.preventDefault();
+        if (state.isMuted || state.volume === 0) {
+          const restore = state.volume > 0 ? state.volume : 70;
+          setDeviceVolume(restore, false);
+          showKbToast(`🔊 เปิดเสียง (${restore}%)`);
+        } else {
+          setDeviceVolume(state.volume, true);
+          showKbToast("🔇 ปิดเสียงแล้ว");
+        }
+        return;
+      }
+
+      // Space = เล่น/หยุด (เฉพาะเจ้าของเพลง)
+      if (e.code === "Space" && state.nowPlaying && isCurrentTrackOwner(state.nowPlaying) && ytPlayer && ytPlayerReady) {
+        e.preventDefault();
+        const pState = typeof ytPlayer.getPlayerState === "function" ? ytPlayer.getPlayerState() : -1;
+        if (pState === window.YT.PlayerState.PLAYING) {
+          ytPlayer.pauseVideo();
+          showKbToast("⏸ หยุดเพลงชั่วคราว");
+        } else {
+          ytPlayer.playVideo();
+          showKbToast("▶️ เล่นเพลงต่อ");
+        }
+      }
+    });
+
+    // Render initial UI
     renderNowPlaying(false);
     renderQueue();
     renderChat();
@@ -3863,32 +3390,30 @@
       setTimeout(() => elUserNameInput.focus(), 100);
     }
 
-    // Resync immediately when returning to tab or unlocking phone
+    // ประหยัดแบตเมื่อพับจอ/สลับแท็บ
     document.addEventListener("visibilitychange", () => {
-      if (!document.hidden && state.nowPlaying && !isCurrentTrackOwner(state.nowPlaying)) {
+      if (document.hidden) {
+        stopSyncLoop();
+        return;
+      }
+      updateStatusUI();
+      if (db && getTodayDateKey() !== currentChatDateKey) {
+        subscribeTodayChat();
+      }
+      if (state.nowPlaying && !isCurrentTrackOwner(state.nowPlaying)) {
+        lockedStreakCount = 0;
         applyViewerSync(true);
       }
+      scheduleNextSyncTick();
     });
 
-    // High-Precision Auto-Check Loop (every 0.5s)
+    // เช็ครีเซ็ตแชทเที่ยงคืนแบบเบา ๆ ทุก 30 วินาที
     setInterval(() => {
-      updateStatusUI();
-      if (!state.nowPlaying || !ytPlayer || !ytPlayerReady) return;
-
-      if (isCurrentTrackOwner(state.nowPlaying)) {
-        if (Date.now() - lastOwnerWriteAt > 900 && typeof ytPlayer.getCurrentTime === "function") {
-          const curSec = ytPlayer.getCurrentTime();
-          const expectedSec = getTargetPlaybackSec(state.nowPlaying);
-          if (Math.abs(curSec - expectedSec) > 0.45) {
-            const pState = typeof ytPlayer.getPlayerState === "function" ? ytPlayer.getPlayerState() : -1;
-            const playingNow = pState === window.YT.PlayerState.PLAYING || pState === window.YT.PlayerState.BUFFERING;
-            broadcastOwnerPlayback(playingNow, curSec);
-          }
-        }
-      } else {
-        applyViewerSync(false);
+      if (document.hidden || !db || !currentChatDateKey) return;
+      if (getTodayDateKey() !== currentChatDateKey) {
+        subscribeTodayChat();
       }
-    }, SYNC_LOOP_MS);
+    }, 30000);
 
     // Connect Firebase safely
     try {
@@ -3907,11 +3432,16 @@
       db = getDatabase(fbApp);
 
       onValue(ref(db, ".info/serverTimeOffset"), (snap) => {
-        state.serverTimeOffset = Number(snap.val() || 0);
+        updateServerClockOffset(snap.val());
+        subscribeTodayChat();
         if (state.nowPlaying && !isCurrentTrackOwner(state.nowPlaying)) {
+          lockedStreakCount = 0;
           applyViewerSync(true);
         }
+        scheduleNextSyncTick();
       });
+
+      subscribeTodayChat();
 
       onValue(ref(db, "room/nowPlaying"), (snap) => {
         state.nowPlaying = snap.val();
@@ -3927,15 +3457,6 @@
         renderQueue();
       });
 
-      onValue(query(ref(db, "room/chat"), limitToLast(MAX_CHAT_HISTORY)), (snap) => {
-        const msgs = [];
-        snap.forEach((child) => {
-          msgs.push({ key: child.key, ...child.val() });
-        });
-        state.chatMessages = msgs;
-        renderChat();
-      });
-
       onValue(ref(db, "room/history"), (snap) => {
         const val = snap.val() || {};
         state.history = Object.values(val).sort((a, b) => (a.lastPlayedAt || 0) - (b.lastPlayedAt || 0));
@@ -3945,20 +3466,10 @@
         state.users = snap.val() || {};
         updateStatusUI();
       });
-
-      onValue(ref(db, "room/lastEvent"), (snap) => {
-        const ev = snap.val();
-        if (!ev || !ev.ts || ev.ts <= state.lastEventTs) return;
-        state.lastEventTs = ev.ts;
-        if (ev.type === "add") {
-          playQueueFlyAnimation(ev.userName, ev.songTitle, ev.isFirst);
-        }
-      });
     } catch (err) {
       showSystemBanner("เชื่อมต่อ Firebase ไม่สำเร็จ: " + (err && err.message ? err.message : err));
     }
   </script>
 </body>
-
 </html>
 ```
