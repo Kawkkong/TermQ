@@ -1,6 +1,5 @@
 <!doctype html>
 <html lang="th">
-
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -24,20 +23,18 @@
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link
-    href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500;600;700&family=Nunito:wght@500;600;700;800&display=swap"
-    rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500;600;700&family=Nunito:wght@500;600;700;800&display=swap" rel="stylesheet">
   <style>
     :root {
       --bg-top: #FFF6F5;
       --bg-mid: #F5F0FF;
       --bg-bot: #EDF8FF;
 
-      --glass-bg: linear-gradient(160deg, rgba(255, 255, 255, 0.66) 0%, rgba(249, 244, 255, 0.52) 55%, rgba(240, 249, 255, 0.56) 100%);
-      --glass-bg-strong: rgba(255, 255, 255, 0.86);
-      --glass-border: rgba(255, 255, 255, 0.72);
+      --glass-bg: linear-gradient(160deg, rgba(255, 255, 255, 0.44) 0%, rgba(248, 243, 255, 0.34) 55%, rgba(238, 248, 255, 0.42) 100%);
+      --glass-bg-strong: rgba(255, 255, 255, 0.76);
+      --glass-border: rgba(255, 255, 255, 0.62);
       --glass-stroke: rgba(155, 130, 210, 0.14);
-      --glass-shadow: 0 18px 48px rgba(145, 120, 200, 0.09), 0 2px 12px rgba(255, 140, 185, 0.06);
+      --glass-shadow: 0 18px 48px rgba(145, 120, 200, 0.08), 0 2px 12px rgba(255, 140, 185, 0.05);
 
       --ink: #2E2545;
       --muted: #7C7296;
@@ -45,6 +42,8 @@
       --pink-soft: #FFE4EE;
       --lavender: #8B7CFF;
       --lavender-soft: #ECE8FF;
+      --mint: #10B981;
+      --mint-soft: #D1FAE5;
       --danger: #F43F5E;
       --danger-soft: #FFE4EA;
 
@@ -59,14 +58,9 @@
       --font: "Nunito", "Noto Sans Thai", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     }
 
-    *,
-    *::before,
-    *::after {
-      box-sizing: border-box;
-    }
+    *, *::before, *::after { box-sizing: border-box; }
 
-    html,
-    body {
+    html, body {
       margin: 0;
       padding: 0;
       min-height: 100%;
@@ -92,64 +86,26 @@
     .blob {
       position: absolute;
       border-radius: 44% 56% 62% 38% / 48% 42% 58% 52%;
-      filter: blur(68px);
-      opacity: 0.62;
+      filter: blur(72px);
+      opacity: 0.6;
       animation: floatBlob 13s ease-in-out infinite alternate, morphBlob 16s ease-in-out infinite alternate;
       will-change: transform, border-radius;
     }
 
-    .blob-1 {
-      width: 360px;
-      height: 360px;
-      top: -100px;
-      left: -80px;
-      background: #FFD6E7;
-    }
-
-    .blob-2 {
-      width: 400px;
-      height: 400px;
-      top: 28%;
-      right: -120px;
-      background: #D7ECFF;
-      animation-delay: -5s;
-    }
-
-    .blob-3 {
-      width: 340px;
-      height: 340px;
-      bottom: -100px;
-      left: 22%;
-      background: #E7DBFF;
-      animation-delay: -9s;
-    }
+    .blob-1 { width: 380px; height: 380px; top: -110px; left: -90px; background: #FFD6E7; }
+    .blob-2 { width: 420px; height: 420px; top: 26%; right: -130px; background: #D7ECFF; animation-delay: -5s; }
+    .blob-3 { width: 360px; height: 360px; bottom: -110px; left: 20%; background: #E7DBFF; animation-delay: -9s; }
 
     @keyframes floatBlob {
-      0% {
-        transform: translate(0, 0) scale(1) rotate(0deg);
-      }
-
-      50% {
-        transform: translate(16px, -12px) scale(1.06) rotate(4deg);
-      }
-
-      100% {
-        transform: translate(-10px, 14px) scale(0.97) rotate(-3deg);
-      }
+      0% { transform: translate(0, 0) scale(1) rotate(0deg); }
+      50% { transform: translate(16px, -12px) scale(1.06) rotate(4deg); }
+      100% { transform: translate(-10px, 14px) scale(0.97) rotate(-3deg); }
     }
 
     @keyframes morphBlob {
-      0% {
-        border-radius: 44% 56% 62% 38% / 48% 42% 58% 52%;
-      }
-
-      50% {
-        border-radius: 58% 42% 39% 61% / 56% 60% 40% 44%;
-      }
-
-      100% {
-        border-radius: 48% 52% 55% 45% / 40% 54% 46% 60%;
-      }
+      0% { border-radius: 44% 56% 62% 38% / 48% 42% 58% 52%; }
+      50% { border-radius: 58% 42% 39% 61% / 56% 60% 40% 44%; }
+      100% { border-radius: 48% 52% 55% 45% / 40% 54% 46% 60%; }
     }
 
     /* Ambient Beat Ripples (GPU-only, zero CPU load) */
@@ -163,9 +119,7 @@
       transition: opacity 700ms ease;
     }
 
-    body.is-music-playing .beat-ripples {
-      opacity: 1;
-    }
+    body.is-music-playing .beat-ripples { opacity: 1; }
 
     .beat-ring {
       position: absolute;
@@ -195,31 +149,15 @@
       animation-delay: 2.4s;
     }
 
-    body.is-music-playing .beat-ring {
-      animation-play-state: running;
-    }
+    body.is-music-playing .beat-ring { animation-play-state: running; }
 
     @keyframes beatRippleExpand {
-      0% {
-        transform: scale(0.45);
-        opacity: 0;
-      }
-
-      18% {
-        opacity: 0.75;
-      }
-
-      100% {
-        transform: scale(3.4);
-        opacity: 0;
-      }
+      0% { transform: scale(0.45); opacity: 0; }
+      18% { opacity: 0.75; }
+      100% { transform: scale(3.4); opacity: 0; }
     }
 
-    button,
-    input {
-      font: inherit;
-      color: inherit;
-    }
+    button, input { font: inherit; color: inherit; }
 
     .system-banner {
       position: relative;
@@ -234,56 +172,32 @@
       font-weight: 700;
       border: 1px solid rgba(244, 63, 94, 0.28);
     }
-
-    .system-banner[hidden] {
-      display: none;
-    }
+    .system-banner[hidden] { display: none; }
 
     .glass {
       background: var(--glass-bg);
-      backdrop-filter: blur(22px) saturate(145%);
-      -webkit-backdrop-filter: blur(22px) saturate(145%);
-      border: 1.5px solid var(--glass-border);
+      backdrop-filter: blur(28px) saturate(145%);
+      -webkit-backdrop-filter: blur(28px) saturate(145%);
+      border: 1px solid var(--glass-border);
       box-shadow: var(--glass-shadow);
       transition: transform 420ms var(--liquid), box-shadow 420ms var(--liquid);
     }
 
     .glass:hover {
-      box-shadow: 0 22px 54px rgba(145, 120, 200, 0.13), 0 4px 14px rgba(255, 140, 185, 0.08);
+      box-shadow: 0 22px 54px rgba(145, 120, 200, 0.11), 0 4px 14px rgba(255, 140, 185, 0.07);
     }
 
     /* Liquid water-droplet animations */
     @keyframes popClick {
-      0% {
-        transform: scale(1, 1);
-      }
-
-      28% {
-        transform: scale(1.09, 0.88);
-      }
-
-      58% {
-        transform: scale(0.94, 1.07);
-      }
-
-      82% {
-        transform: scale(1.02, 0.98);
-      }
-
-      100% {
-        transform: scale(1, 1);
-      }
+      0% { transform: scale(1, 1); }
+      28% { transform: scale(1.09, 0.88); }
+      58% { transform: scale(0.94, 1.07); }
+      82% { transform: scale(1.02, 0.98); }
+      100% { transform: scale(1, 1); }
     }
+    .is-bouncing { animation: popClick 480ms var(--liquid); }
 
-    .is-bouncing {
-      animation: popClick 480ms var(--liquid);
-    }
-
-    .ripple-host {
-      position: relative;
-      overflow: hidden;
-    }
-
+    .ripple-host { position: relative; overflow: hidden; }
     .liquid-ripple {
       position: absolute;
       border-radius: 50%;
@@ -292,17 +206,9 @@
       background: radial-gradient(circle, rgba(255, 255, 255, 0.72) 0%, rgba(255, 107, 157, 0.24) 55%, rgba(139, 124, 255, 0) 75%);
       animation: liquidRippleOut 680ms var(--liquid) forwards;
     }
-
     @keyframes liquidRippleOut {
-      0% {
-        transform: translate(-50%, -50%) scale(0);
-        opacity: 0.95;
-      }
-
-      100% {
-        transform: translate(-50%, -50%) scale(2.8);
-        opacity: 0;
-      }
+      0% { transform: translate(-50%, -50%) scale(0); opacity: 0.95; }
+      100% { transform: translate(-50%, -50%) scale(2.8); opacity: 0; }
     }
 
     .droplet-splash-ring {
@@ -317,114 +223,39 @@
       transform: translate(-50%, -50%) scale(0.3);
       animation: splashRingOut 640ms var(--liquid) forwards;
     }
-
     @keyframes splashRingOut {
-      0% {
-        transform: translate(-50%, -50%) scale(0.35);
-        opacity: 0.95;
-      }
-
-      100% {
-        transform: translate(-50%, -50%) scale(3.2);
-        opacity: 0;
-        border-width: 1px;
-      }
+      0% { transform: translate(-50%, -50%) scale(0.35); opacity: 0.95; }
+      100% { transform: translate(-50%, -50%) scale(3.2); opacity: 0; border-width: 1px; }
     }
 
     @keyframes liquidDropIn {
-      0% {
-        opacity: 0;
-        transform: translateY(-14px) scale(0.98);
-      }
-
-      100% {
-        opacity: 1;
-        transform: translateY(0) scale(1);
-      }
+      0% { opacity: 0; transform: translateY(-14px) scale(0.98); }
+      100% { opacity: 1; transform: translateY(0) scale(1); }
     }
-
     @keyframes liquidRiseIn {
-      0% {
-        opacity: 0;
-        transform: translateY(20px) scale(0.97);
-      }
-
-      100% {
-        opacity: 1;
-        transform: translateY(0) scale(1);
-      }
+      0% { opacity: 0; transform: translateY(20px) scale(0.97); }
+      100% { opacity: 1; transform: translateY(0) scale(1); }
     }
-
     @keyframes queueLand {
-      0% {
-        opacity: 0;
-        transform: translateY(-14px) scale(0.92, 1.08);
-        background: var(--pink-soft);
-      }
-
-      48% {
-        opacity: 1;
-        transform: translateY(3px) scale(1.04, 0.95);
-        background: var(--lavender-soft);
-      }
-
-      100% {
-        opacity: 1;
-        transform: translateY(0) scale(1, 1);
-        background: transparent;
-      }
+      0% { opacity: 0; transform: translateY(-14px) scale(0.92, 1.08); background: var(--pink-soft); }
+      48% { opacity: 1; transform: translateY(3px) scale(1.04, 0.95); background: var(--lavender-soft); }
+      100% { opacity: 1; transform: translateY(0) scale(1, 1); background: transparent; }
     }
-
-    .queue-item.just-added {
-      animation: queueLand 760ms var(--liquid);
-    }
+    .queue-item.just-added { animation: queueLand 760ms var(--liquid); }
 
     @keyframes queueDissolveOut {
-      0% {
-        opacity: 1;
-        transform: translateX(0) scale(1);
-        max-height: 92px;
-      }
-
-      100% {
-        opacity: 0;
-        transform: translateX(30px) scale(0.86, 0.4);
-        max-height: 0;
-        padding: 0;
-        margin: 0;
-      }
+      0% { opacity: 1; transform: translateX(0) scale(1); max-height: 92px; }
+      100% { opacity: 0; transform: translateX(30px) scale(0.86, 0.4); max-height: 0; padding: 0; margin: 0; }
     }
-
-    .queue-item.removing {
-      overflow: hidden;
-      pointer-events: none;
-      animation: queueDissolveOut 340ms var(--liquid) forwards;
-    }
+    .queue-item.removing { overflow: hidden; pointer-events: none; animation: queueDissolveOut 340ms var(--liquid) forwards; }
 
     @keyframes rowFluidIn {
-      0% {
-        opacity: 0;
-        transform: translateY(8px) scale(0.97);
-      }
-
-      100% {
-        opacity: 1;
-        transform: translateY(0) scale(1);
-      }
+      0% { opacity: 0; transform: translateY(8px) scale(0.97); }
+      100% { opacity: 1; transform: translateY(0) scale(1); }
     }
-
     @keyframes logoQPulse {
-
-      0%,
-      100% {
-        transform: scale(1);
-        opacity: 1;
-      }
-
-      50% {
-        transform: scale(1.07);
-        opacity: 0.92;
-      }
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.07); opacity: 0.92; }
     }
 
     /* Header */
@@ -432,11 +263,11 @@
       position: sticky;
       top: 0;
       z-index: 50;
-      background: rgba(255, 250, 255, 0.68);
-      backdrop-filter: blur(22px) saturate(150%);
-      -webkit-backdrop-filter: blur(22px) saturate(150%);
-      border-bottom: 1px solid rgba(255, 255, 255, 0.78);
-      box-shadow: 0 6px 24px rgba(139, 114, 190, 0.06);
+      background: rgba(255, 250, 255, 0.62);
+      backdrop-filter: blur(24px) saturate(150%);
+      -webkit-backdrop-filter: blur(24px) saturate(150%);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.72);
+      box-shadow: 0 6px 24px rgba(139, 114, 190, 0.05);
       animation: liquidDropIn 520ms var(--liquid) both;
     }
 
@@ -459,12 +290,7 @@
       flex-wrap: wrap;
     }
 
-    .brand-lockup {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-    }
-
+    .brand-lockup { display: inline-flex; align-items: center; gap: 8px; }
     .brand-badge {
       width: 36px;
       height: 36px;
@@ -473,12 +299,7 @@
       filter: drop-shadow(0 4px 10px rgba(255, 107, 157, 0.3));
       flex-shrink: 0;
     }
-
-    .brand-badge svg {
-      width: 100%;
-      height: 100%;
-      display: block;
-    }
+    .brand-badge svg { width: 100%; height: 100%; display: block; }
 
     .app-title {
       margin: 0;
@@ -538,7 +359,6 @@
       color: #B83264;
       border-color: rgba(255, 107, 157, 0.25);
     }
-
     .quota-pill.cooldown {
       background: #FFF1D6;
       color: #B45309;
@@ -546,14 +366,7 @@
     }
 
     /* Search Bar */
-    .yt-search-area {
-      position: relative;
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      width: 100%;
-    }
-
+    .yt-search-area { position: relative; display: flex; align-items: center; gap: 8px; width: 100%; }
     .yt-search-box {
       position: relative;
       flex: 1;
@@ -564,52 +377,41 @@
       border-radius: var(--radius-pill);
       transition: border-color 260ms var(--liquid), box-shadow 320ms var(--liquid), transform 340ms var(--droplet);
     }
-
     .yt-search-box:focus-within {
       border-color: var(--pink);
       box-shadow: 0 0 0 5px rgba(255, 107, 157, 0.14), 0 8px 20px rgba(255, 107, 157, 0.1);
       transform: translateY(-1px) scale(1.008);
     }
-
-    .yt-search-icon {
-      display: inline-flex;
-      align-items: center;
-      padding-left: 14px;
-      color: var(--pink);
-      pointer-events: none;
-    }
-
-    .yt-search-input {
-      width: 100%;
-      border: none;
-      background: transparent;
-      padding: 9px 12px 9px 10px;
-      font-size: 14px;
-      color: var(--ink);
-      outline: none;
-    }
-
-    .yt-search-input::placeholder {
-      color: #A297BC;
-    }
-
+    .yt-search-icon { display: inline-flex; align-items: center; padding-left: 14px; color: var(--pink); pointer-events: none; }
+    .yt-search-input { width: 100%; border: none; background: transparent; padding: 9px 8px 9px 10px; font-size: 14px; color: var(--ink); outline: none; }
+    .yt-search-input::placeholder { color: #A297BC; }
     .yt-search-clear {
       border: none;
       background: transparent;
       color: var(--muted);
-      width: 30px;
-      height: 30px;
-      margin-right: 4px;
+      width: 28px;
+      height: 28px;
       border-radius: var(--radius-pill);
       display: inline-flex;
       align-items: center;
       justify-content: center;
       cursor: pointer;
     }
-
-    .yt-search-clear[hidden] {
-      display: none;
+    .yt-search-clear[hidden] { display: none; }
+    .yt-search-submit {
+      border: none;
+      background: linear-gradient(135deg, var(--pink), #FF85B3);
+      color: #FFFFFF;
+      font-size: 12px;
+      font-weight: 700;
+      padding: 6px 12px;
+      margin: 3px 4px 3px 2px;
+      border-radius: var(--radius-pill);
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: transform 200ms var(--spring), opacity 150ms ease;
     }
+    .yt-search-submit:hover { transform: scale(1.04); }
 
     /* Buttons */
     .btn {
@@ -627,36 +429,34 @@
       white-space: nowrap;
       user-select: none;
     }
-
-    .btn:hover:not(:disabled) {
-      transform: translateY(-2px);
-    }
-
-    .btn:active:not(:disabled) {
-      transform: scale(0.92);
-    }
-
+    .btn:hover:not(:disabled) { transform: translateY(-2px); }
+    .btn:active:not(:disabled) { transform: scale(0.92); }
     .btn-primary {
       background: linear-gradient(135deg, var(--pink), #FF85B3);
       color: #FFFFFF;
       box-shadow: 0 6px 16px rgba(255, 107, 157, 0.3);
     }
+    .btn-primary:disabled { opacity: 0.45; cursor: not-allowed; box-shadow: none; }
+    .btn-soft { background: var(--glass-bg-strong); border-color: var(--glass-stroke); color: var(--ink); }
+    .btn-soft:hover:not(:disabled) { background: var(--lavender-soft); }
 
-    .btn-primary:disabled {
-      opacity: 0.45;
-      cursor: not-allowed;
-      box-shadow: none;
-    }
-
-    .btn-soft {
-      background: var(--glass-bg-strong);
-      border-color: var(--glass-stroke);
+    .btn-sync-sm {
+      padding: 5px 11px;
+      font-size: 12px;
+      background: rgba(255, 255, 255, 0.72);
+      border: 1px solid var(--glass-stroke);
       color: var(--ink);
     }
+    .btn-sync-sm:hover { background: var(--mint-soft); color: #047857; border-color: rgba(16, 185, 129, 0.3); }
 
-    .btn-soft:hover:not(:disabled) {
-      background: var(--lavender-soft);
+    .sync-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--mint);
+      display: inline-block;
     }
+    .sync-dot.drifting { background: #F59E0B; }
 
     .icon-btn {
       display: inline-flex;
@@ -672,11 +472,7 @@
       transition: transform 220ms var(--spring), background-color 150ms ease;
       flex-shrink: 0;
     }
-
-    .icon-btn:hover {
-      background: var(--pink-soft);
-      color: var(--pink);
-    }
+    .icon-btn:hover { background: var(--pink-soft); color: var(--pink); }
 
     /* Search Popover */
     .search-popover {
@@ -697,37 +493,14 @@
       gap: 10px;
       animation: popIn 260ms var(--liquid);
     }
-
-    .search-popover[hidden] {
-      display: none;
-    }
-
+    .search-popover[hidden] { display: none; }
     @keyframes popIn {
-      0% {
-        opacity: 0;
-        transform: translateY(-10px) scale(0.95, 0.9);
-      }
-
-      100% {
-        opacity: 1;
-        transform: translateY(0) scale(1, 1);
-      }
+      0% { opacity: 0; transform: translateY(-10px) scale(0.95, 0.9); }
+      100% { opacity: 1; transform: translateY(0) scale(1, 1); }
     }
 
-    .popover-head {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      padding: 0 4px;
-    }
-
-    .popover-label {
-      font-size: 12px;
-      font-weight: 700;
-      color: var(--muted);
-    }
-
+    .popover-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 4px; }
+    .popover-label { font-size: 12px; font-weight: 700; color: var(--muted); }
     .cache-badge {
       font-size: 11px;
       font-weight: 700;
@@ -736,22 +509,9 @@
       padding: 2px 8px;
       border-radius: var(--radius-pill);
     }
+    .cache-badge[hidden] { display: none; }
 
-    .cache-badge[hidden] {
-      display: none;
-    }
-
-    .search-results {
-      list-style: none;
-      margin: 0;
-      padding: 0;
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-      max-height: 320px;
-      overflow-y: auto;
-    }
-
+    .search-results { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; max-height: 320px; overflow-y: auto; }
     .search-row {
       display: flex;
       align-items: center;
@@ -761,60 +521,13 @@
       transition: background-color 220ms var(--liquid), transform 320ms var(--droplet);
       animation: rowFluidIn 340ms var(--liquid) both;
     }
-
-    .search-row:hover {
-      background: #F9F5FF;
-      transform: translateX(4px);
-    }
-
-    .search-thumb {
-      width: 88px;
-      aspect-ratio: 16 / 9;
-      border-radius: 10px;
-      overflow: hidden;
-      flex-shrink: 0;
-      background: #EDE9FE;
-    }
-
-    .search-thumb img {
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-      display: block;
-    }
-
-    .search-info {
-      flex: 1;
-      min-width: 0;
-      display: flex;
-      flex-direction: column;
-      gap: 2px;
-    }
-
-    .search-title {
-      margin: 0;
-      font-size: 13px;
-      font-weight: 700;
-      color: var(--ink);
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-
-    .search-meta {
-      margin: 0;
-      font-size: 12px;
-      color: var(--muted);
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-
-    .btn-queue-sm {
-      padding: 6px 12px;
-      font-size: 12px;
-      flex-shrink: 0;
-    }
+    .search-row:hover { background: #F9F5FF; transform: translateX(4px); }
+    .search-thumb { width: 88px; aspect-ratio: 16 / 9; border-radius: 10px; overflow: hidden; flex-shrink: 0; background: #EDE9FE; }
+    .search-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .search-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+    .search-title { margin: 0; font-size: 13px; font-weight: 700; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .search-meta { margin: 0; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .btn-queue-sm { padding: 6px 12px; font-size: 12px; flex-shrink: 0; }
 
     /* Main Watch Layout */
     .watch-shell {
@@ -830,20 +543,8 @@
       align-items: start;
     }
 
-    .section-header-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      margin-bottom: 10px;
-    }
-
-    .section-header {
-      margin: 0;
-      font-size: 16px;
-      font-weight: 800;
-      color: var(--ink);
-    }
+    .section-header-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+    .section-header { margin: 0; font-size: 16px; font-weight: 800; color: var(--ink); }
 
     /* Seamless Blended Playback Card */
     .now-playing-card {
@@ -861,23 +562,16 @@
       aspect-ratio: 16 / 9;
       border-radius: 18px;
       overflow: hidden;
-      background: linear-gradient(145deg, rgba(255, 240, 246, 0.72) 0%, rgba(242, 236, 255, 0.64) 52%, rgba(232, 246, 255, 0.72) 100%);
-      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.65);
+      background: radial-gradient(circle at 22% 20%, rgba(255, 224, 238, 0.45), transparent 55%),
+                  radial-gradient(circle at 80% 80%, rgba(215, 236, 255, 0.48), transparent 58%),
+                  rgba(255, 255, 255, 0.24);
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.48);
     }
 
-    #yt-player-host {
-      width: 100%;
-      height: 100%;
-    }
+    #yt-player-host { width: 100%; height: 100%; }
+    #yt-player-host iframe { width: 100%; height: 100%; border: 0; display: block; }
 
-    #yt-player-host iframe {
-      width: 100%;
-      height: 100%;
-      border: 0;
-      display: block;
-    }
-
-    /* Non-owner shield so only song owner controls YouTube bar */
+    /* Non-owner shield so only song owner controls YouTube playback bar */
     .viewer-shield {
       position: absolute;
       inset: 0;
@@ -897,45 +591,12 @@
       justify-content: center;
       padding: 16px;
     }
+    .tap-unmute-overlay[hidden] { display: none; }
 
-    .tap-unmute-overlay[hidden] {
-      display: none;
-    }
-
-    .np-meta-block {
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-      padding: 0 2px;
-    }
-
-    .np-title-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      flex-wrap: wrap;
-    }
-
-    .np-title {
-      margin: 0;
-      font-size: 18px;
-      font-weight: 800;
-      color: var(--ink);
-      line-height: 1.35;
-      min-width: 0;
-      flex: 1 1 auto;
-    }
-
-    .np-channel-right {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      min-width: 0;
-      flex-shrink: 0;
-      max-width: 100%;
-    }
-
+    .np-meta-block { display: flex; flex-direction: column; gap: 10px; padding: 0 2px; }
+    .np-title-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+    .np-title { margin: 0; font-size: 18px; font-weight: 800; color: var(--ink); line-height: 1.35; min-width: 0; flex: 1 1 auto; }
+    .np-channel-right { display: inline-flex; align-items: center; gap: 8px; min-width: 0; flex-shrink: 0; max-width: 100%; }
     .channel-avatar {
       width: 28px;
       height: 28px;
@@ -949,25 +610,9 @@
       justify-content: center;
       flex-shrink: 0;
     }
-
-    .np-channel {
-      margin: 0;
-      font-size: 13px;
-      font-weight: 700;
-      color: var(--muted);
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-
-    .np-added-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      flex-wrap: wrap;
-    }
-
+    .np-channel { margin: 0; font-size: 13px; font-weight: 700; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .np-added-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+    .np-actions-right { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
     .added-by-chip {
       display: inline-flex;
       align-items: center;
@@ -979,11 +624,84 @@
       font-size: 12px;
       font-weight: 700;
     }
-
+    .added-by-chip.autodj {
+      background: linear-gradient(135deg, #FFE4EE, #E0E7FF);
+      color: #9D174D;
+    }
     .owner-hint {
       font-size: 11px;
       font-weight: 600;
       color: var(--muted);
+    }
+
+    /* In-Web Volume Control Bar */
+    .volume-control-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 4px 12px 4px 6px;
+      border-radius: var(--radius-pill);
+      background: rgba(255, 255, 255, 0.72);
+      border: 1px solid var(--glass-stroke);
+    }
+
+    .volume-mute-btn {
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      border: none;
+      background: var(--pink-soft);
+      color: #B83264;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 13px;
+      cursor: pointer;
+      padding: 0;
+      transition: transform 200ms var(--spring), background-color 150ms ease;
+    }
+    .volume-mute-btn:hover { background: var(--pink); color: #FFFFFF; transform: scale(1.08); }
+
+    .volume-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 86px;
+      height: 6px;
+      border-radius: var(--radius-pill);
+      background: linear-gradient(90deg, var(--pink) 0%, var(--lavender) var(--vol-pct, 80%), rgba(139, 124, 255, 0.2) var(--vol-pct, 80%));
+      outline: none;
+      cursor: pointer;
+    }
+    .volume-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 15px;
+      height: 15px;
+      border-radius: 50%;
+      background: #FFFFFF;
+      border: 2.5px solid var(--pink);
+      box-shadow: 0 2px 6px rgba(255, 107, 157, 0.35);
+      cursor: pointer;
+      transition: transform 160ms var(--spring);
+    }
+    .volume-slider::-webkit-slider-thumb:hover { transform: scale(1.18); }
+    .volume-slider::-moz-range-thumb {
+      width: 15px;
+      height: 15px;
+      border-radius: 50%;
+      background: #FFFFFF;
+      border: 2.5px solid var(--pink);
+      box-shadow: 0 2px 6px rgba(255, 107, 157, 0.35);
+      cursor: pointer;
+    }
+
+    .volume-pct {
+      font-size: 11px;
+      font-weight: 800;
+      color: var(--muted);
+      min-width: 32px;
+      text-align: right;
+      font-variant-numeric: tabular-nums;
     }
 
     .thumb-placeholder {
@@ -1001,21 +719,8 @@
     }
 
     /* Up Next Queue */
-    .queue-panel {
-      border-radius: var(--radius-card);
-      padding: 16px;
-      animation: liquidRiseIn 680ms var(--liquid) 130ms both;
-    }
-
-    .queue-list {
-      list-style: none;
-      margin: 0;
-      padding: 0;
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-    }
-
+    .queue-panel { border-radius: var(--radius-card); padding: 16px; animation: liquidRiseIn 680ms var(--liquid) 130ms both; }
+    .queue-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
     .queue-item {
       display: flex;
       align-items: center;
@@ -1024,12 +729,7 @@
       border-radius: 16px;
       transition: background-color 240ms var(--liquid), transform 340ms var(--droplet), box-shadow 260ms var(--liquid);
     }
-
-    .queue-item:hover {
-      background: rgba(255, 255, 255, 0.72);
-      transform: translateX(4px);
-    }
-
+    .queue-item:hover { background: rgba(255, 255, 255, 0.56); transform: translateX(4px); }
     .queue-num {
       width: 22px;
       height: 22px;
@@ -1043,62 +743,13 @@
       font-weight: 800;
       flex-shrink: 0;
     }
-
-    .queue-thumb {
-      width: 92px;
-      aspect-ratio: 16 / 9;
-      border-radius: 10px;
-      overflow: hidden;
-      flex-shrink: 0;
-      background: #EDE9FE;
-    }
-
-    .queue-thumb img {
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-      display: block;
-    }
-
-    .queue-info {
-      flex: 1;
-      min-width: 0;
-      display: flex;
-      flex-direction: column;
-      gap: 2px;
-    }
-
-    .queue-title {
-      margin: 0;
-      font-size: 14px;
-      font-weight: 700;
-      color: var(--ink);
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-
-    .queue-channel {
-      margin: 0;
-      font-size: 12px;
-      color: var(--muted);
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-
-    .queue-owner {
-      display: inline-block;
-      margin-top: 2px;
-      font-size: 11px;
-      font-weight: 700;
-      color: #B83264;
-    }
-
-    .queue-owner.other {
-      color: #6B5CE7;
-    }
-
+    .queue-thumb { width: 92px; aspect-ratio: 16 / 9; border-radius: 10px; overflow: hidden; flex-shrink: 0; background: #EDE9FE; }
+    .queue-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .queue-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+    .queue-title { margin: 0; font-size: 14px; font-weight: 700; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .queue-channel { margin: 0; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .queue-owner { display: inline-block; margin-top: 2px; font-size: 11px; font-weight: 700; color: #B83264; }
+    .queue-owner.other { color: #6B5CE7; }
     .queue-remove {
       width: 30px;
       height: 30px;
@@ -1113,24 +764,9 @@
       flex-shrink: 0;
       transition: transform 220ms var(--spring), background-color 150ms ease, color 150ms ease;
     }
-
-    .queue-remove:hover:not(:disabled) {
-      background: var(--danger);
-      color: #FFFFFF;
-      transform: scale(1.1) rotate(8deg);
-    }
-
-    .queue-remove:disabled {
-      opacity: 0.4;
-      cursor: not-allowed;
-    }
-
-    .queue-empty {
-      padding: 14px 4px;
-      color: var(--muted);
-      font-size: 13px;
-      text-align: center;
-    }
+    .queue-remove:hover:not(:disabled) { background: var(--danger); color: #FFFFFF; transform: scale(1.1) rotate(8deg); }
+    .queue-remove:disabled { opacity: 0.4; cursor: not-allowed; }
+    .queue-empty { padding: 14px 4px; color: var(--muted); font-size: 13px; text-align: center; }
 
     /* Flying mini pill */
     .flying-queue-pill {
@@ -1168,12 +804,7 @@
       pointer-events: none;
       transition: opacity 180ms ease;
     }
-
-    .modal-backdrop.open {
-      opacity: 1;
-      pointer-events: auto;
-    }
-
+    .modal-backdrop.open { opacity: 1; pointer-events: auto; }
     .modal-sheet {
       width: 100%;
       max-width: 460px;
@@ -1189,65 +820,15 @@
       transform: translateY(24px) scale(0.97);
       transition: transform 280ms var(--spring);
     }
-
-    .modal-backdrop.open .modal-sheet {
-      transform: translateY(0) scale(1);
-    }
-
-    .modal-header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-    }
-
-    .modal-title {
-      margin: 0;
-      font-size: 18px;
-      font-weight: 800;
-      color: var(--ink);
-    }
-
-    .welcome-hero {
-      text-align: center;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 8px;
-    }
-
-    .welcome-icon {
-      width: 68px;
-      height: 68px;
-      border-radius: 22px;
-      filter: drop-shadow(0 10px 20px rgba(255, 107, 157, 0.3));
-    }
-
-    .welcome-sub {
-      margin: 0;
-      font-size: 13px;
-      color: var(--muted);
-      max-width: 320px;
-    }
-
-    .form-stack {
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-    }
-
-    .field {
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-    }
-
-    .field label {
-      font-size: 12px;
-      font-weight: 700;
-      color: var(--muted);
-    }
-
+    .modal-backdrop.open .modal-sheet { transform: translateY(0) scale(1); }
+    .modal-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .modal-title { margin: 0; font-size: 18px; font-weight: 800; color: var(--ink); }
+    .welcome-hero { text-align: center; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+    .welcome-icon { width: 68px; height: 68px; border-radius: 22px; filter: drop-shadow(0 10px 20px rgba(255, 107, 157, 0.3)); }
+    .welcome-sub { margin: 0; font-size: 13px; color: var(--muted); max-width: 320px; }
+    .form-stack { display: flex; flex-direction: column; gap: 12px; }
+    .field { display: flex; flex-direction: column; gap: 6px; }
+    .field label { font-size: 12px; font-weight: 700; color: var(--muted); }
     .input {
       width: 100%;
       background: #F8F5FF;
@@ -1257,117 +838,33 @@
       font-size: 14px;
       color: var(--ink);
     }
-
-    .input:focus {
-      outline: none;
-      background: #FFFFFF;
-      border-color: var(--pink);
-      box-shadow: 0 0 0 4px rgba(255, 107, 157, 0.14);
-    }
-
-    .preview-strip {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      background: #F8F5FF;
-      border: 1.5px solid #E5DDF7;
-      border-radius: 14px;
-      padding: 8px;
-    }
-
-    .preview-strip[hidden] {
-      display: none;
-    }
-
-    .preview-thumb {
-      width: 80px;
-      aspect-ratio: 16 / 9;
-      border-radius: 8px;
-      object-fit: cover;
-      flex-shrink: 0;
-      background: #EDE9FE;
-    }
-
-    .preview-text {
-      font-size: 12px;
-      font-weight: 700;
-      color: var(--ink);
-      min-width: 0;
-    }
-
-    .form-error {
-      margin: 0;
-      font-size: 12px;
-      font-weight: 700;
-      color: var(--danger);
-      background: var(--danger-soft);
-      padding: 8px 12px;
-      border-radius: 12px;
-    }
-
-    .form-error[hidden] {
-      display: none;
-    }
-
-    .modal-actions {
-      display: flex;
-      align-items: center;
-      justify-content: flex-end;
-      gap: 8px;
-    }
+    .input:focus { outline: none; background: #FFFFFF; border-color: var(--pink); box-shadow: 0 0 0 4px rgba(255, 107, 157, 0.14); }
+    .preview-strip { display: flex; align-items: center; gap: 10px; background: #F8F5FF; border: 1.5px solid #E5DDF7; border-radius: 14px; padding: 8px; }
+    .preview-strip[hidden] { display: none; }
+    .preview-thumb { width: 80px; aspect-ratio: 16 / 9; border-radius: 8px; object-fit: cover; flex-shrink: 0; background: #EDE9FE; }
+    .preview-text { font-size: 12px; font-weight: 700; color: var(--ink); min-width: 0; }
+    .form-error { margin: 0; font-size: 12px; font-weight: 700; color: var(--danger); background: var(--danger-soft); padding: 8px 12px; border-radius: 12px; }
+    .form-error[hidden] { display: none; }
+    .modal-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
 
     @media (min-width: 720px) {
-      .yt-header-inner {
-        flex-wrap: nowrap;
-      }
-
-      .brand-bar {
-        flex: 0 0 auto;
-      }
-
-      .yt-search-area {
-        flex: 1 1 420px;
-        max-width: 520px;
-        margin: 0 auto;
-      }
-
-      .modal-backdrop {
-        align-items: center;
-        padding: 16px;
-      }
-
-      .modal-sheet {
-        border-bottom: 2px solid #FFFFFF;
-        border-radius: 28px;
-        padding: 24px;
-      }
+      .yt-header-inner { flex-wrap: nowrap; }
+      .brand-bar { flex: 0 0 auto; }
+      .yt-search-area { flex: 1 1 420px; max-width: 520px; margin: 0 auto; }
+      .modal-backdrop { align-items: center; padding: 16px; }
+      .modal-sheet { border-bottom: 2px solid #FFFFFF; border-radius: 28px; padding: 24px; }
     }
 
     @media (min-width: 960px) {
-      .watch-shell {
-        padding: 24px 16px;
-        grid-template-columns: minmax(0, 1fr) 375px;
-        gap: 24px;
-      }
-
-      .queue-panel {
-        position: sticky;
-        top: 78px;
-      }
+      .watch-shell { padding: 24px 16px; grid-template-columns: minmax(0, 1fr) 375px; gap: 24px; }
+      .queue-panel { position: sticky; top: 78px; }
     }
 
     @media (prefers-reduced-motion: reduce) {
-
-      .logo-q-pulse,
-      .app-title-q,
-      .blob,
-      .beat-ring {
-        animation: none !important;
-      }
+      .logo-q-pulse, .app-title-q, .blob, .beat-ring { animation: none !important; }
     }
   </style>
 </head>
-
 <body>
   <div class="bg-blobs" aria-hidden="true">
     <div class="blob blob-1"></div>
@@ -1391,22 +888,20 @@
             <svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
               <defs>
                 <linearGradient id="termq-grad-sm" x1="6" y1="4" x2="58" y2="60" gradientUnits="userSpaceOnUse">
-                  <stop offset="0%" stop-color="#FF6B9D" />
-                  <stop offset="55%" stop-color="#C07BFF" />
-                  <stop offset="100%" stop-color="#60A5FA" />
+                  <stop offset="0%" stop-color="#FF6B9D"/>
+                  <stop offset="55%" stop-color="#C07BFF"/>
+                  <stop offset="100%" stop-color="#60A5FA"/>
                 </linearGradient>
               </defs>
-              <rect x="2" y="2" width="60" height="60" rx="18" fill="url(#termq-grad-sm)" />
-              <ellipse cx="22" cy="14" rx="14" ry="7" fill="rgba(255,255,255,0.22)" />
+              <rect x="2" y="2" width="60" height="60" rx="18" fill="url(#termq-grad-sm)"/>
+              <ellipse cx="22" cy="14" rx="14" ry="7" fill="rgba(255,255,255,0.22)"/>
               <g class="logo-q-pulse">
-                <circle cx="30" cy="33" r="15" stroke="#FFFFFF" stroke-width="6.5" />
-                <path d="M40 43L48 51" stroke="#FFFFFF" stroke-width="6.5" stroke-linecap="round" />
-                <path
-                  d="M27 27.6v10.8a1.2 1.2 0 0 0 1.84 1.02l8.6-5.4a1.2 1.2 0 0 0 0-2.04l-8.6-5.4A1.2 1.2 0 0 0 27 27.6z"
-                  fill="#FFFFFF" />
+                <circle cx="30" cy="33" r="15" stroke="#FFFFFF" stroke-width="6.5"/>
+                <path d="M40 43L48 51" stroke="#FFFFFF" stroke-width="6.5" stroke-linecap="round"/>
+                <path d="M27 27.6v10.8a1.2 1.2 0 0 0 1.84 1.02l8.6-5.4a1.2 1.2 0 0 0 0-2.04l-8.6-5.4A1.2 1.2 0 0 0 27 27.6z" fill="#FFFFFF"/>
               </g>
-              <circle cx="50" cy="15" r="9" fill="#FFF7F4" />
-              <path d="M50 11v8M46 15h8" stroke="#FF6B9D" stroke-width="2.8" stroke-linecap="round" />
+              <circle cx="50" cy="15" r="9" fill="#FFF7F4"/>
+              <path d="M50 11v8M46 15h8" stroke="#FF6B9D" stroke-width="2.8" stroke-linecap="round"/>
             </svg>
           </span>
           <h1 class="app-title">เติม<span class="app-title-q">Q</span></h1>
@@ -1425,21 +920,21 @@
         <div class="yt-search-box">
           <span class="yt-search-icon" aria-hidden="true">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
-              <circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="2.2" />
-              <path d="M20 20l-3.5-3.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
+              <circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="2.2"/>
+              <path d="M20 20l-3.5-3.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
             </svg>
           </span>
-          <input type="search" id="song-search-input" class="yt-search-input"
-            placeholder="ค้นหาเพลงบน YouTube หรือวางลิงก์..." autocomplete="off">
+          <input type="search" id="song-search-input" class="yt-search-input" placeholder="พิมพ์ชื่อเพลงแล้วกด ค้นหา หรือวางลิงก์..." autocomplete="off">
           <button type="button" class="yt-search-clear" id="search-clear-btn" hidden>✕</button>
+          <button type="button" class="yt-search-submit" id="search-submit-btn">ค้นหา</button>
         </div>
 
         <button type="button" class="btn btn-soft" id="open-custom-btn">+ เพิ่มเอง</button>
 
         <div class="search-popover" id="search-popover" hidden>
           <div class="popover-head">
-            <span class="popover-label" id="catalog-label">พิมพ์ชื่อเพลงอย่างน้อย 2 ตัวอักษรเพื่อค้นหา</span>
-            <span class="cache-badge" id="cache-badge" hidden>⚡ ประหยัด API</span>
+            <span class="popover-label" id="catalog-label">พิมพ์ชื่อเพลงแล้วกด Enter หรือปุ่ม ค้นหา</span>
+            <span class="cache-badge" id="cache-badge" hidden>⚡ ฟรี 0 Token</span>
           </div>
           <p class="form-error" id="search-quota-error" role="alert" hidden></p>
           <ul class="search-results" id="search-results"></ul>
@@ -1464,7 +959,7 @@
         <h2 class="section-header">คิวเพลงถัดไป (Up Next)</h2>
       </div>
       <ol class="queue-list" id="queue-list"></ol>
-      <div class="queue-empty" id="queue-empty">ยังไม่มีเพลงในคิวเลย ค้นหาเพลงด้านบนหรือกด + เพิ่มเอง!</div>
+      <div class="queue-empty" id="queue-empty">คิวว่างอยู่ — เมื่อเพลงจบ Auto-DJ จะสุ่มเพลงแนวเดียวกันต่อให้อัตโนมัติ!</div>
     </aside>
   </main>
 
@@ -1476,22 +971,20 @@
           <svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
             <defs>
               <linearGradient id="termq-grad-lg" x1="6" y1="4" x2="58" y2="60" gradientUnits="userSpaceOnUse">
-                <stop offset="0%" stop-color="#FF6B9D" />
-                <stop offset="55%" stop-color="#C07BFF" />
-                <stop offset="100%" stop-color="#60A5FA" />
+                <stop offset="0%" stop-color="#FF6B9D"/>
+                <stop offset="55%" stop-color="#C07BFF"/>
+                <stop offset="100%" stop-color="#60A5FA"/>
               </linearGradient>
             </defs>
-            <rect x="2" y="2" width="60" height="60" rx="18" fill="url(#termq-grad-lg)" />
-            <ellipse cx="22" cy="14" rx="14" ry="7" fill="rgba(255,255,255,0.22)" />
+            <rect x="2" y="2" width="60" height="60" rx="18" fill="url(#termq-grad-lg)"/>
+            <ellipse cx="22" cy="14" rx="14" ry="7" fill="rgba(255,255,255,0.22)"/>
             <g class="logo-q-pulse">
-              <circle cx="30" cy="33" r="15" stroke="#FFFFFF" stroke-width="6.5" />
-              <path d="M40 43L48 51" stroke="#FFFFFF" stroke-width="6.5" stroke-linecap="round" />
-              <path
-                d="M27 27.6v10.8a1.2 1.2 0 0 0 1.84 1.02l8.6-5.4a1.2 1.2 0 0 0 0-2.04l-8.6-5.4A1.2 1.2 0 0 0 27 27.6z"
-                fill="#FFFFFF" />
+              <circle cx="30" cy="33" r="15" stroke="#FFFFFF" stroke-width="6.5"/>
+              <path d="M40 43L48 51" stroke="#FFFFFF" stroke-width="6.5" stroke-linecap="round"/>
+              <path d="M27 27.6v10.8a1.2 1.2 0 0 0 1.84 1.02l8.6-5.4a1.2 1.2 0 0 0 0-2.04l-8.6-5.4A1.2 1.2 0 0 0 27 27.6z" fill="#FFFFFF"/>
             </g>
-            <circle cx="50" cy="15" r="9" fill="#FFF7F4" />
-            <path d="M50 11v8M46 15h8" stroke="#FF6B9D" stroke-width="2.8" stroke-linecap="round" />
+            <circle cx="50" cy="15" r="9" fill="#FFF7F4"/>
+            <path d="M50 11v8M46 15h8" stroke="#FF6B9D" stroke-width="2.8" stroke-linecap="round"/>
           </svg>
         </div>
         <h2 class="modal-title">ยินดีต้อนรับสู่ เติมQ!</h2>
@@ -1501,8 +994,7 @@
       <form class="form-stack" id="name-form" novalidate>
         <div class="field">
           <label for="user-name-input">ชื่อเล่นของคุณ</label>
-          <input type="text" id="user-name-input" class="input" placeholder="เช่น ข้าวกล้อง, มิว, พีท..." maxlength="24"
-            autocomplete="off" required>
+          <input type="text" id="user-name-input" class="input" placeholder="เช่น ข้าวกล้อง, มิว, พีท..." maxlength="24" autocomplete="off" required>
         </div>
         <p class="form-error" id="name-error" hidden></p>
         <div class="modal-actions">
@@ -1524,8 +1016,7 @@
       <form class="form-stack" id="add-song-form" novalidate>
         <div class="field">
           <label for="yt-url">วางลิงก์เพลง YouTube (ดึงชื่อเพลงอัตโนมัติ ฟรีไม่จำกัด)</label>
-          <input type="text" id="yt-url" class="input" placeholder="https://youtu.be/... หรือ youtube.com/watch?v=..."
-            required autocomplete="off">
+          <input type="text" id="yt-url" class="input" placeholder="https://youtu.be/... หรือ youtube.com/watch?v=..." required autocomplete="off">
         </div>
 
         <div class="preview-strip" id="yt-preview" hidden>
@@ -1546,7 +1037,7 @@
   <!-- YouTube IFrame Player API -->
   <script src="https://www.youtube.com/iframe_api"></script>
 
-  <!-- Firebase + Owner-Controlled Auto-Sync Logic -->
+  <!-- Firebase + Real-time Sync + Volume Control + Auto-DJ Logic -->
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
     import {
@@ -1555,27 +1046,37 @@
 
     const MAX_QUOTA = 3;
     const COOLDOWN_MS = 5 * 60 * 1000;
-    const LOCAL_CACHE_KEY = "termq_yt_search_cache_v1";
-    const LOCAL_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
-    const SHARED_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+    const LOCAL_CACHE_KEY = "termq_yt_search_cache_v2";
+    const LOCAL_CACHE_TTL_MS = 14 * 24 * 60 * 60 * 1000;
+    const SHARED_CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+    const SYNC_DRIFT_THRESHOLD_SEC = 0.85;
+    const SYNC_BUFFER_LEAD_SEC = 0.22;
 
     function safeGetStorage(key) {
       try { return localStorage.getItem(key) || ""; } catch { return ""; }
     }
     function safeSetStorage(key, val) {
-      try { localStorage.setItem(key, val); } catch { }
+      try { localStorage.setItem(key, val); } catch {}
     }
+
+    const savedVolRaw = Number(safeGetStorage("termq_volume"));
+    const initialVol = Number.isFinite(savedVolRaw) && safeGetStorage("termq_volume") !== ""
+      ? Math.min(100, Math.max(0, savedVolRaw))
+      : 80;
 
     const state = {
       currentUser: safeGetStorage("termq_nickname"),
       users: {},
       nowPlaying: null,
       queue: [],
+      history: [],
       serverTimeOffset: 0,
       lastEventTs: Date.now(),
       lastAddedKey: null,
       pendingCustomTrack: null,
-      apiQuotaExhausted: false
+      apiQuotaExhausted: false,
+      volume: initialVol,
+      isMuted: safeGetStorage("termq_muted") === "1"
     };
 
     let db = null;
@@ -1591,7 +1092,9 @@
     }
 
     function isCurrentTrackOwner(track) {
-      return Boolean(track && state.currentUser && track.addedBy === state.currentUser);
+      if (!track) return false;
+      if (track.isAutoDj) return false;
+      return Boolean(state.currentUser && track.addedBy === state.currentUser);
     }
 
     function getTargetPlaybackSec(track) {
@@ -1606,6 +1109,52 @@
     function updateAmbientBeatState() {
       const playing = Boolean(state.nowPlaying && state.nowPlaying.isPlaying);
       document.body.classList.toggle("is-music-playing", playing);
+    }
+
+    // Volume Control Helpers (Per-Device)
+    function getVolumeIcon(vol, muted) {
+      if (muted || vol <= 0) return "🔇";
+      if (vol <= 35) return "🔈";
+      if (vol <= 70) return "🔉";
+      return "🔊";
+    }
+
+    function applyVolumeToPlayer() {
+      if (!ytPlayer || !ytPlayerReady) return;
+      try {
+        if (typeof ytPlayer.setVolume === "function") {
+          ytPlayer.setVolume(state.volume);
+        }
+        if (state.isMuted || state.volume <= 0) {
+          if (typeof ytPlayer.mute === "function") ytPlayer.mute();
+        } else {
+          if (typeof ytPlayer.unMute === "function") ytPlayer.unMute();
+        }
+      } catch {}
+    }
+
+    function updateVolumeUI() {
+      const muteBtn = document.getElementById("volume-mute-btn");
+      const slider = document.getElementById("volume-slider");
+      const pctLabel = document.getElementById("volume-pct");
+      const effectiveVol = state.isMuted ? 0 : state.volume;
+
+      if (muteBtn) muteBtn.textContent = getVolumeIcon(state.volume, state.isMuted);
+      if (slider) {
+        slider.value = String(effectiveVol);
+        slider.style.setProperty("--vol-pct", `${effectiveVol}%`);
+      }
+      if (pctLabel) pctLabel.textContent = `${effectiveVol}%`;
+    }
+
+    function setDeviceVolume(newVol, mutedFlag) {
+      const clamped = Math.min(100, Math.max(0, Math.round(Number(newVol))));
+      state.volume = clamped;
+      state.isMuted = Boolean(mutedFlag) || clamped === 0;
+      safeSetStorage("termq_volume", String(state.volume));
+      safeSetStorage("termq_muted", state.isMuted ? "1" : "0");
+      updateVolumeUI();
+      applyVolumeToPlayer();
     }
 
     window.onYouTubeIframeAPIReady = () => {
@@ -1633,6 +1182,7 @@
     const elSearchArea = document.getElementById("search-area");
     const elSearchInput = document.getElementById("song-search-input");
     const elSearchClearBtn = document.getElementById("search-clear-btn");
+    const elSearchSubmitBtn = document.getElementById("search-submit-btn");
     const elSearchPopover = document.getElementById("search-popover");
     const elCatalogLabel = document.getElementById("catalog-label");
     const elCacheBadge = document.getElementById("cache-badge");
@@ -1764,32 +1314,105 @@
       }
     }
 
-    // Local + Firebase Shared Search Cache (กัน YouTube API หมดโควตา)
-    function readLocalSearchCache(queryKey) {
+    // Language & Genre Detection for Auto-DJ
+    function detectTrackProfile(title, channel) {
+      const text = `${title || ""} ${channel || ""}`;
+      const lower = text.toLowerCase();
+
+      let lang = "en";
+      if (/[\u0E00-\u0E7F]/.test(text)) lang = "th";
+      else if (/[\u3040-\u30FF\u4E00-\u9FFF]/.test(text)) lang = "jp";
+      else if (/[\uAC00-\uD7AF]/.test(text)) lang = "kr";
+
+      let genre = "pop";
+      if (/(rap|hip\s?hop|trap|drill|แร็ป|ฮิปฮอป)/.test(lower)) genre = "hiphop";
+      else if (/(rock|band|metal|punk|ร็อก|ร็อค|วง)/.test(lower)) genre = "rock";
+      else if (/(indie|chill|lo-?fi|acoustic|อินดี้|ชิล|สบาย)/.test(lower)) genre = "chill";
+      else if (/(luk\s?thung|mor\s?lam|ลูกทุ่ง|หมอลำ|เพื่อชีวิต)/.test(lower)) genre = "lukthung";
+
+      return { lang, genre };
+    }
+
+    function buildAutoDjQuery(lang, genre) {
+      const map = {
+        th: {
+          pop: "เพลงไทย ป๊อป ฮิต official mv",
+          chill: "เพลงไทย อินดี้ ชิลๆ สบายๆ official mv",
+          rock: "เพลงร็อกไทย ฮิต official mv",
+          hiphop: "เพลงแร็ปไทย ฮิปฮอป official mv",
+          lukthung: "เพลงลูกทุ่ง ฮิต official mv"
+        },
+        en: {
+          pop: "english pop hit songs official music video",
+          chill: "english indie chill acoustic songs official video",
+          rock: "english rock hit songs official music video",
+          hiphop: "english hip hop rap hit songs official video"
+        },
+        jp: {
+          pop: "jpop hit songs official music video",
+          chill: "japanese indie city pop chill official mv",
+          rock: "jrock anime hit songs official music video",
+          hiphop: "japanese hip hop rap official music video"
+        },
+        kr: {
+          pop: "kpop hit songs official mv",
+          chill: "korean indie r&b chill songs official mv",
+          rock: "korean rock band songs official mv",
+          hiphop: "korean hip hop khh official mv"
+        }
+      };
+      return (map[lang] && map[lang][genre]) || (map[lang] && map[lang].pop) || "pop hit songs official mv";
+    }
+
+    // Local + Firebase Shared Search Cache (ประหยัด YouTube API สูงสุด)
+    function readAllLocalCacheMap() {
       try {
         const raw = safeGetStorage(LOCAL_CACHE_KEY);
-        if (!raw) return null;
-        const map = JSON.parse(raw);
-        const hit = map[queryKey];
-        if (!hit || Date.now() - hit.ts > LOCAL_CACHE_TTL_MS) return null;
-        return hit.items;
+        return raw ? JSON.parse(raw) : {};
       } catch {
-        return null;
+        return {};
       }
+    }
+
+    function readLocalSearchCache(queryKey) {
+      const map = readAllLocalCacheMap();
+      const hit = map[queryKey];
+      if (!hit || Date.now() - hit.ts > LOCAL_CACHE_TTL_MS) return null;
+      return hit.items;
     }
 
     function writeLocalSearchCache(queryKey, items) {
       try {
-        const raw = safeGetStorage(LOCAL_CACHE_KEY);
-        const map = raw ? JSON.parse(raw) : {};
+        const map = readAllLocalCacheMap();
         map[queryKey] = { ts: Date.now(), items };
         const keys = Object.keys(map);
-        if (keys.length > 60) {
+        if (keys.length > 80) {
           keys.sort((a, b) => (map[a].ts || 0) - (map[b].ts || 0));
-          keys.slice(0, keys.length - 60).forEach((k) => delete map[k]);
+          keys.slice(0, keys.length - 80).forEach((k) => delete map[k]);
         }
         safeSetStorage(LOCAL_CACHE_KEY, JSON.stringify(map));
-      } catch { }
+      } catch {}
+    }
+
+    function searchLocalSuggestions(q) {
+      const lower = q.toLowerCase();
+      const seen = new Set();
+      const matches = [];
+      const addIfMatch = (item) => {
+        if (!item || !item.videoId || seen.has(item.videoId)) return;
+        const hay = `${item.title || ""} ${item.channel || ""}`.toLowerCase();
+        if (hay.includes(lower)) {
+          seen.add(item.videoId);
+          matches.push({ videoId: item.videoId, title: item.title, channel: item.channel });
+        }
+      };
+
+      state.history.forEach(addIfMatch);
+      const map = readAllLocalCacheMap();
+      Object.values(map).forEach((entry) => {
+        if (entry && Array.isArray(entry.items)) entry.items.forEach(addIfMatch);
+      });
+      return matches.slice(0, 6);
     }
 
     async function readSharedSearchCache(queryKey) {
@@ -1812,7 +1435,86 @@
           ts: getServerNow(),
           items
         });
-      } catch { }
+      } catch {}
+    }
+
+    async function callYouTubeSearchApi(q, maxResults = 6) {
+      if (state.apiQuotaExhausted) return null;
+      const ytKey = (window.TERMQ_YOUTUBE_API_KEY || "").trim();
+      if (!ytKey || ytKey.includes("ใส่_YOUTUBE_API_KEY")) return null;
+      const url = `https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&videoEmbeddable=true&maxResults=${maxResults}&q=${encodeURIComponent(q)}&key=${encodeURIComponent(ytKey)}`;
+      const res = await fetch(url);
+      if (res.status === 403) {
+        state.apiQuotaExhausted = true;
+        return null;
+      }
+      if (!res.ok) throw new Error("API error");
+      const data = await res.json();
+      return (data.items || []).map((it) => ({
+        videoId: it.id.videoId,
+        title: decodeHtmlEntities(it.snippet.title),
+        channel: decodeHtmlEntities(it.snippet.channelTitle)
+      }));
+    }
+
+    async function pickAutoDjTrack(finishedTrack) {
+      const profile = detectTrackProfile(finishedTrack.title, finishedTrack.channel);
+      const excludeId = finishedTrack.videoId;
+      const recentIds = new Set(state.history.slice(-8).map((h) => h.videoId));
+      recentIds.add(excludeId);
+
+      // 1) สุ่มจากประวัติเพลงในห้องที่ภาษา+แนวเดียวกัน (0 Token)
+      const histCandidates = state.history.filter((h) => {
+        if (!h || !h.videoId || recentIds.has(h.videoId)) return false;
+        const p = detectTrackProfile(h.title, h.channel);
+        return p.lang === profile.lang && p.genre === profile.genre;
+      });
+      if (histCandidates.length > 0) {
+        return histCandidates[Math.floor(Math.random() * histCandidates.length)];
+      }
+
+      // 2) สุ่มจากแคช Auto-DJ ของห้องบน Firebase (0 Token)
+      const autoKey = `autodj_${profile.lang}_${profile.genre}`;
+      let pool = readLocalSearchCache(autoKey) || await readSharedSearchCache(autoKey);
+
+      // 3) ถ้ายังไม่มีแคชแนวนี้เลย ค่อยดึง 1 ครั้งแล้วเก็บไว้ใช้ซ้ำยาว 30 วัน
+      if (!pool || pool.length === 0) {
+        try {
+          const query = buildAutoDjQuery(profile.lang, profile.genre);
+          const fetched = await callYouTubeSearchApi(query, 10);
+          if (fetched && fetched.length > 0) {
+            pool = fetched;
+            writeLocalSearchCache(autoKey, pool);
+            writeSharedSearchCache(autoKey, pool);
+          }
+        } catch {}
+      }
+
+      if (pool && pool.length > 0) {
+        const fresh = pool.filter((it) => it.videoId && !recentIds.has(it.videoId));
+        const list = fresh.length > 0 ? fresh : pool.filter((it) => it.videoId !== excludeId);
+        if (list.length > 0) return list[Math.floor(Math.random() * list.length)];
+      }
+
+      // 4) Fallback: สุ่มจากประวัติเพลงภาษาเดียวกันในห้อง
+      const sameLang = state.history.filter((h) => h && h.videoId && h.videoId !== excludeId && detectTrackProfile(h.title, h.channel).lang === profile.lang);
+      if (sameLang.length > 0) {
+        return sameLang[Math.floor(Math.random() * sameLang.length)];
+      }
+      return null;
+    }
+
+    function recordTrackHistory(track) {
+      if (!db || !track || !track.videoId) return;
+      const profile = detectTrackProfile(track.title, track.channel);
+      set(ref(db, `room/history/${track.videoId}`), {
+        videoId: track.videoId,
+        title: track.title,
+        channel: track.channel || "YouTube",
+        lang: profile.lang,
+        genre: profile.genre,
+        lastPlayedAt: getServerNow()
+      }).catch(() => {});
     }
 
     // Flying Droplet Animation
@@ -1927,10 +1629,13 @@
         title: trackInfo.title,
         channel: trackInfo.channel || "YouTube",
         addedBy: state.currentUser,
-        addedAt: now
+        addedAt: now,
+        isAutoDj: false
       };
 
-      const isFirst = !state.nowPlaying;
+      recordTrackHistory(payload);
+
+      const isFirst = !state.nowPlaying || Boolean(state.nowPlaying.isAutoDj);
       if (isFirst) {
         await set(ref(db, "room/nowPlaying"), {
           ...payload,
@@ -1955,7 +1660,7 @@
       return true;
     }
 
-    // Advance track safely with Transaction
+    // Advance track safely with Transaction + Auto-DJ fallback
     async function advanceTrack(expectedInstanceId) {
       if (!db || !state.nowPlaying) return;
       const targetId = expectedInstanceId || state.nowPlaying.instanceId;
@@ -1963,18 +1668,35 @@
       const next = state.queue.length > 0 ? state.queue[0] : null;
       const now = getServerNow();
 
-      const nextPayload = next
-        ? {
+      let nextPayload = null;
+      if (next) {
+        nextPayload = {
           instanceId: makeInstanceId(),
           videoId: next.videoId,
           title: next.title,
           channel: next.channel,
           addedBy: next.addedBy,
+          isAutoDj: false,
           isPlaying: true,
           basePosition: 0,
           updatedAt: now
+        };
+      } else {
+        const autoTrack = await pickAutoDjTrack(finished);
+        if (autoTrack) {
+          nextPayload = {
+            instanceId: makeInstanceId(),
+            videoId: autoTrack.videoId,
+            title: autoTrack.title,
+            channel: autoTrack.channel || "YouTube",
+            addedBy: "Auto-DJ",
+            isAutoDj: true,
+            isPlaying: true,
+            basePosition: 0,
+            updatedAt: now
+          };
         }
-        : null;
+      }
 
       const tx = await runTransaction(ref(db, "room/nowPlaying"), (cur) => {
         if (!cur || cur.instanceId !== targetId) return;
@@ -1986,8 +1708,11 @@
       if (next) {
         await remove(ref(db, `room/queue/${next.key}`));
       }
+      if (nextPayload) {
+        recordTrackHistory(nextPayload);
+      }
 
-      if (finished && finished.addedBy) {
+      if (finished && finished.addedBy && !finished.isAutoDj) {
         const ownerKey = safeUserKey(finished.addedBy);
         await runTransaction(ref(db, `room/users/${ownerKey}`), (cur) => {
           const data = cur || { usedInCycle: 1, playedInCycle: 0, cooldownUntil: null };
@@ -2012,7 +1737,7 @@
       });
     }
 
-    // Auto-Sync for Non-Owner Viewers
+    // High-Precision Auto-Sync for Viewers + Manual Sync Indicator
     function applyViewerSync(forceSeek) {
       if (!ytPlayer || !ytPlayerReady || !state.nowPlaying) return;
       const track = state.nowPlaying;
@@ -2021,9 +1746,14 @@
       const targetSec = getTargetPlaybackSec(track);
       const playerState = typeof ytPlayer.getPlayerState === "function" ? ytPlayer.getPlayerState() : -1;
       const currentSec = typeof ytPlayer.getCurrentTime === "function" ? ytPlayer.getCurrentTime() : 0;
+      const drift = Math.abs(currentSec - targetSec);
 
-      if (forceSeek || Math.abs(currentSec - targetSec) > 2.0) {
-        ytPlayer.seekTo(targetSec, true);
+      const syncDot = document.getElementById("sync-dot");
+      if (syncDot) syncDot.classList.toggle("drifting", drift > SYNC_DRIFT_THRESHOLD_SEC);
+
+      if (forceSeek || drift > SYNC_DRIFT_THRESHOLD_SEC) {
+        const compensated = track.isPlaying ? targetSec + SYNC_BUFFER_LEAD_SEC : targetSec;
+        ytPlayer.seekTo(Math.max(0, compensated), true);
       }
 
       if (track.isPlaying) {
@@ -2040,6 +1770,24 @@
       if (tapOverlay) {
         const blocked = track.isPlaying && (playerState === -1 || playerState === window.YT.PlayerState.CUED);
         tapOverlay.hidden = !blocked;
+      }
+    }
+
+    async function handleManualSync() {
+      if (!state.nowPlaying || !ytPlayer || !ytPlayerReady) return;
+      const syncBtn = document.getElementById("manual-sync-btn");
+      if (isCurrentTrackOwner(state.nowPlaying)) {
+        const curSec = typeof ytPlayer.getCurrentTime === "function" ? ytPlayer.getCurrentTime() : 0;
+        const pState = typeof ytPlayer.getPlayerState === "function" ? ytPlayer.getPlayerState() : -1;
+        const playingNow = pState === window.YT.PlayerState.PLAYING || pState === window.YT.PlayerState.BUFFERING;
+        await broadcastOwnerPlayback(playingNow, curSec);
+      } else {
+        applyViewerSync(true);
+      }
+      if (syncBtn) {
+        const original = syncBtn.innerHTML;
+        syncBtn.innerHTML = `<span class="sync-dot"></span><span>ตรงแล้ว!</span>`;
+        setTimeout(() => { syncBtn.innerHTML = original; }, 1100);
       }
     }
 
@@ -2095,6 +1843,7 @@
         events: {
           onReady: () => {
             ytPlayerReady = true;
+            applyVolumeToPlayer();
             if (!ownerMode) {
               applyViewerSync(true);
             } else if (track.isPlaying) {
@@ -2113,15 +1862,14 @@
               return;
             }
 
-            // เจ้าของเพลงกดเล่น/หยุดที่แถบ YouTube -> ซิงก์ทุกคนอัตโนมัติ
             if (isCurrentTrackOwner(state.nowPlaying)) {
               const nowPos = typeof ytPlayer.getCurrentTime === "function" ? ytPlayer.getCurrentTime() : 0;
               if (event.data === window.YT.PlayerState.PLAYING) {
-                if (!state.nowPlaying.isPlaying || Math.abs(nowPos - getTargetPlaybackSec(state.nowPlaying)) > 1.8) {
+                if (!state.nowPlaying.isPlaying || Math.abs(nowPos - getTargetPlaybackSec(state.nowPlaying)) > 1.2) {
                   broadcastOwnerPlayback(true, nowPos);
                 }
               } else if (event.data === window.YT.PlayerState.PAUSED) {
-                if (state.nowPlaying.isPlaying || Math.abs(nowPos - Number(state.nowPlaying.basePosition || 0)) > 1.2) {
+                if (state.nowPlaying.isPlaying || Math.abs(nowPos - Number(state.nowPlaying.basePosition || 0)) > 0.9) {
                   broadcastOwnerPlayback(false, nowPos);
                 }
               }
@@ -2182,6 +1930,7 @@
       }
 
       const ownerMode = isCurrentTrackOwner(track);
+      const canSkip = ownerMode || Boolean(track.isAutoDj);
 
       if (!forceRebuild && document.getElementById("yt-player-host") && currentLoadedInstanceId === track.instanceId && currentPlayerOwnerMode === ownerMode) {
         applyViewerSync(false);
@@ -2189,11 +1938,16 @@
       }
 
       const initial = (track.channel || "Y").trim().charAt(0).toUpperCase();
-      const skipBtnHtml = ownerMode
-        ? `<button type="button" class="btn btn-soft" id="owner-skip-btn" style="padding:6px 14px; font-size:12px;">ข้ามเพลง ⏭</button>`
-        : `<span class="owner-hint">ควบคุมโดย ${escapeHtml(track.addedBy)}</span>`;
+      const skipBtnHtml = canSkip
+        ? `<button type="button" class="btn btn-soft" id="owner-skip-btn" style="padding:5px 12px; font-size:12px;">ข้ามเพลง ⏭</button>`
+        : `<span class="owner-hint">คุมโดย ${escapeHtml(track.addedBy)}</span>`;
+
+      const addedChipText = track.isAutoDj
+        ? `✨ Auto-DJ แนวเดียวกัน`
+        : `โดย ${escapeHtml(track.addedBy)}${ownerMode ? " (คุณ)" : ""}`;
 
       const shieldHtml = ownerMode ? "" : `<div class="viewer-shield" aria-hidden="true"></div>`;
+      const effectiveVol = state.isMuted ? 0 : state.volume;
 
       elNowPlaying.innerHTML = `
         <div class="player-stage">
@@ -2213,19 +1967,53 @@
             </div>
           </div>
           <div class="np-added-row">
-            <span class="added-by-chip">โดย ${escapeHtml(track.addedBy)}${ownerMode ? " (คุณ)" : ""}</span>
-            ${skipBtnHtml}
+            <span class="added-by-chip ${track.isAutoDj ? "autodj" : ""}">${addedChipText}</span>
+            <div class="np-actions-right">
+              <div class="volume-control-pill" title="ปรับระดับเสียงของเครื่องคุณ">
+                <button type="button" class="volume-mute-btn" id="volume-mute-btn" aria-label="ปิดหรือเปิดเสียง">${getVolumeIcon(state.volume, state.isMuted)}</button>
+                <input type="range" class="volume-slider" id="volume-slider" min="0" max="100" value="${effectiveVol}" style="--vol-pct:${effectiveVol}%" aria-label="ระดับเสียง">
+                <span class="volume-pct" id="volume-pct">${effectiveVol}%</span>
+              </div>
+              <button type="button" class="btn btn-sync-sm" id="manual-sync-btn" title="กดเพื่อซิงก์เสียงให้ตรงกัน">
+                <span class="sync-dot" id="sync-dot"></span>
+                <span>ซิงก์เสียง</span>
+              </button>
+              ${skipBtnHtml}
+            </div>
           </div>
         </div>
       `;
 
-      if (ownerMode) {
+      // Bind Volume Control Events
+      const elVolMute = document.getElementById("volume-mute-btn");
+      const elVolSlider = document.getElementById("volume-slider");
+
+      elVolMute.addEventListener("click", () => {
+        if (state.isMuted || state.volume === 0) {
+          const restore = state.volume > 0 ? state.volume : 70;
+          setDeviceVolume(restore, false);
+        } else {
+          setDeviceVolume(state.volume, true);
+        }
+      });
+
+      elVolSlider.addEventListener("input", (e) => {
+        const val = Number(e.target.value);
+        setDeviceVolume(val, val === 0);
+      });
+
+      document.getElementById("manual-sync-btn").addEventListener("click", handleManualSync);
+
+      if (canSkip) {
         document.getElementById("owner-skip-btn").addEventListener("click", () => advanceTrack(track.instanceId));
       }
 
       document.getElementById("tap-unmute-btn").addEventListener("click", () => {
+        if (state.isMuted || state.volume === 0) {
+          setDeviceVolume(state.volume > 0 ? state.volume : 80, false);
+        }
         if (ytPlayer && ytPlayerReady) {
-          ytPlayer.unMute();
+          applyVolumeToPlayer();
           applyViewerSync(true);
           ytPlayer.playVideo();
         }
@@ -2284,9 +2072,8 @@
       });
     }
 
-    // YouTube Data API v3 Search with 3-Layer Quota Protection
-    let searchDebounce = null;
-    async function performYouTubeSearch(query) {
+    // Minimal-API Search: Typing = Local/Free only, Submit/Enter = Shared Cache -> YouTube API
+    async function previewFreeSearch(query) {
       const q = query.trim();
       elSearchClearBtn.hidden = !q;
       elCacheBadge.hidden = true;
@@ -2296,12 +2083,43 @@
       elSearchQuotaError.textContent = check.ok ? "" : check.reason;
 
       if (!q) {
-        elCatalogLabel.textContent = "พิมพ์ชื่อเพลงอย่างน้อย 2 ตัวอักษรเพื่อค้นหา";
+        elCatalogLabel.textContent = "พิมพ์ชื่อเพลงแล้วกด Enter หรือปุ่ม ค้นหา";
         elSearchResults.innerHTML = "";
         return;
       }
 
-      // วางลิงก์ YouTube โดยตรง -> ใช้ oEmbed ฟรี (0 Token)
+      const directId = extractYouTubeId(q);
+      if (directId) {
+        elCatalogLabel.textContent = "พบลิงก์ YouTube";
+        elCacheBadge.hidden = false;
+        const meta = await fetchYouTubeOEmbed(directId);
+        renderSearchItems([meta], check.ok);
+        return;
+      }
+
+      const freeHits = searchLocalSuggestions(q);
+      if (freeHits.length > 0) {
+        elCatalogLabel.textContent = `เพลงที่เคยค้นหา/เปิดในห้อง (${freeHits.length}) — กด ค้นหา เพื่อดูเพิ่ม`;
+        elCacheBadge.hidden = false;
+        renderSearchItems(freeHits, check.ok);
+      } else {
+        elCatalogLabel.textContent = "กด Enter หรือปุ่ม ค้นหา เพื่อค้นหาบน YouTube";
+        elSearchResults.innerHTML = "";
+      }
+    }
+
+    async function performFullYouTubeSearch(query) {
+      const q = query.trim();
+      elSearchPopover.hidden = false;
+      elSearchClearBtn.hidden = !q;
+      elCacheBadge.hidden = true;
+
+      const check = canUserAddSong();
+      elSearchQuotaError.hidden = check.ok;
+      elSearchQuotaError.textContent = check.ok ? "" : check.reason;
+
+      if (!q) return;
+
       const directId = extractYouTubeId(q);
       if (directId) {
         elCatalogLabel.textContent = "พบลิงก์ YouTube";
@@ -2312,14 +2130,12 @@
       }
 
       if (q.length < 2) {
-        elCatalogLabel.textContent = "พิมพ์อย่างน้อย 2 ตัวอักษร (ช่วยประหยัดโควตา API)";
-        elSearchResults.innerHTML = "";
+        elCatalogLabel.textContent = "พิมพ์อย่างน้อย 2 ตัวอักษรเพื่อค้นหา";
         return;
       }
 
       const qKey = safeKey(q);
 
-      // ชั้นที่ 1: แคชในเครื่อง (0 Token)
       const localHit = readLocalSearchCache(qKey);
       if (localHit) {
         elCatalogLabel.textContent = `ผลการค้นหา (${localHit.length})`;
@@ -2328,7 +2144,6 @@
         return;
       }
 
-      // ชั้นที่ 2: แคชกลางบน Firebase ที่เพื่อนเคยค้นหาไว้ (0 Token)
       const sharedHit = await readSharedSearchCache(qKey);
       if (sharedHit) {
         writeLocalSearchCache(qKey, sharedHit);
@@ -2340,41 +2155,28 @@
 
       if (state.apiQuotaExhausted) {
         elCatalogLabel.textContent = "โควตาค้นหา YouTube วันนี้เต็มแล้ว — ใช้ปุ่ม + เพิ่มเอง วางลิงก์ได้ฟรีไม่จำกัด!";
-        elSearchResults.innerHTML = "";
         return;
       }
 
       const ytKey = (window.TERMQ_YOUTUBE_API_KEY || "").trim();
       if (!ytKey || ytKey.includes("ใส่_YOUTUBE_API_KEY")) {
         elCatalogLabel.textContent = "ยังไม่ได้ใส่ YouTube API Key (ใช้ปุ่ม + เพิ่มเอง วางลิงก์ได้ทันที)";
-        elSearchResults.innerHTML = "";
         return;
       }
 
       elCatalogLabel.textContent = "กำลังค้นหาบน YouTube...";
       try {
-        const url = `https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&videoEmbeddable=true&maxResults=6&q=${encodeURIComponent(q)}&key=${encodeURIComponent(ytKey)}`;
-        const res = await fetch(url);
-        if (res.status === 403) {
-          state.apiQuotaExhausted = true;
+        const items = await callYouTubeSearchApi(q, 6);
+        if (items === null) {
           elCatalogLabel.textContent = "โควตาค้นหา YouTube วันนี้เต็มแล้ว — ใช้ปุ่ม + เพิ่มเอง วางลิงก์ได้ฟรีไม่จำกัด!";
-          elSearchResults.innerHTML = "";
           return;
         }
-        if (!res.ok) throw new Error("API error");
-        const data = await res.json();
-        const items = (data.items || []).map((it) => ({
-          videoId: it.id.videoId,
-          title: decodeHtmlEntities(it.snippet.title),
-          channel: decodeHtmlEntities(it.snippet.channelTitle)
-        }));
         writeLocalSearchCache(qKey, items);
         writeSharedSearchCache(qKey, items);
         elCatalogLabel.textContent = `ผลการค้นหาจาก YouTube (${items.length})`;
         renderSearchItems(items, check.ok);
       } catch {
         elCatalogLabel.textContent = "ค้นหาไม่สำเร็จ (ลองวางลิงก์ผ่านปุ่ม + เพิ่มเอง ได้ฟรีตลอด)";
-        elSearchResults.innerHTML = "";
       }
     }
 
@@ -2416,15 +2218,17 @@
     });
     elSearchInput.addEventListener("input", () => {
       elSearchPopover.hidden = false;
-      clearTimeout(searchDebounce);
-      searchDebounce = setTimeout(() => performYouTubeSearch(elSearchInput.value), 900);
+      previewFreeSearch(elSearchInput.value);
     });
     elSearchInput.addEventListener("keydown", (e) => {
       if (e.key === "Enter") {
         e.preventDefault();
-        clearTimeout(searchDebounce);
-        performYouTubeSearch(elSearchInput.value);
+        performFullYouTubeSearch(elSearchInput.value);
       }
+    });
+    elSearchSubmitBtn.addEventListener("click", () => {
+      if (!state.currentUser) { openNameModal(false); return; }
+      performFullYouTubeSearch(elSearchInput.value);
     });
     elSearchClearBtn.addEventListener("click", () => {
       elSearchInput.value = "";
@@ -2508,29 +2312,32 @@
       setTimeout(() => elUserNameInput.focus(), 100);
     }
 
-    // Auto-Sync Loop (Owner detects scrubbing; Viewers auto-correct drift)
-    let tickCount = 0;
-    setInterval(() => {
-      tickCount += 1;
-      updateStatusUI();
+    // Resync immediately when returning to tab or unlocking phone
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden && state.nowPlaying && !isCurrentTrackOwner(state.nowPlaying)) {
+        applyViewerSync(true);
+      }
+    });
 
+    // High-Frequency Real-time Auto-Check Loop (every 1.5s)
+    setInterval(() => {
+      updateStatusUI();
       if (!state.nowPlaying || !ytPlayer || !ytPlayerReady) return;
 
       if (isCurrentTrackOwner(state.nowPlaying)) {
-        // ถ้าเจ้าของเพลงลากแถบเวลา YouTube ข้ามไปเกิน 2 วินาที ให้ซิงก์ไปหาทุกคนทันที
-        if (Date.now() - lastOwnerWriteAt > 1200 && typeof ytPlayer.getCurrentTime === "function") {
+        if (Date.now() - lastOwnerWriteAt > 1100 && typeof ytPlayer.getCurrentTime === "function") {
           const curSec = ytPlayer.getCurrentTime();
           const expectedSec = getTargetPlaybackSec(state.nowPlaying);
-          if (Math.abs(curSec - expectedSec) > 2.2) {
+          if (Math.abs(curSec - expectedSec) > 1.3) {
             const pState = typeof ytPlayer.getPlayerState === "function" ? ytPlayer.getPlayerState() : -1;
             const playingNow = pState === window.YT.PlayerState.PLAYING || pState === window.YT.PlayerState.BUFFERING;
             broadcastOwnerPlayback(playingNow, curSec);
           }
         }
-      } else if (tickCount % 2 === 0) {
+      } else {
         applyViewerSync(false);
       }
-    }, 1000);
+    }, 1500);
 
     // Connect Firebase safely
     try {
@@ -2566,6 +2373,11 @@
         renderQueue();
       });
 
+      onValue(ref(db, "room/history"), (snap) => {
+        const val = snap.val() || {};
+        state.history = Object.values(val).sort((a, b) => (a.lastPlayedAt || 0) - (b.lastPlayedAt || 0));
+      });
+
       onValue(ref(db, "room/users"), (snap) => {
         state.users = snap.val() || {};
         updateStatusUI();
@@ -2584,5 +2396,4 @@
     }
   </script>
 </body>
-
 </html>
