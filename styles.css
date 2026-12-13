@@ -4665,3 +4665,97 @@
     to { opacity: 1; transform: translate(-50%, 0) scale(1); filter: blur(0); }
 }
 @media (prefers-reduced-motion: reduce) { .pim-love-card { animation: none; } }
+
+
+/* TermQ refinement: calm lyric tracking, warm glow, and softly diffused ambience. */
+.lyrics-line.is-active {
+    color: #FFFDF5 !important;
+    text-shadow: 0 0 5px rgba(255,255,255,.82),
+        0 0 12px rgba(255,245,200,.75),
+        0 0 26px rgba(255,215,110,.45) !important;
+}
+:root:not([data-theme="dark"]) .lyrics-line.is-active {
+    color: #342b18 !important;
+    text-shadow: 0 0 5px rgba(255,225,145,.72),
+        0 0 13px rgba(255,205,95,.44) !important;
+}
+
+/* Remove hard graphic bands: only overlapping radial light fields remain. */
+.bg-backdrop::before {
+    inset: -38% !important;
+    background:
+        radial-gradient(ellipse 48% 42% at 14% 22%, color-mix(in srgb, var(--artwork-color-a, #9bbcff) 58%, transparent), transparent 70%),
+        radial-gradient(ellipse 46% 44% at 82% 18%, color-mix(in srgb, var(--artwork-color-b, #c2a6ff) 54%, transparent), transparent 70%),
+        radial-gradient(ellipse 50% 46% at 76% 82%, color-mix(in srgb, var(--artwork-color-c, #9de5d6) 50%, transparent), transparent 70%),
+        radial-gradient(ellipse 44% 42% at 18% 78%, color-mix(in srgb, var(--artwork-color-d, #f5c8d8) 46%, transparent), transparent 70%);
+    background-size: 100% 100% !important;
+    filter: blur(58px) saturate(1.12) !important;
+    opacity: .82 !important;
+    animation: termqSoftBackdropDrift 38s ease-in-out infinite alternate !important;
+    will-change: transform !important;
+}
+:root[data-theme="dark"] .bg-backdrop::before {
+    background:
+        radial-gradient(ellipse 48% 42% at 14% 22%, rgba(76,132,255,.28), transparent 70%),
+        radial-gradient(ellipse 46% 44% at 82% 18%, rgba(164,112,255,.25), transparent 70%),
+        radial-gradient(ellipse 50% 46% at 76% 82%, rgba(70,208,190,.22), transparent 70%),
+        radial-gradient(ellipse 44% 42% at 18% 78%, rgba(235,139,185,.20), transparent 70%) !important;
+}
+@keyframes termqSoftBackdropDrift {
+    0% { transform: translate3d(-1.5%, -1%, 0) scale(1); }
+    50% { transform: translate3d(1.2%, 1.4%, 0) scale(1.035); }
+    100% { transform: translate3d(-.8%, 1%, 0) scale(1.02); }
+}
+.bg-music-aura {
+    background:
+        radial-gradient(ellipse 42% 38% at 14% 22%, color-mix(in srgb, var(--artwork-color-a, #9bbcff) 48%, transparent), transparent 70%),
+        radial-gradient(ellipse 44% 40% at 82% 18%, color-mix(in srgb, var(--artwork-color-b, #c2a6ff) 44%, transparent), transparent 70%),
+        radial-gradient(ellipse 42% 40% at 76% 78%, color-mix(in srgb, var(--artwork-color-c, #9de5d6) 42%, transparent), transparent 70%),
+        radial-gradient(ellipse 44% 40% at 22% 82%, color-mix(in srgb, var(--artwork-color-d, #f5c8d8) 38%, transparent), transparent 70%) !important;
+    filter: blur(78px) saturate(125%) !important;
+    will-change: transform, opacity !important;
+    animation: termqSoftAuraDrift 24s ease-in-out infinite alternate !important;
+}
+@keyframes termqSoftAuraDrift {
+    from { transform: translate3d(-1.5%, 1%, 0) scale(.96); }
+    to { transform: translate3d(1.5%, -1%, 0) scale(1.05); }
+}
+.termq-liquid-fx { filter: blur(34px) saturate(1.08) !important; opacity: .18 !important; }
+
+.np-added-row.is-lyrics-expanded .np-actions-right {
+    transform: translate3d(var(--lyrics-control-shift, 0px), 0, 0);
+    transition: transform 360ms cubic-bezier(.22, 1, .36, 1);
+    will-change: transform;
+}
+.np-added-row:not(.is-lyrics-expanded) .np-actions-right {
+    transform: translate3d(0, 0, 0);
+    transition: transform 360ms cubic-bezier(.22, 1, .36, 1);
+}
+@media (max-width: 700px) {
+    .np-added-row.is-lyrics-expanded .np-actions-right { transform: none; }
+}
+
+.autodj-pool-search-wrap { display: block; width: 100%; }
+.autodj-pool-search {
+    display: block; width: 100%; min-height: 42px; padding: 10px 13px;
+    border: 1px solid var(--card-stroke); border-radius: 13px;
+    color: var(--ink); background: var(--surface-input);
+    outline: none; font: inherit; font-size: 13px;
+    backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+}
+.autodj-pool-search:focus { border-color: color-mix(in srgb, var(--accent, #8b7cf6) 58%, var(--card-stroke)); }
+.autodj-pool-remove {
+    display: inline-grid; place-items: center; flex: 0 0 34px;
+    width: 34px; height: 34px; padding: 0;
+    border: 1px solid color-mix(in srgb, var(--danger, #d94b63) 28%, var(--card-stroke));
+    border-radius: 10px; color: var(--danger, #d94b63);
+    background: transparent; font-size: 21px; line-height: 1; cursor: pointer;
+    transition: background 180ms ease, transform 180ms ease;
+}
+.autodj-pool-remove:hover { background: color-mix(in srgb, var(--danger, #d94b63) 9%, transparent); }
+.autodj-pool-remove:active { transform: scale(.9); }
+@media (max-width: 560px) { .autodj-pool-remove { align-self: flex-end; } }
+@media (prefers-reduced-motion: reduce) {
+    .bg-backdrop::before, .bg-music-aura { animation: none !important; }
+    .np-added-row .np-actions-right { transition: none !important; }
+}
