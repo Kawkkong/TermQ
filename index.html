@@ -3219,6 +3219,8 @@
         };
 
         let audioUnlocked = false;
+        // A fresh visitor must explicitly join playback once; after joining, track changes stay automatic.
+        let listenerPlaybackEnabled = false;
         let sessionPlayedIds = [];
         let unmuteCheckTimer = null;
 
@@ -3326,14 +3328,20 @@
         }
 
         function isCurrentTrackOwner(track) {
-            if (!track) return false;
-            // Auto-DJ inherits playback ownership from the device that started the session.
-            const ownerId = track.isAutoDj
-                ? (track.playbackOwnerId || track.addedById || "")
-                : (track.addedById || "");
+            if (!track || track.isAutoDj) return false;
+            const ownerId = track.addedById || "";
             if (ownerId) return ownerId === termqClientId;
-            // Legacy room data fallback.
             return Boolean(state.currentUser && track.addedBy === state.currentUser);
+        }
+
+        // Auto-DJ uses the shared Firebase clock, but keeps one coordinator for track advancement.
+        function isCurrentTrackAdvancer(track) {
+            if (!track) return false;
+            if (track.isAutoDj) {
+                const ownerId = track.playbackOwnerId || track.addedById || "";
+                return ownerId ? ownerId === termqClientId : false;
+            }
+            return isCurrentTrackOwner(track);
         }
 
         function getTargetPlaybackSec(track) {
@@ -4995,7 +5003,7 @@
                     isAutoDj: false
                 };
 
-                const isFirst = !state.nowPlaying || Boolean(state.nowPlaying.isAutoDj);
+                const isFirst = !state.nowPlaying;
                 if (isFirst) {
                     const firstPayload = {
                         ...payload,
@@ -5041,9 +5049,9 @@
 
         async function advanceTrack(expectedInstanceId) {
             if (!db || !state.nowPlaying || isAdvancing) return;
-            // Only the device that owns the current track may advance the shared room.
-            // This prevents every listener from racing to replace an Auto-DJ track.
-            if (!isCurrentTrackOwner(state.nowPlaying)) return;
+            // One coordinator advances tracks; Auto-DJ playback time itself is still driven
+            // by the shared Firebase timestamp, never by a device's local clock writes.
+            if (!isCurrentTrackAdvancer(state.nowPlaying)) return;
             if (presenceInitialized && onlinePresenceCount <= 0) {
                 await pauseRoomForNoListeners();
                 return;
@@ -5259,6 +5267,21 @@
 
             const targetSec = getTargetPlaybackSec(track);
             const playerState = typeof ytPlayer.getPlayerState === "function" ? ytPlayer.getPlayerState() : -1;
+
+            // A newly opened page prepares the exact shared position, then waits for the
+            // visitor's tap before starting audible playback (browser autoplay policy).
+            if (!listenerPlaybackEnabled) {
+                if (forceSeek || Math.abs((Number(ytPlayer.getCurrentTime()) || 0) - targetSec) > 0.2) {
+                    try { ytPlayer.seekTo(Math.max(0, targetSec), true); } catch { }
+                }
+                if (playerState === window.YT.PlayerState.PLAYING) {
+                    try { ytPlayer.pauseVideo(); } catch { }
+                }
+                const joinOverlay = document.getElementById("tap-unmute-overlay");
+                if (joinOverlay) joinOverlay.hidden = false;
+                updateSyncIndicator(Math.abs((Number(ytPlayer.getCurrentTime()) || 0) - targetSec));
+                return;
+            }
             const currentSec = typeof ytPlayer.getCurrentTime === "function" ? ytPlayer.getCurrentTime() : 0;
             const rawDrift = currentSec - targetSec;
             const absRawDrift = Math.abs(rawDrift);
@@ -5506,6 +5529,7 @@
                         if (!isCurrentTrackOwner(latest)) {
                             applyViewerSync(true);
                         } else if (latest && latest.isPlaying) {
+                            listenerPlaybackEnabled = true;
                             try { ytPlayer.playVideo(); } catch { }
                         }
                         scheduleNextSyncTick();
@@ -5516,6 +5540,7 @@
                             markCurrentTrackStarted();
                             clearTimeout(unmuteCheckTimer);
                             audioUnlocked = true;
+                            listenerPlaybackEnabled = true;
                             if (tapOverlay) tapOverlay.hidden = true;
                             applyVideoQuality(state.videoQuality);
                             updateSeekTimeline();
@@ -5575,7 +5600,7 @@
                         // Native YouTube controls are open to everyone on Auto-DJ.
                         // A seek causes BUFFERING and moves local currentTime away from the shared clock.
                         if (event.data === window.YT.PlayerState.BUFFERING && state.nowPlaying.isAutoDj
-                            && isCurrentTrackOwner(state.nowPlaying) && db && ytPlayer && ytPlayerReady) {
+                            && isCurrentTrackAdvancer(state.nowPlaying) && db && ytPlayer && ytPlayerReady) {
                             const localPosition = Number(ytPlayer.getCurrentTime());
                             const previousLocalPosition = lastAutoDjObservedPosition;
                             const localJump = Number.isFinite(previousLocalPosition)
@@ -5604,7 +5629,7 @@
 
                         // Auto-DJ is continuous playback: immediately reject pause requests.
                         if (event.data === window.YT.PlayerState.PAUSED && state.nowPlaying.isAutoDj
-                            && isCurrentTrackOwner(state.nowPlaying) && state.nowPlaying.isPlaying) {
+                            && listenerPlaybackEnabled && state.nowPlaying.isPlaying) {
                             try { ytPlayer.playVideo(); } catch { }
                             updatePulseState();
                             scheduleNextSyncTick();
@@ -5797,7 +5822,7 @@
             <div class="viewer-shield" id="viewer-shield" aria-hidden="true"></div>
             <button type="button" class="fs-exit-btn" id="fs-exit-btn">✕ ออกจากเต็มจอ</button>
             <div class="tap-unmute-overlay" id="tap-unmute-overlay" hidden>
-              <button type="button" class="btn btn-primary" id="tap-unmute-btn">🔊 แตะเพื่อเปิดเสียง</button>
+              <button type="button" class="btn btn-primary" id="tap-unmute-btn">▶️ กดเพื่อฟังพร้อมซิงก์</button>
             </div>
           </div>
         </div>
@@ -5890,6 +5915,7 @@
             }
 
             document.getElementById("tap-unmute-btn").addEventListener("click", () => {
+                listenerPlaybackEnabled = true;
                 audioUnlocked = true;
                 clearTimeout(unmuteCheckTimer);
                 if (state.isMuted || state.volume === 0) {
