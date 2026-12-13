@@ -895,21 +895,13 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
 
             const videoId = String(track?.videoId || "").trim();
             const search = getLyricsSearchTerms(track);
-            const clientHeaders = {
-                "Accept": "application/json, text/plain",
-                "X-Client-ID": termqClientId
-            };
-
             try {
                 // First priority: keep the existing exact YouTube-video LRC lookup.
                 if (/^[A-Za-z0-9_-]{11}$/.test(videoId)) {
                     try {
                         const lrcUrl = new URL("https://api.liriqo-alfarrizi.my.id/v1/lrc");
                         lrcUrl.searchParams.set("v", videoId);
-                        const lrcResponse = await fetch(lrcUrl, {
-                            signal,
-                            headers: { ...clientHeaders, "Accept": "text/plain" }
-                        });
+                        const lrcResponse = await fetch(lrcUrl, { signal });
                         if (lrcResponse.ok) {
                             const lrc = await lrcResponse.text();
                             const syncedRows = parseLrcLyrics(lrc);
@@ -934,10 +926,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     try {
                         const plainUrl = new URL("https://api.liriqo-alfarrizi.my.id/v1/plain");
                         plainUrl.searchParams.set("v", videoId);
-                        const plainResponse = await fetch(plainUrl, {
-                            signal,
-                            headers: clientHeaders
-                        });
+                        const plainResponse = await fetch(plainUrl, { signal });
                         if (plainResponse.ok) {
                             const contentType = plainResponse.headers.get("content-type") || "";
                             const plainData = contentType.includes("application/json")
@@ -986,16 +975,18 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
 
                 for (const lyricsUrl of lookupUrls) {
                     if (signal.aborted || lyricsTrackKey !== key) return;
-                    const lyricsResponse = await fetch(lyricsUrl, {
-                        signal,
-                        headers: clientHeaders
-                    });
-                    if (!lyricsResponse.ok) continue;
-                    const data = await lyricsResponse.json();
-                    if (data?.error) continue;
-                    const plain = extractLiriqoPlainLyrics(data);
-                    plainRows = parsePlainLyrics(plain);
-                    if (plainRows.length) break;
+                    try {
+                        const lyricsResponse = await fetch(lyricsUrl, { signal });
+                        if (!lyricsResponse.ok) continue;
+                        const data = await lyricsResponse.json();
+                        if (data?.error) continue;
+                        const plain = extractLiriqoPlainLyrics(data);
+                        plainRows = parsePlainLyrics(plain);
+                        if (plainRows.length) break;
+                    } catch (lookupError) {
+                        if (lookupError.name === "AbortError") throw lookupError;
+                        console.warn("[TermQ] LiriQo lyrics lookup failed; trying next query:", lyricsUrl.toString(), lookupError);
+                    }
                 }
 
                 if (signal.aborted || lyricsTrackKey !== key) return;
