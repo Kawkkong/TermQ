@@ -1982,6 +1982,143 @@
             }
         }
 
+        /* Mobile layout guard: keep YouTube's inline iframe dimensions inside the 16:9 player. */
+        #yt-player-host {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            min-width: 0;
+            min-height: 0;
+            overflow: hidden;
+        }
+
+        #yt-player-host iframe {
+            position: absolute !important;
+            inset: 0 !important;
+            width: 100% !important;
+            height: 100% !important;
+            max-width: 100% !important;
+            max-height: 100% !important;
+            border: 0;
+        }
+
+        @media (max-width: 719px) {
+            .yt-header,
+            .yt-search-sticky {
+                display: block;
+                width: 100%;
+                min-width: 0;
+                max-width: 100%;
+            }
+
+            .yt-header-inner,
+            .yt-search-sticky-inner {
+                width: 100%;
+                max-width: 100%;
+                min-width: 0;
+                margin-left: 0;
+                margin-right: 0;
+                padding-left: 12px;
+                padding-right: 12px;
+            }
+
+            .yt-header-inner {
+                gap: 8px;
+            }
+
+            .brand-bar {
+                width: 100%;
+                min-width: 0;
+                flex: 1 1 100%;
+                gap: 8px;
+            }
+
+            .status-pills {
+                width: 100%;
+                min-width: 0;
+                gap: 5px;
+            }
+
+            .status-pill {
+                padding: 4px 8px;
+                font-size: 11px;
+            }
+
+            .yt-search-area {
+                width: 100%;
+                min-width: 0;
+                gap: 6px;
+            }
+
+            .yt-search-box {
+                min-width: 0;
+                flex: 1 1 auto;
+            }
+
+            #open-custom-btn {
+                flex: 0 0 auto;
+                padding-left: 10px;
+                padding-right: 10px;
+                font-size: 12px;
+            }
+
+            .watch-shell {
+                width: 100%;
+                max-width: 100%;
+                min-width: 0;
+                padding: 12px 10px 40px;
+                gap: 14px;
+            }
+
+            .main-column,
+            .main-column > section,
+            .now-playing-card,
+            .player-stage-wrap {
+                width: 100%;
+                min-width: 0;
+                max-width: 100%;
+            }
+
+            .now-playing-card {
+                padding: 10px;
+                gap: 10px;
+                overflow: hidden;
+            }
+
+            .player-stage {
+                width: 100%;
+                max-width: 100%;
+                aspect-ratio: 16 / 9;
+                height: auto;
+                min-width: 0;
+                border-radius: 14px;
+            }
+
+            .np-title {
+                overflow-wrap: anywhere;
+            }
+
+            .np-actions-right {
+                display: flex;
+                flex-wrap: wrap;
+                align-items: center;
+                gap: 6px;
+                min-width: 0;
+            }
+
+            .np-actions-right > * {
+                max-width: 100%;
+            }
+
+            .chat-panel,
+            .queue-panel {
+                width: 100%;
+                min-width: 0;
+                padding: 12px;
+            }
+        }
+
 </style>
 </head>
 
