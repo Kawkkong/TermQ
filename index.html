@@ -3263,6 +3263,10 @@
         let ytApiReady = false;
         let ytPlayer = null;
         let ytPlayerReady = false;
+        let playerReadyWatchdogTimer = null;
+        let playerPlaybackRecoveryTimer = null;
+        let playerReadyRecoveryAttempts = 0;
+        let playerPlaybackRecoveryAttempts = 0;
         let currentLoadedInstanceId = null;
         let currentPlayerOwnerMode = null;
         let lastOwnerWriteAt = 0;
@@ -5614,6 +5618,69 @@
             }
         }
 
+        function clearPlayerRecoveryTimers() {
+            clearTimeout(playerReadyWatchdogTimer);
+            clearTimeout(playerPlaybackRecoveryTimer);
+            playerReadyWatchdogTimer = null;
+            playerPlaybackRecoveryTimer = null;
+        }
+
+        function schedulePlayerReadyRecovery(instanceId) {
+            clearTimeout(playerReadyWatchdogTimer);
+            playerReadyWatchdogTimer = setTimeout(() => {
+                playerReadyWatchdogTimer = null;
+                if (!state.nowPlaying || state.nowPlaying.instanceId !== instanceId || ytPlayerReady) return;
+                if (playerReadyRecoveryAttempts >= 2) {
+                    showKbToast("เครื่องเล่นตอบสนองช้า กำลังรอเชื่อมต่อใหม่");
+                    return;
+                }
+                playerReadyRecoveryAttempts++;
+                console.warn("[TermQ] YouTube player onReady timeout; recreating player", playerReadyRecoveryAttempts);
+                if (ytPlayer && typeof ytPlayer.destroy === "function") {
+                    try { ytPlayer.destroy(); } catch { }
+                }
+                ytPlayer = null;
+                ytPlayerReady = false;
+                currentLoadedInstanceId = null;
+                syncYouTubePlayer(true);
+            }, 9000);
+        }
+
+        function scheduleTrackPlaybackRecovery(instanceId, delay = 1800) {
+            clearTimeout(playerPlaybackRecoveryTimer);
+            playerPlaybackRecoveryTimer = setTimeout(() => {
+                playerPlaybackRecoveryTimer = null;
+                const track = state.nowPlaying;
+                if (!track || track.instanceId !== instanceId || !track.isPlaying
+                    || !ytPlayer || !ytPlayerReady || !listenerPlaybackEnabled) return;
+                let playerState = -1;
+                try { playerState = ytPlayer.getPlayerState(); } catch { }
+                if (playerState === window.YT.PlayerState.PLAYING
+                    || playerState === window.YT.PlayerState.BUFFERING) {
+                    playerPlaybackRecoveryAttempts = 0;
+                    return;
+                }
+                if (playerPlaybackRecoveryAttempts >= 4) {
+                    console.warn("[TermQ] Playback recovery limit reached for", instanceId);
+                    return;
+                }
+                playerPlaybackRecoveryAttempts++;
+                try {
+                    if (state.isMuted || state.volume <= 0) ytPlayer.mute();
+                    if (playerState === window.YT.PlayerState.CUED
+                        || playerState === window.YT.PlayerState.UNSTARTED
+                        || playerState === window.YT.PlayerState.PAUSED) {
+                        ytPlayer.playVideo();
+                    } else {
+                        ytPlayer.playVideo();
+                    }
+                } catch (error) {
+                    console.warn("[TermQ] Automatic playback recovery failed:", error);
+                }
+                scheduleTrackPlaybackRecovery(instanceId, 2200 + playerPlaybackRecoveryAttempts * 900);
+            }, delay);
+        }
+
         function syncYouTubePlayer(forceRecreate) {
             if (!ytApiReady) return;
             const track = state.nowPlaying;
@@ -5661,8 +5728,10 @@
                 if (state.videoQuality && state.videoQuality !== "default") {
                     loadOpts.suggestedQuality = state.videoQuality;
                 }
+                playerPlaybackRecoveryAttempts = 0;
                 ytPlayer.loadVideoById(loadOpts);
                 applyVolumeToPlayer();
+                if (track.isPlaying) scheduleTrackPlaybackRecovery(track.instanceId);
                 applyVideoQuality(state.videoQuality);
 
                 if (track.isPlaying) {
@@ -5716,6 +5785,9 @@
                 playerVars,
                 events: {
                     onReady: () => {
+                        clearTimeout(playerReadyWatchdogTimer);
+                        playerReadyWatchdogTimer = null;
+                        playerReadyRecoveryAttempts = 0;
                         ytPlayerReady = true;
                         applyVolumeToPlayer();
                         applyVideoQuality(state.videoQuality);
@@ -5735,10 +5807,14 @@
                             try { ytPlayer.playVideo(); } catch { }
                         }
                         scheduleNextSyncTick();
+                        if (latest && latest.isPlaying) scheduleTrackPlaybackRecovery(latest.instanceId);
                     },
                     onStateChange: (event) => {
                         const tapOverlay = document.getElementById("tap-unmute-overlay");
                         if (event.data === window.YT.PlayerState.PLAYING) {
+                            clearTimeout(playerPlaybackRecoveryTimer);
+                            playerPlaybackRecoveryTimer = null;
+                            playerPlaybackRecoveryAttempts = 0;
                             markCurrentTrackStarted();
                             if (state.nowPlaying && !isCurrentTrackOwner(state.nowPlaying)
                                 && lastFollowerJoinSyncInstanceId !== state.nowPlaying.instanceId) {
@@ -5777,6 +5853,13 @@
                         }
 
                         if (!state.nowPlaying) return;
+                        if (event.data === window.YT.PlayerState.CUED
+                            || event.data === window.YT.PlayerState.UNSTARTED
+                            || event.data === window.YT.PlayerState.PAUSED) {
+                            if (state.nowPlaying.isPlaying && listenerPlaybackEnabled) {
+                                scheduleTrackPlaybackRecovery(state.nowPlaying.instanceId, 1200);
+                            }
+                        }
 
                         // Auto-DJ position is read-only on clients; Firebase timeline is authoritative.
                         if (event.data === window.YT.PlayerState.ENDED) {
@@ -5822,6 +5905,7 @@
                     }
                 }
             });
+            schedulePlayerReadyRecovery(track.instanceId);
         }
 
         // Render Functions
