@@ -739,11 +739,24 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         }
 
         function getLyricsSearchTerms(track) {
-            const title = cleanLyricsTitle(track?.title || "");
-            const split = title.split(/\s[-–—|｜]\s/);
+            const rawTitle = cleanLyricsTitle(track?.title || "");
+            const split = rawTitle.split(/\s[-–—|｜]\s/).map(part => part.trim()).filter(Boolean);
+            const channel = String(track?.channel || track?.artist || "").trim();
+            const genericChannel = /^(youtube|topic|vevo|official|music|records?)$/i.test(channel);
+            // YouTube music titles are commonly "Song - Artist"; the previous
+            // implementation interpreted this in the opposite direction.
+            const songTitle = split.length > 1 ? split[0] : rawTitle;
+            const parsedArtist = split.length > 1 ? split.slice(1).join(" - ") : "";
+            const artist = parsedArtist || (!genericChannel ? channel : "");
             return {
-                title: split.length > 1 ? split.slice(1).join(" - ").trim() : title,
-                artist: split.length > 1 ? split[0].trim() : ""
+                title: songTitle,
+                artist,
+                candidates: [...new Set([
+                    songTitle,
+                    rawTitle,
+                    split.length > 1 ? split.slice(1).join(" - ") : ""
+                ].filter(Boolean))],
+                artistCandidates: [...new Set([parsedArtist, !genericChannel ? channel : ""].filter(Boolean))]
             };
         }
 
@@ -819,76 +832,79 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             }
 
             try {
-                const query = new URLSearchParams({ q: [terms.artist, terms.title].filter(Boolean).join(" ") });
-                const response = await fetch(`https://lrclib.net/api/search?${query.toString()}`, {
-                    signal, headers: { "Accept": "application/json" }
-                });
-                if (!response.ok) throw new Error("LRCLIB unavailable");
-                const results = await response.json();
+                const queries = [...new Set([
+                    [terms.title, terms.artist].filter(Boolean).join(" "),
+                    terms.title,
+                    ...terms.candidates
+                ])].slice(0, 3);
+                const resultsById = new Map();
+                for (const q of queries) {
+                    const query = new URLSearchParams({ q });
+                    const response = await fetch(`https://lrclib.net/api/search?${query.toString()}`, {
+                        signal, headers: { "Accept": "application/json" }
+                    });
+                    if (!response.ok) continue;
+                    const results = await response.json();
+                    if (Array.isArray(results)) {
+                        results.forEach((item, index) => {
+                            const id = item.id || `${item.trackName || ""}|${item.artistName || ""}|${index}`;
+                            if (!resultsById.has(id)) resultsById.set(id, item);
+                        });
+                    }
+                    const current = [...resultsById.values()];
+                    const norm = value => String(value || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+                    const wantedTitles = terms.candidates.map(norm);
+                    const matched = current.filter(item => wantedTitles.includes(norm(item.trackName)));
+                    if (matched.some(item => item.syncedLyrics || item.plainLyrics)) break;
+                }
+                if (signal.aborted || lyricsTrackKey !== key) return;
                 const normalized = value => String(value || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
-                const exact = Array.isArray(results) ? [...results].sort((a, b) => {
-                    const score = item => (normalized(item.trackName) === normalized(terms.title) ? 4 : 0)
-                        + (terms.artist && normalized(item.artistName).includes(normalized(terms.artist)) ? 2 : 0)
-                        + (item.syncedLyrics ? 1 : 0);
+                const wantedTitles = terms.candidates.map(normalized);
+                const wantedArtists = terms.artistCandidates.map(normalized);
+                const ranked = [...resultsById.values()].sort((a, b) => {
+                    const score = item => (wantedTitles.includes(normalized(item.trackName)) ? 8 : 0)
+                        + (wantedArtists.some(name => name && normalized(item.artistName).includes(name)) ? 4 : 0)
+                        + (item.syncedLyrics ? 2 : 0)
+                        + (item.plainLyrics ? 1 : 0);
                     return score(b) - score(a);
-                }) : [];
-                const timed = exact.find(item => item.syncedLyrics);
+                });
+                const timed = ranked.find(item => item.syncedLyrics && parseLrcLyrics(item.syncedLyrics).length);
                 if (timed) {
                     lyricsRows = parseLrcLyrics(timed.syncedLyrics);
                     lyricsSynced = true;
-                    if (lyricsRows.length) {
-                        if (lyricsTrackKey === key) renderLyricsRows();
-                        return;
-                    }
+                    renderLyricsRows();
+                    return;
                 }
-                const plain = exact.find(item => item.plainLyrics);
+                const plain = ranked.find(item => item.plainLyrics);
                 if (plain) {
                     lyricsRows = String(plain.plainLyrics).split(/\r?\n/).map(text => text.trim()).filter(Boolean)
                         .map(text => ({ time: null, text }));
                     lyricsSynced = false;
-                    if (lyricsTrackKey === key) {
-                        renderLyricsRows();
-                    }
+                    renderLyricsRows();
                     return;
                 }
-                if (terms.artist) {
-                    const fallbackUrl = `https://api.lyrics.ovh/v1/${encodeURIComponent(terms.artist)}/${encodeURIComponent(terms.title)}`;
-                    const fallbackResponse = await fetch(fallbackUrl, { signal, headers: { "Accept": "application/json" } });
-                    if (fallbackResponse.ok) {
-                        const fallbackData = await fallbackResponse.json();
-                        if (fallbackData.lyrics && lyricsTrackKey === key) {
-                            lyricsRows = String(fallbackData.lyrics).split(/\r?\n/).map(text => text.trim()).filter(Boolean)
-                                .map(text => ({ time: null, text }));
-                            lyricsSynced = false;
-                            renderLyricsRows();
-                            const label = document.getElementById("lyrics-status");
-                            if (label) label.textContent = "เนื้อเพลงทั่วไป · ไม่มีเวลาไทม์สแตมป์";
-                            return;
-                        }
+
+                // Lyrics.ovh is a plain-text fallback; try plausible artist/title pairs.
+                const pairs = [];
+                for (const artist of terms.artistCandidates) {
+                    for (const title of terms.candidates) pairs.push([artist, title]);
+                }
+                for (const [artist, title] of pairs.slice(0, 3)) {
+                    const url = `https://api.lyrics.ovh/v1/${encodeURIComponent(artist)}/${encodeURIComponent(title)}`;
+                    const response = await fetch(url, { signal, headers: { "Accept": "application/json" } });
+                    if (!response.ok) continue;
+                    const data = await response.json();
+                    if (data.lyrics && lyricsTrackKey === key) {
+                        lyricsRows = String(data.lyrics).split(/\r?\n/).map(text => text.trim()).filter(Boolean)
+                            .map(text => ({ time: null, text }));
+                        lyricsSynced = false;
+                        renderLyricsRows();
+                        return;
                     }
                 }
                 throw new Error("No lyrics");
             } catch (error) {
                 if (error.name === "AbortError" || lyricsTrackKey !== key) return;
-                // Secondary provider: plain lyrics only, never fabricate timestamps.
-                if (terms.artist) {
-                    try {
-                        const fallbackUrl = `https://api.lyrics.ovh/v1/${encodeURIComponent(terms.artist)}/${encodeURIComponent(terms.title)}`;
-                        const fallbackResponse = await fetch(fallbackUrl, { signal, headers: { "Accept": "application/json" } });
-                        if (fallbackResponse.ok) {
-                            const fallbackData = await fallbackResponse.json();
-                            if (fallbackData.lyrics && lyricsTrackKey === key) {
-                                lyricsRows = String(fallbackData.lyrics).split(/\\r?\\n/).map(text => text.trim()).filter(Boolean)
-                                    .map(text => ({ time: null, text }));
-                                lyricsSynced = false;
-                                renderLyricsRows();
-                                return;
-                            }
-                        }
-                    } catch (fallbackError) {
-                        if (fallbackError.name === "AbortError") return;
-                    }
-                }
                 if (status) status.textContent = "ยังไม่พบเนื้อเพลงสำหรับเพลงนี้";
                 if (list) list.innerHTML = '<div class="lyrics-empty">ไม่พบเนื้อเพลงที่ตรงกับเพลงนี้ ลองอีกครั้งเมื่อเปลี่ยนเพลง</div>';
             }
@@ -3590,16 +3606,35 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         async function openAutoDjPoolModal() {
             if (!elAutoDjPoolModal) return;
             elAutoDjPoolModal.hidden = false;
-            if (elAutoDjPoolList) elAutoDjPoolList.innerHTML = '<div class="autodj-pool-loading">กำลังอ่านคลังเพลง…</div>';
             if (elAutoDjPoolCount) elAutoDjPoolCount.textContent = "กำลังโหลด…";
+            // Paint the last locally cached pool immediately; network refresh and
+            // shuffle-bag synchronization must not block the drawer from appearing.
+            if (!autoDjPoolItems.length) {
+                try {
+                    const raw = safeGetStorage(POPULAR_AUTODJ_POOL_KEY);
+                    const cached = raw ? JSON.parse(raw) : null;
+                    if (Array.isArray(cached?.items)) {
+                        autoDjPoolItems = filterAutoDjExcludedSongs(cached.items.filter(isAllowedAutoDjTrack));
+                        if (autoDjPoolItems.length) renderAutoDjPoolList();
+                    }
+                } catch { }
+            }
+            if (!autoDjPoolItems.length && elAutoDjPoolList) {
+                elAutoDjPoolList.innerHTML = '<div class="autodj-pool-loading">กำลังอ่านคลังเพลง…</div>';
+            }
             try {
-                autoDjPoolItems = await loadPopularAutoDjSongPool();
-                await refreshAutoDjShuffleBagsForPool(autoDjPoolItems);
+                const items = await loadPopularAutoDjSongPool();
+                autoDjPoolItems = items;
                 renderAutoDjPoolList();
+                // This sync is useful for Auto-DJ, but should not delay showing the library.
+                refreshAutoDjShuffleBagsForPool(autoDjPoolItems)
+                    .catch(error => console.warn("[TermQ] Auto-DJ shuffle refresh failed:", error));
             } catch (error) {
                 console.warn("[TermQ] Auto-DJ pool drawer failed:", error);
-                if (elAutoDjPoolList) elAutoDjPoolList.innerHTML = '<div class="autodj-pool-loading">โหลดคลังเพลงไม่สำเร็จ</div>';
-                if (elAutoDjPoolCount) elAutoDjPoolCount.textContent = "ไม่สามารถอ่านคลังได้";
+                if (!autoDjPoolItems.length && elAutoDjPoolList) {
+                    elAutoDjPoolList.innerHTML = '<div class="autodj-pool-loading">โหลดคลังเพลงไม่สำเร็จ</div>';
+                }
+                if (elAutoDjPoolCount && !autoDjPoolItems.length) elAutoDjPoolCount.textContent = "ไม่สามารถอ่านคลังได้";
             }
         }
 
