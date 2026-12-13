@@ -3088,7 +3088,7 @@
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
         import {
-            getDatabase, ref, set, get, push, remove, onValue, runTransaction, query, limitToLast
+            getDatabase, ref, set, get, push, remove, onValue, onDisconnect, runTransaction, query, limitToLast
         } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
 
         const MAX_QUOTA = 3;
@@ -3238,6 +3238,11 @@
 
         let db = null;
         let firebaseInitError = "";
+        let presenceHeartbeatId = null;
+        let presenceUnsubscribe = null;
+        let onlinePresenceCount = 0;
+        let presenceInitialized = false;
+        let playbackWatchdogId = null;
         let ytApiReady = false;
         let ytPlayer = null;
         let ytPlayerReady = false;
@@ -3570,6 +3575,7 @@
         async function commitSharedSeek(positionSec) {
             if (!state.nowPlaying || !ytPlayer || !ytPlayerReady || !db) return;
             const track = state.nowPlaying;
+            if (!track.isAutoDj && !isCurrentTrackOwner(track)) return;
             const duration = typeof ytPlayer.getDuration === "function" ? Number(ytPlayer.getDuration()) : 0;
             const target = Math.max(0, Math.min(duration > 0 ? duration : Number(positionSec), Number(positionSec) || 0));
             try {
@@ -4591,6 +4597,110 @@
         }
 
         // Quota & Cooldown
+        async function pauseRoomForNoListeners() {
+            if (!db || !state.nowPlaying || !state.nowPlaying.isPlaying) return;
+            const track = state.nowPlaying;
+            const position = ytPlayer && ytPlayerReady && typeof ytPlayer.getCurrentTime === "function"
+                ? Math.max(0, Number(ytPlayer.getCurrentTime()) || 0) : getTargetPlaybackSec(track);
+            const now = getServerNow();
+            try {
+                await runTransaction(ref(db, "room/nowPlaying"), (cur) => {
+                    if (!cur || cur.instanceId !== track.instanceId || !cur.isPlaying) return;
+                    return { ...cur, isPlaying: false, basePosition: position, updatedAt: now, pausedAt: now, pausedReason: "no-listeners" };
+                });
+            } catch (err) { console.warn("[TermQ] Pause for empty room failed:", err); }
+        }
+
+        async function resumeRoomForListener() {
+            const track = state.nowPlaying;
+            if (!db || !track || track.pausedReason !== "no-listeners") return;
+            try {
+                await runTransaction(ref(db, "room/nowPlaying"), (cur) => {
+                    if (!cur || cur.instanceId !== track.instanceId || cur.pausedReason !== "no-listeners") return;
+                    return { ...cur, isPlaying: true, updatedAt: getServerNow(), pausedAt: null, pausedReason: null, startedAt: cur.startedAt || getServerNow() };
+                });
+            } catch (err) { console.warn("[TermQ] Resume after listener returned failed:", err); }
+        }
+
+        async function registerRoomPresence() {
+            if (!db) return;
+            const ownRef = ref(db, `room/presence/${termqClientId}`);
+            try {
+                await onDisconnect(ownRef).remove();
+                const writePresence = () => set(ownRef, {
+                    clientId: termqClientId, userName: state.currentUser || "ผู้เข้าชม", lastSeen: getServerNow()
+                });
+                await writePresence();
+                if (presenceHeartbeatId !== null) clearInterval(presenceHeartbeatId);
+                presenceHeartbeatId = setInterval(() => {
+                    if (db) writePresence().catch((err) => console.warn("[TermQ] Presence heartbeat failed:", err));
+                }, 10000);
+                if (presenceUnsubscribe) presenceUnsubscribe();
+                presenceUnsubscribe = onValue(ref(db, "room/presence"), (snap) => {
+                    const now = getServerNow();
+                    let activeCount = 0;
+                    snap.forEach((child) => {
+                        const lastSeen = Number(child.val()?.lastSeen || 0);
+                        if (lastSeen > 0 && now - lastSeen <= 30000) activeCount++;
+                    });
+                    const previousCount = onlinePresenceCount;
+                    onlinePresenceCount = activeCount;
+                    presenceInitialized = true;
+                    if (activeCount > 0) {
+                        if (state.nowPlaying?.pausedReason === "no-listeners") resumeRoomForListener();
+                    } else if (previousCount > 0) {
+                        pauseRoomForNoListeners();
+                    }
+                }, handleFirebaseListenerError("room/presence"));
+            } catch (err) { console.warn("[TermQ] Presence registration failed:", err); }
+        }
+
+        async function markCurrentTrackStarted() {
+            if (!db || !state.nowPlaying) return;
+            const instanceId = state.nowPlaying.instanceId;
+            try {
+                await runTransaction(ref(db, "room/nowPlaying"), (cur) => {
+                    if (!cur || cur.instanceId !== instanceId || cur.playStartedAt) return;
+                    return { ...cur, playStartedAt: getServerNow(), pausedAt: null, pausedReason: null };
+                });
+            } catch (err) { console.warn("[TermQ] Track start marker failed:", err); }
+        }
+
+        function startPlaybackWatchdog() {
+            if (playbackWatchdogId !== null) clearInterval(playbackWatchdogId);
+            playbackWatchdogId = setInterval(() => {
+                const track = state.nowPlaying;
+                if (!db || !presenceInitialized || onlinePresenceCount <= 0 || !track || track.pausedReason === "no-listeners") return;
+                const now = getServerNow();
+                const hasStarted = Number(track.playStartedAt || 0) > 0;
+                const queuedAt = Number(track.startedAt || track.addedAt || track.updatedAt || 0);
+                const pausedAt = Number(track.pausedAt || 0);
+                if ((!hasStarted && queuedAt > 0 && now - queuedAt >= 30000)
+                    || (!track.isPlaying && pausedAt > 0 && now - pausedAt >= 30000)) {
+                    advanceTrack(track.instanceId);
+                }
+            }, 5000);
+        }
+
+        function evaluateQueueTriggeredCooldowns() {
+            if (!db || !state.queue.length) return;
+            for (const [userKey, record] of Object.entries(state.users || {})) {
+                if (!record || Number(record.usedInCycle || 0) < MAX_QUOTA
+                    || Number(record.playedInCycle || 0) < MAX_QUOTA
+                    || (record.cooldownUntil && getServerNow() < Number(record.cooldownUntil))) continue;
+                if (!state.queue.some((item) => safeUserKey(item.addedBy || "") !== userKey)) continue;
+                runTransaction(ref(db, `room/users/${userKey}`), (cur) => {
+                    if (!cur) return;
+                    if (cur.cooldownUntil && getServerNow() >= Number(cur.cooldownUntil)) {
+                        return { ...cur, usedInCycle: 0, playedInCycle: 0, cooldownUntil: null };
+                    }
+                    if (Number(cur.usedInCycle || 0) < MAX_QUOTA || Number(cur.playedInCycle || 0) < MAX_QUOTA
+                        || (cur.cooldownUntil && getServerNow() < Number(cur.cooldownUntil))) return;
+                    return { ...cur, cooldownUntil: getServerNow() + COOLDOWN_MS };
+                }).catch((err) => console.warn("[TermQ] Queue-triggered cooldown failed:", err));
+            }
+        }
+
         function getMyRecord() {
             if (!state.currentUser) return null;
             const key = safeUserKey(state.currentUser);
@@ -4621,8 +4731,8 @@
                 const rem = Math.ceil((rec.cooldownUntil - getServerNow()) / 1000);
                 return { ok: false, reason: `ครบโควตา 3 เพลงแล้ว คูลดาวน์อีก ${formatTime(rem)} นาที` };
             }
-            if ((rec.usedInCycle || 0) >= MAX_QUOTA) {
-                return { ok: false, reason: `คุณเพิ่มครบ ${MAX_QUOTA}/${MAX_QUOTA} เพลงแล้ว (ลบเพลงในคิวออกได้โดยไม่ติดคูลดาวน์)` };
+            if ((rec.usedInCycle || 0) >= MAX_QUOTA && state.queue.length > 0) {
+                return { ok: false, reason: `คุณเพิ่มครบ ${MAX_QUOTA}/${MAX_QUOTA} เพลงแล้ว รอให้คิวว่างก่อนจึงเพิ่มเพลงต่อได้` };
             }
             return { ok: true, reason: "" };
         }
@@ -4650,28 +4760,36 @@
             const userKey = safeUserKey(state.currentUser);
             const userRef = ref(db, `room/users/${userKey}`);
             let quotaReserved = false;
+            let overflowWithoutQuota = false;
             try {
-                const txResult = await runTransaction(userRef, (cur) => {
-                    const data = cur || { usedInCycle: 0, playedInCycle: 0, cooldownUntil: null };
-                    if (data.cooldownUntil && getServerNow() >= data.cooldownUntil) {
-                        data.usedInCycle = 0;
-                        data.playedInCycle = 0;
-                        data.cooldownUntil = null;
-                    }
-                    if (data.cooldownUntil && getServerNow() < data.cooldownUntil) return;
-                    if ((data.usedInCycle || 0) >= MAX_QUOTA) return;
-                    data.usedInCycle = (data.usedInCycle || 0) + 1;
-                    return data;
-                });
+                const currentRecord = getMyRecord() || { usedInCycle: 0, playedInCycle: 0, cooldownUntil: null };
+                overflowWithoutQuota = Number(currentRecord.usedInCycle || 0) >= MAX_QUOTA
+                    && state.queue.length === 0
+                    && !(currentRecord.cooldownUntil && getServerNow() < currentRecord.cooldownUntil);
 
-                if (!txResult.committed) {
-                    showKbToast("⚠️ โควตาเพลงของคุณเต็มแล้ว");
+                if (!overflowWithoutQuota) {
+                    const txResult = await runTransaction(userRef, (cur) => {
+                        const data = cur || { usedInCycle: 0, playedInCycle: 0, cooldownUntil: null };
+                        if (data.cooldownUntil && getServerNow() >= data.cooldownUntil) {
+                            data.usedInCycle = 0; data.playedInCycle = 0; data.cooldownUntil = null;
+                        }
+                        if (data.cooldownUntil && getServerNow() < data.cooldownUntil) return;
+                        if ((data.usedInCycle || 0) >= MAX_QUOTA) return;
+                        data.usedInCycle = (data.usedInCycle || 0) + 1;
+                        return data;
+                    });
+                    if (!txResult.committed) {
+                        showKbToast("⚠️ โควตาเพลงของคุณเต็มแล้ว");
+                        return false;
+                    }
+                    quotaReserved = true;
+                    if (txResult.snapshot && txResult.snapshot.exists()) {
+                        state.users[userKey] = txResult.snapshot.val();
+                        updateStatusUI();
+                    }
+                } else if (state.queue.length > 0) {
+                    showKbToast("⚠️ มีเพลงในคิวแล้ว กรุณารอให้คิวว่างก่อน");
                     return false;
-                }
-                quotaReserved = true;
-                if (txResult.snapshot && txResult.snapshot.exists()) {
-                    state.users[userKey] = txResult.snapshot.val();
-                    updateStatusUI();
                 }
 
                 const now = getServerNow();
@@ -4682,6 +4800,8 @@
                     addedBy: state.currentUser,
                     addedById: termqClientId,
                     addedAt: now,
+                    startedAt: now,
+                    playStartedAt: null,
                     isAutoDj: false
                 };
 
@@ -4780,10 +4900,12 @@
 
                 if (finished && finished.addedBy && !finished.isAutoDj) {
                     const ownerKey = safeUserKey(finished.addedBy);
+                    const anotherPersonQueued = state.queue.some((item) => safeUserKey(item.addedBy || "") !== ownerKey);
                     await runTransaction(ref(db, `room/users/${ownerKey}`), (cur) => {
                         const data = cur || { usedInCycle: 1, playedInCycle: 0, cooldownUntil: null };
                         data.playedInCycle = Math.min(MAX_QUOTA, (data.playedInCycle || 0) + 1);
-                        if ((data.usedInCycle || 0) >= MAX_QUOTA && data.playedInCycle >= MAX_QUOTA) {
+                        if ((data.usedInCycle || 0) >= MAX_QUOTA && data.playedInCycle >= MAX_QUOTA
+                            && anotherPersonQueued && !(data.cooldownUntil && getServerNow() < Number(data.cooldownUntil))) {
                             data.cooldownUntil = getServerNow() + COOLDOWN_MS;
                         }
                         return data;
@@ -4799,11 +4921,15 @@
         async function broadcastOwnerPlayback(isPlaying, positionSec) {
             if (!db || !state.nowPlaying || !isCurrentTrackOwner(state.nowPlaying)) return;
             lastOwnerWriteAt = performance.now();
+            const now = getServerNow();
             await set(ref(db, "room/nowPlaying"), {
                 ...state.nowPlaying,
                 isPlaying: Boolean(isPlaying),
                 basePosition: Math.max(0, Number(positionSec || 0)),
-                updatedAt: getServerNow()
+                playStartedAt: isPlaying ? (state.nowPlaying.playStartedAt || now) : (state.nowPlaying.playStartedAt || null),
+                pausedAt: isPlaying ? null : now,
+                pausedReason: isPlaying ? null : "manual",
+                updatedAt: now
             });
         }
 
@@ -5160,6 +5286,7 @@
                     onStateChange: (event) => {
                         const tapOverlay = document.getElementById("tap-unmute-overlay");
                         if (event.data === window.YT.PlayerState.PLAYING) {
+                            markCurrentTrackStarted();
                             clearTimeout(unmuteCheckTimer);
                             audioUnlocked = true;
                             if (tapOverlay) tapOverlay.hidden = true;
@@ -5404,7 +5531,7 @@
                 const elSeekHint = document.getElementById("song-seek-shared-hint");
                 const elSharedSeek = document.getElementById("song-seek-control");
 
-                if (elSharedSeek) elSharedSeek.hidden = !isAutoDj;
+                if (elSharedSeek) elSharedSeek.hidden = !(ownerMode || isAutoDj);
 
                 if (elTitle) elTitle.textContent = track.title || "";
                 if (elChannel) elChannel.textContent = track.channel || "YouTube";
@@ -5443,12 +5570,12 @@
             </div>
           </div>
         </div>
-        <div class="song-seek-control" id="song-seek-control" ${isAutoDj ? "" : "hidden"}>
+        <div class="song-seek-control" id="song-seek-control" ${(ownerMode || isAutoDj) ? "" : "hidden"}>
           <div class="song-seek-times">
             <span id="song-seek-current">0:00</span>
             <span id="song-seek-duration">--:--</span>
           </div>
-          <input type="range" class="song-seek-slider" id="song-seek-slider" min="0" max="100" step="1" value="0" aria-label="เลื่อนเวลาเพลง Auto-DJ">
+          <input type="range" class="song-seek-slider" id="song-seek-slider" min="0" max="100" step="1" value="0" aria-label="เลื่อนเวลาเพลง">
         </div>
 
         <div class="np-meta-block">
@@ -5496,7 +5623,7 @@
                     updateSeekTimeline(Number(sharedSeekSlider.value));
                 });
                 sharedSeekSlider.addEventListener("change", () => {
-                    if (state.nowPlaying && state.nowPlaying.isAutoDj) {
+                    if (state.nowPlaying && (state.nowPlaying.isAutoDj || isCurrentTrackOwner(state.nowPlaying))) {
                         commitSharedSeek(Number(sharedSeekSlider.value));
                     }
                 });
@@ -6303,6 +6430,7 @@
                 });
                 state.queue = list;
                 renderQueue();
+                evaluateQueueTriggeredCooldowns();
             }, handleFirebaseListenerError("room/queue"));
 
             onValue(ref(db, "room/history"), (snap) => {
@@ -6313,7 +6441,14 @@
             onValue(ref(db, "room/users"), (snap) => {
                 state.users = snap.val() || {};
                 updateStatusUI();
+                evaluateQueueTriggeredCooldowns();
             }, handleFirebaseListenerError("room/users"));
+
+            registerRoomPresence();
+            startPlaybackWatchdog();
+            window.addEventListener("pagehide", () => {
+                if (presenceInitialized && onlinePresenceCount <= 1) pauseRoomForNoListeners();
+            });
         } catch (err) {
             firebaseInitError = err && err.message ? err.message : String(err || "unknown error");
             console.error("TermQ Firebase initialization failed:", err);
