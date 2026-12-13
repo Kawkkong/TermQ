@@ -176,17 +176,17 @@
             aurora: ["rgba(255,80,170,.24)", "rgba(0,210,255,.22)"]
         };
         const colors = palettes[mode] || palettes.aurora;
-        const count = mode === "rain" ? 105 : mode === "leaves" ? 34 : mode === "fire" ? 50 : mode === "meadow" ? 40 : 12;
+        const count = mode === "rain" ? 105 : mode === "leaves" ? 34 : mode === "fire" ? 50 : mode === "meadow" ? 40 : 34;
 
         const seed = () => ({
             x: Math.random() * window.innerWidth,
             y: Math.random() * window.innerHeight,
-            vx: mode === "rain" ? -42 : mode === "leaves" ? (Math.random() - 0.3) * 30 : mode === "aurora" ? 14 + Math.random() * 18 : (Math.random() - 0.5) * 22,
-            vy: mode === "rain" ? 270 + Math.random() * 170 : mode === "leaves" ? 32 + Math.random() * 42 : mode === "fire" ? -(42 + Math.random() * 78) : mode === "aurora" ? 0 : -(12 + Math.random() * 22),
-            size: mode === "leaves" ? 7 + Math.random() * 7 : mode === "aurora" ? 140 + Math.random() * 180 : mode === "fire" ? 2 + Math.random() * 3.5 : 2 + Math.random() * 3,
+            vx: mode === "rain" ? -42 : mode === "leaves" ? (Math.random() - 0.3) * 30 : mode === "aurora" ? (Math.random() - 0.5) * 10 : (Math.random() - 0.5) * 22;
+            vy: mode === "rain" ? 270 + Math.random() * 170 : mode === "leaves" ? 32 + Math.random() * 42 : mode === "fire" ? -(42 + Math.random() * 78) : mode === "aurora" ? (Math.random() - 0.5) * 8 : -(12 + Math.random() * 22),
+            size: mode === "leaves" ? 7 + Math.random() * 7 : mode === "aurora" ? 2.5 + Math.random() * 4.5 : mode === "fire" ? 2 + Math.random() * 3.5 : 2 + Math.random() * 3,
             rot: Math.random() * 6.28,
             spin: (Math.random() - 0.5) * 1.6,
-            alpha: mode === "aurora" ? 0.14 + Math.random() * 0.14 : 0.34 + Math.random() * 0.44,
+            alpha: mode === "aurora" ? 0.18 + Math.random() * 0.28 : 0.34 + Math.random() * 0.44,
             colorIdx: Math.random() < 0.5 ? 0 : 1
         });
         for (let i = 0; i < count; i++) ambientCanvasParticles.push(seed());
@@ -270,7 +270,20 @@
                     ctx.arc(0, 0, p.size, 0, Math.PI * 2);
                     ctx.fill();
                 } else if (mode === "aurora") {
-                    // CSS radial ambience supplies the aurora; avoid hard canvas bands.
+                    const radius = p.size * (1.8 + 0.35 * Math.sin(time * 0.0012 + p.rot));
+                    const glow = ctx.createRadialGradient(0, 0, 0, 0, 0, radius);
+                    const tint = p.colorIdx === 0 ? [255, 105, 190] : [90, 220, 255];
+                    glow.addColorStop(0, `rgba(${tint[0]},${tint[1]},${tint[2]},.32)`);
+                    glow.addColorStop(.22, `rgba(${tint[0]},${tint[1]},${tint[2]},.12)`);
+                    glow.addColorStop(1, `rgba(${tint[0]},${tint[1]},${tint[2]},0)`);
+                    ctx.fillStyle = glow;
+                    ctx.beginPath();
+                    ctx.arc(0, 0, radius, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.fillStyle = "rgba(255,255,255,.55)";
+                    ctx.beginPath();
+                    ctx.arc(0, 0, Math.max(.65, p.size * .18), 0, Math.PI * 2);
+                    ctx.fill();
                 }
                 ctx.restore();
             }
