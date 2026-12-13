@@ -4300,8 +4300,8 @@
             // หากเป็นเพลงเดิมที่กำลังเล่นอยู่ ให้แค่ซิงก์เวลา
             if (!forceRecreate && ytPlayer && ytPlayerReady && currentLoadedInstanceId === track.instanceId) {
                 currentPlayerOwnerMode = ownerMode;
-                lockedStreakCount = 0;
-                applyViewerSync(false);
+                // Keep the existing player and let the scheduled sync tick handle ordinary drift.
+                // Firebase timestamp heartbeats must not trigger another correction cycle.
                 scheduleNextSyncTick();
                 return;
             }
@@ -5404,9 +5404,9 @@
                         && state.nowPlaying.seekById !== termqClientId
                         && baseDelta > 1.6;
                     if (instanceChanged || playStateChanged || remoteSeek) {
-                        // renderNowPlaying -> syncYouTubePlayer already reconciles the player once.
-                        // Do not issue a second hard seek from the same Firebase snapshot.
                         lockedStreakCount = 0;
+                        // Only explicit play-state changes or real remote seeks need an immediate correction.
+                        if (!instanceChanged) applyViewerSync(true);
                     }
                 }
                 scheduleNextSyncTick();
