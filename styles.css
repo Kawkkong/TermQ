@@ -4895,3 +4895,29 @@
         opacity: .70 !important;
     }
 }
+
+
+/* TermQ soft radial artwork: remove sharp backdrop and marble contours. */
+.bg-backdrop::before { display:none !important; filter:none !important; }
+.termq-liquid-fx {
+ display:block !important; inset:-35% !important;
+ background:
+  radial-gradient(ellipse 54% 48% at 8% 18%,color-mix(in srgb,var(--artwork-color-a,#9bbcff) 68%,transparent),transparent 70%),
+  radial-gradient(ellipse 52% 50% at 92% 16%,color-mix(in srgb,var(--artwork-color-b,#c2a6ff) 66%,transparent),transparent 70%),
+  radial-gradient(ellipse 56% 52% at 82% 88%,color-mix(in srgb,var(--artwork-color-c,#9de5d6) 64%,transparent),transparent 72%),
+  radial-gradient(ellipse 50% 48% at 14% 84%,color-mix(in srgb,var(--artwork-color-d,#f5c8d8) 62%,transparent),transparent 70%) !important;
+ background-size:100% 100% !important; filter:blur(95px) saturate(1.15) !important; opacity:.72 !important;
+ transform:translate3d(0,0,0) scale(1.24); animation:none !important; will-change:transform;
+}
+:root[data-theme="dark"] .termq-liquid-fx { filter:blur(95px) saturate(1.15) brightness(.82) !important; opacity:.65 !important; }
+@media(max-width:900px),(hover:none) and (pointer:coarse) {
+ .termq-liquid-fx { inset:-35% !important; filter:blur(68px) saturate(1.10) !important; opacity:.66 !important; }
+ :root[data-theme="dark"] .termq-liquid-fx { filter:blur(68px) saturate(1.10) brightness(.82) !important; opacity:.65 !important; }
+}
+.np-added-row { align-items:flex-start; }
+.np-added-top-row { display:flex; align-items:center; justify-content:flex-start; gap:8px; min-width:0; }
+.np-added-row .lyrics-panel { width:100%; min-width:0; flex:1 1 100%; }
+.np-added-row.is-lyrics-expanded { flex-direction:column; align-items:stretch; gap:10px; }
+.np-added-row.is-lyrics-expanded .np-added-top-row { align-self:flex-start; }
+.np-added-row.is-lyrics-expanded .np-actions-right { transform:none !important; width:100%; justify-content:center; will-change:auto; }
+.np-added-row:not(.is-lyrics-expanded) .np-actions-right { margin-left:auto; }
