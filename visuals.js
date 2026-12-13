@@ -269,14 +269,8 @@
                     ctx.beginPath();
                     ctx.arc(0, 0, p.size, 0, Math.PI * 2);
                     ctx.fill();
-                } else {
-                    // Flowing aurora light ribbon (NO ovals!)
-                    const grad = ctx.createLinearGradient(-p.size, 0, p.size, 0);
-                    grad.addColorStop(0, "transparent");
-                    grad.addColorStop(0.5, colors[p.colorIdx]);
-                    grad.addColorStop(1, "transparent");
-                    ctx.fillStyle = grad;
-                    ctx.fillRect(-p.size, -18, p.size * 2, 36);
+                } else if (mode === "aurora") {
+                    // CSS radial ambience supplies the aurora; avoid hard canvas bands.
                 }
                 ctx.restore();
             }
