@@ -1001,8 +1001,9 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         });
 
         function renderChat() {
+            const previousScrollTop = elChatMessages.scrollTop;
             const wasNearBottom =
-                elChatMessages.scrollHeight - elChatMessages.scrollTop - elChatMessages.clientHeight < 90;
+                elChatMessages.scrollHeight - previousScrollTop - elChatMessages.clientHeight < 90;
             const previousChatKeys = new Set(
                 Array.from(elChatMessages.querySelectorAll(".chat-msg[data-chat-key]"))
                     .map((node) => node.dataset.chatKey)
@@ -1084,6 +1085,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             updateChatUnreadIndicator();
             if (wasNearBottom || !previousChatKeys.size) {
                 elChatMessages.scrollTo({ top: elChatMessages.scrollHeight, behavior: "auto" });
+            } else {
+                elChatMessages.scrollTop = previousScrollTop;
             }
         }
 
