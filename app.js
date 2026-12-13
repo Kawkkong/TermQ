@@ -1738,9 +1738,10 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             })();
             if (canServeStalePool) {
                 const refreshPromise = popularAutoDjPoolPromise;
-                refreshPromise.finally(() => {
+                const clearRefreshPromise = () => {
                     if (popularAutoDjPoolPromise === refreshPromise) popularAutoDjPoolPromise = null;
-                });
+                };
+                refreshPromise.then(clearRefreshPromise, clearRefreshPromise);
                 // เริ่มสุ่มจากคลังเดิมทันที แล้วอัปเดตคลังใหม่เบื้องหลัง
                 return filterAutoDjExcludedSongs(localPool.filter(isAllowedAutoDjTrack));
             }
@@ -2334,6 +2335,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     videoId: item.videoId,
                     title: item.title,
                     channel: item.channel || "YouTube",
+                    lang: detectTrackProfile(item.title, item.channel).lang,
                     addedBy: "Auto-DJ",
                     isAutoDj: true,
                     isCentralClock: true,
@@ -3238,8 +3240,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             if (!autoDjCustomPlaylists.length) { const hint = document.createElement("small"); hint.className = "autodj-pool-summary"; hint.textContent = "ยังไม่มีเพลย์ลิสต์ที่เพิ่มเอง"; elAutoDjCustomPlaylists.append(hint); }
         }
         async function refreshAutoDjPoolAfterPlaylistChange() {
-            popularAutoDjPoolPromise = null; safeSetStorage(POPULAR_AUTODJ_POOL_KEY, JSON.stringify({ version: 11, ts: 0, items: [] }));
-            if (db) await set(ref(db, "room/autoDjPopularPool"), { version: 11, ts: 0, items: [] }).catch(() => { });
+            popularAutoDjPoolPromise = null; safeSetStorage(POPULAR_AUTODJ_POOL_KEY, JSON.stringify({ version: 12, ts: 0, items: [] }));
+            if (db) await set(ref(db, "room/autoDjPopularPool"), { version: 12, ts: 0, items: [] }).catch(() => { });
             autoDjPoolItems = await loadPopularAutoDjSongPool(true);
             await refreshAutoDjShuffleBagsForPool(autoDjPoolItems);
             renderAutoDjCustomPlaylistList(); renderAutoDjPoolList();
