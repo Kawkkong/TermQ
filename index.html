@@ -309,11 +309,11 @@
             pointer-events: none;
             opacity: 0;
             background:
-                radial-gradient(ellipse 36% 30% at 14% 22%, rgba(255, 0, 105, 0.88) 0%, transparent 76%),
-                radial-gradient(ellipse 40% 34% at 82% 18%, rgba(0, 190, 255, 0.82) 0%, transparent 76%),
-                radial-gradient(ellipse 38% 34% at 76% 78%, rgba(150, 35, 255, 0.82) 0%, transparent 76%),
-                radial-gradient(ellipse 42% 36% at 22% 82%, rgba(0, 230, 135, 0.72) 0%, transparent 76%),
-                radial-gradient(ellipse 34% 30% at 52% 48%, rgba(255, 190, 0, 0.52) 0%, transparent 78%);
+                radial-gradient(ellipse 38% 32% at 14% 22%, color-mix(in srgb, var(--artwork-color-a, #ff3d91) 88%, transparent) 0%, transparent 76%),
+                radial-gradient(ellipse 40% 34% at 82% 18%, color-mix(in srgb, var(--artwork-color-b, #3c9dff) 82%, transparent) 0%, transparent 76%),
+                radial-gradient(ellipse 38% 34% at 76% 78%, color-mix(in srgb, var(--artwork-color-c, #9635ff) 82%, transparent) 0%, transparent 76%),
+                radial-gradient(ellipse 42% 36% at 22% 82%, color-mix(in srgb, var(--artwork-color-b, #3c9dff) 58%, transparent) 0%, transparent 76%),
+                radial-gradient(ellipse 34% 30% at 52% 48%, color-mix(in srgb, var(--artwork-color-a, #ff3d91) 48%, transparent) 0%, transparent 78%);
             background-size: 100% 100%;
             filter: blur(62px) saturate(175%);
             mix-blend-mode: screen;
@@ -3589,6 +3589,90 @@
             scheduleNextSyncTick();
         }
 
+        // Extract a lightweight color palette from the current YouTube thumbnail.
+        // One 40x40 canvas pass per video; cached for the rest of the session.
+        const artworkPaletteCache = new Map();
+        let artworkPaletteRequestId = 0;
+
+        function fallbackArtworkPalette(track) {
+            const key = String(track.videoId || track.instanceId || track.title || "termq");
+            let hue = 0;
+            for (let i = 0; i < key.length; i++) hue = (hue * 31 + key.charCodeAt(i)) % 360;
+            return [
+                `hsl(${hue} 88% 62%)`,
+                `hsl(${(hue + 48) % 360} 84% 58%)`,
+                `hsl(${(hue + 112) % 360} 86% 62%)`
+            ];
+        }
+
+        function extractArtworkPalette(track) {
+            const videoId = String(track && track.videoId || "");
+            if (!videoId) return Promise.resolve(fallbackArtworkPalette(track || {}));
+            if (artworkPaletteCache.has(videoId)) return artworkPaletteCache.get(videoId);
+            const task = new Promise((resolve) => {
+                const img = new Image();
+                img.crossOrigin = "anonymous";
+                img.decoding = "async";
+                img.onload = () => {
+                    try {
+                        const canvas = document.createElement("canvas");
+                        canvas.width = 40;
+                        canvas.height = 40;
+                        const ctx = canvas.getContext("2d", { willReadFrequently: true });
+                        if (!ctx) throw new Error("Canvas unavailable");
+                        ctx.drawImage(img, 0, 0, 40, 40);
+                        const pixels = ctx.getImageData(0, 0, 40, 40).data;
+                        const buckets = new Map();
+                        for (let i = 0; i < pixels.length; i += 16) {
+                            const r = pixels[i], g = pixels[i + 1], b = pixels[i + 2], a = pixels[i + 3];
+                            if (a < 180) continue;
+                            const max = Math.max(r, g, b), min = Math.min(r, g, b);
+                            if (max < 42 || max - min < 22) continue;
+                            const rr = Math.round(r / 32) * 32;
+                            const gg = Math.round(g / 32) * 32;
+                            const bb = Math.round(b / 32) * 32;
+                            const key = `${rr},${gg},${bb}`;
+                            const item = buckets.get(key) || { r: 0, g: 0, b: 0, count: 0, score: 0 };
+                            item.r += r; item.g += g; item.b += b; item.count++;
+                            item.score += (max - min) * (0.5 + max / 510);
+                            buckets.set(key, item);
+                        }
+                        const ranked = [...buckets.values()].sort((a, b) => (b.score / b.count) - (a.score / a.count));
+                        const selected = [];
+                        for (const item of ranked) {
+                            const color = [item.r / item.count, item.g / item.count, item.b / item.count];
+                            const distinct = selected.every((c) => Math.hypot(c[0]-color[0], c[1]-color[1], c[2]-color[2]) > 72);
+                            if (distinct) selected.push(color);
+                            if (selected.length === 3) break;
+                        }
+                        if (!selected.length) throw new Error("No vivid thumbnail colors");
+                        while (selected.length < 3) selected.push(selected[selected.length - 1]);
+                        resolve(selected.map(([r,g,b]) => `rgb(${Math.round(r)} ${Math.round(g)} ${Math.round(b)})`));
+                    } catch {
+                        resolve(fallbackArtworkPalette(track));
+                    }
+                };
+                img.onerror = () => resolve(fallbackArtworkPalette(track));
+                img.src = getThumbUrl(videoId);
+            });
+            artworkPaletteCache.set(videoId, task);
+            if (artworkPaletteCache.size > 80) artworkPaletteCache.delete(artworkPaletteCache.keys().next().value);
+            return task;
+        }
+
+        function applyTrackArtworkPalette(track) {
+            const root = document.documentElement;
+            const requestId = ++artworkPaletteRequestId;
+            const videoId = String(track && track.videoId || "");
+            extractArtworkPalette(track || {}).then((colors) => {
+                if (requestId !== artworkPaletteRequestId ||
+                    String(state.nowPlaying && state.nowPlaying.videoId || "") !== videoId) return;
+                root.style.setProperty("--artwork-color-a", colors[0]);
+                root.style.setProperty("--artwork-color-b", colors[1]);
+                root.style.setProperty("--artwork-color-c", colors[2]);
+            });
+        }
+
         function updatePulseState() {
             const wrap = document.getElementById("player-stage-wrap");
             const track = state.nowPlaying;
@@ -3606,13 +3690,7 @@
             root.style.setProperty("--pulse-c1", profile.pulseColors[0]);
             root.style.setProperty("--pulse-c2", profile.pulseColors[1]);
 
-            // Pick a vivid, multi-hue palette from the current track so every song has its own atmosphere.
-            const paletteKey = String(track.videoId || track.instanceId || track.title || "termq");
-            let hue = 0;
-            for (let i = 0; i < paletteKey.length; i++) hue = (hue * 31 + paletteKey.charCodeAt(i)) % 360;
-            root.style.setProperty("--music-aura-a", `hsla(${hue}, 95%, 66%, 0.34)`);
-            root.style.setProperty("--music-aura-b", `hsla(${(hue + 115) % 360}, 92%, 64%, 0.28)`);
-            root.style.setProperty("--music-aura-c", `hsla(${(hue + 225) % 360}, 95%, 68%, 0.25)`);
+            applyTrackArtworkPalette(track);
 
             const active = state.perfMode === "normal" && Boolean(track.isPlaying);
             root.classList.toggle("music-playing", active);
