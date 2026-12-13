@@ -769,6 +769,9 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             const tags = Array.isArray(item.tags) ? item.tags.join(" ") : (item.tags || "");
             const basicText = `${title} ${channel}`;
             const fullText = `${title} ${channel} ${description} ${tags}`;
+            // Exclude Indian/Hindi and Hindu devotional music from the Auto-DJ pool.
+            const INDIAN_MUSIC_RE = /\\b(?:india(?:n)?|hindi|bollywood|tollywood|kollywood|bhangra|punjabi|bhajan|bhakti|kirtan|mantra|sanskrit|devotional)\\b|เพลงอินเดีย|เพลงฮินดี|บอลลีวูด|ภารตะ|ภาษาฮินดี/i;
+            if (INDIAN_MUSIC_RE.test(fullText)) return false;
             if (SHORT_TITLE_RE.test(basicText)) return false;
             if (LONG_TRACK_TITLE_RE.test(basicText)) return false;
             if (AUTO_DJ_LIVE_RE.test(basicText)) return false;
@@ -1573,7 +1576,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             "Billkin official songs playlist",
             "Tattoo Colour official songs playlist"
         ];
-        const POPULAR_AUTODJ_POOL_KEY = "termq_popular_autodj_pool_v10";
+        const POPULAR_AUTODJ_POOL_KEY = "termq_popular_autodj_pool_v11";
         const POPULAR_AUTODJ_POOL_TTL_MS = 24 * 60 * 60 * 1000;
         const AUTODJ_CUSTOM_PLAYLISTS_KEY = "termq_autodj_custom_playlists_v1";
         let autoDjCustomPlaylists = [];
@@ -1618,7 +1621,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 try {
                     const snap = await get(ref(db, "room/autoDjPopularPool"));
                     const saved = snap.val();
-                    if (saved && saved.version === 10 && Array.isArray(saved.items)) {
+                    if (saved && saved.version === 11 && Array.isArray(saved.items)) {
                         localPool = saved.items;
                         if (!forceRefresh && getServerNow() - Number(saved.ts || 0) < POPULAR_AUTODJ_POOL_TTL_MS && hasHealthyPool(localPool)) {
                             safeSetStorage(POPULAR_AUTODJ_POOL_KEY, JSON.stringify({ ts: now, items: localPool }));
@@ -1710,8 +1713,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     for (const hit of CURATED_ENGLISH_HITS) {
                         if (!items.some((x) => x.videoId === hit.videoId)) items.push(hit);
                     }
-                    const payload = { version: 10, ts: getServerNow(), items };
-                    safeSetStorage(POPULAR_AUTODJ_POOL_KEY, JSON.stringify({ version: 10, ts: Date.now(), items }));
+                    const payload = { version: 11, ts: getServerNow(), items };
+                    safeSetStorage(POPULAR_AUTODJ_POOL_KEY, JSON.stringify({ version: 11, ts: Date.now(), items }));
                     if (db) set(ref(db, "room/autoDjPopularPool"), payload).catch((err) => console.warn("[TermQ] Shared song pool save failed:", err));
                     return items;
                 }
@@ -3205,8 +3208,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             if (!autoDjCustomPlaylists.length) { const hint = document.createElement("small"); hint.className = "autodj-pool-summary"; hint.textContent = "ยังไม่มีเพลย์ลิสต์ที่เพิ่มเอง"; elAutoDjCustomPlaylists.append(hint); }
         }
         async function refreshAutoDjPoolAfterPlaylistChange() {
-            popularAutoDjPoolPromise = null; safeSetStorage(POPULAR_AUTODJ_POOL_KEY, JSON.stringify({ version: 10, ts: 0, items: [] }));
-            if (db) await set(ref(db, "room/autoDjPopularPool"), { version: 10, ts: 0, items: [] }).catch(() => { });
+            popularAutoDjPoolPromise = null; safeSetStorage(POPULAR_AUTODJ_POOL_KEY, JSON.stringify({ version: 11, ts: 0, items: [] }));
+            if (db) await set(ref(db, "room/autoDjPopularPool"), { version: 11, ts: 0, items: [] }).catch(() => { });
             autoDjPoolItems = await loadPopularAutoDjSongPool(true);
             await refreshAutoDjShuffleBagsForPool(autoDjPoolItems);
             renderAutoDjCustomPlaylistList(); renderAutoDjPoolList();
