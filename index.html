@@ -159,6 +159,39 @@
                 linear-gradient(160deg, var(--bg-top) 0%, var(--bg-mid) 52%, var(--bg-bot) 100%);
         }
 
+        /* Reactive music aura: colorful, soft pulses behind the page in Normal mode */
+        .bg-music-aura {
+            position: absolute;
+            inset: -18%;
+            pointer-events: none;
+            opacity: 0;
+            background:
+                radial-gradient(ellipse 38% 34% at 18% 24%, var(--music-aura-a, hsla(330, 95%, 66%, 0.34)) 0%, transparent 72%),
+                radial-gradient(ellipse 42% 38% at 82% 30%, var(--music-aura-b, hsla(205, 92%, 64%, 0.28)) 0%, transparent 72%),
+                radial-gradient(ellipse 46% 40% at 52% 82%, var(--music-aura-c, hsla(265, 95%, 68%, 0.25)) 0%, transparent 74%);
+            transform: scale(0.96);
+            transition: opacity 700ms ease, background 900ms ease;
+            will-change: transform, opacity;
+        }
+
+        :root[data-perf="normal"] .bg-music-aura {
+            animation: musicAuraPulse var(--pulse-duration, 1.05s) ease-in-out infinite;
+        }
+
+        @keyframes musicAuraPulse {
+            0%, 100% { transform: scale(0.97); }
+            50% { transform: scale(1.045); }
+        }
+
+        :root[data-perf="battery"] .bg-music-aura {
+            display: none;
+            animation: none !important;
+        }
+
+        :root[data-theme="dark"] .bg-music-aura {
+            filter: saturate(125%);
+        }
+
         .bg-blob {
             display: none;
             position: absolute;
@@ -2275,6 +2308,7 @@
 
 <body>
     <div class="bg-backdrop" aria-hidden="true">
+        <div class="bg-music-aura"></div>
         <div class="bg-blob bg-blob-1"></div>
         <div class="bg-blob bg-blob-2"></div>
         <div class="bg-blob bg-blob-3"></div>
@@ -2931,18 +2965,28 @@
         function updatePulseState() {
             const wrap = document.getElementById("player-stage-wrap");
             const track = state.nowPlaying;
+            const root = document.documentElement;
             if (!track) {
                 if (wrap) wrap.classList.remove("is-pulsing");
+                root.style.setProperty("--music-aura-opacity", "0");
                 return;
             }
             const profile = detectTrackProfile(track.title, track.channel);
-            document.documentElement.style.setProperty("--pulse-duration", profile.pulseSec);
-            document.documentElement.style.setProperty("--pulse-c1", profile.pulseColors[0]);
-            document.documentElement.style.setProperty("--pulse-c2", profile.pulseColors[1]);
-            if (wrap) {
-                const active = state.perfMode === "normal" && Boolean(track.isPlaying);
-                wrap.classList.toggle("is-pulsing", active);
-            }
+            root.style.setProperty("--pulse-duration", profile.pulseSec);
+            root.style.setProperty("--pulse-c1", profile.pulseColors[0]);
+            root.style.setProperty("--pulse-c2", profile.pulseColors[1]);
+
+            // Pick a vivid, multi-hue palette from the current track so every song has its own atmosphere.
+            const paletteKey = String(track.videoId || track.instanceId || track.title || "termq");
+            let hue = 0;
+            for (let i = 0; i < paletteKey.length; i++) hue = (hue * 31 + paletteKey.charCodeAt(i)) % 360;
+            root.style.setProperty("--music-aura-a", `hsla(${hue}, 95%, 66%, 0.34)`);
+            root.style.setProperty("--music-aura-b", `hsla(${(hue + 115) % 360}, 92%, 64%, 0.28)`);
+            root.style.setProperty("--music-aura-c", `hsla(${(hue + 225) % 360}, 95%, 68%, 0.25)`);
+
+            const active = state.perfMode === "normal" && Boolean(track.isPlaying);
+            root.style.setProperty("--music-aura-opacity", active ? "1" : "0");
+            if (wrap) wrap.classList.toggle("is-pulsing", active);
         }
 
         async function togglePlayerFullscreen() {
