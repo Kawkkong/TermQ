@@ -5217,9 +5217,30 @@
 
         // Battery-Friendly Adaptive Precision Sync Engine
         function updateSyncIndicator(absDriftSec) {
-            const mode = absDriftSec > SYNC_HARD_SEEK_SEC
-                ? "drifting"
-                : (absDriftSec > SYNC_DEADBAND_SEC ? "nudging" : "ok");
+            const track = state.nowPlaying;
+            const playerState = ytPlayer && ytPlayerReady && typeof ytPlayer.getPlayerState === "function"
+                ? ytPlayer.getPlayerState() : -1;
+            let mode = "checking";
+            let label = "กำลังตรวจสอบ";
+            let detail = "กำลังรอข้อมูลเวลาและสถานะจากเครื่องเล่น";
+
+            if (!track) {
+                mode = "offline"; label = "ไม่มีเพลง"; detail = "ยังไม่มีเพลงที่กำลังเล่น";
+            } else if (!ytPlayer || !ytPlayerReady || !Number.isFinite(absDriftSec)) {
+                mode = "checking"; label = "กำลังเชื่อมต่อ"; detail = "ยังอ่านตำแหน่งเพลงจากเครื่องเล่นไม่ได้";
+            } else if (playerState === window.YT.PlayerState.BUFFERING) {
+                mode = "checking"; label = "กำลังโหลด"; detail = "เครื่องเล่นกำลัง buffer จึงยังยืนยันความตรงไม่ได้";
+            } else if (!track.isPlaying || playerState === window.YT.PlayerState.PAUSED) {
+                mode = "paused"; label = "หยุดชั่วคราว"; detail = "เพลงหยุดอยู่ ตรวจตำแหน่งเทียบกับเวลาห้องแล้ว";
+            } else if (playerState !== window.YT.PlayerState.PLAYING) {
+                mode = "checking"; label = "กำลังตรวจสอบ"; detail = "เครื่องเล่นยังไม่อยู่ในสถานะเล่น";
+            } else if (absDriftSec > SYNC_HARD_SEEK_SEC) {
+                mode = "drifting"; label = "ไม่ตรง"; detail = `คลาดประมาณ ${(absDriftSec).toFixed(2)} วินาที`;
+            } else if (absDriftSec > SYNC_DEADBAND_SEC) {
+                mode = "nudging"; label = "กำลังปรับ"; detail = `คลาดประมาณ ${(absDriftSec).toFixed(2)} วินาที`;
+            } else {
+                mode = "ok"; label = "ตรงกัน"; detail = `คลาดประมาณ ${(absDriftSec).toFixed(2)} วินาที`;
+            }
 
             if (mode !== lastSyncDotMode) {
                 lastSyncDotMode = mode;
@@ -5227,17 +5248,14 @@
                 if (syncDot) {
                     syncDot.classList.toggle("drifting", mode === "drifting");
                     syncDot.classList.toggle("nudging", mode === "nudging");
+                    syncDot.classList.toggle("checking", mode === "checking");
+                    syncDot.classList.toggle("paused", mode === "paused");
                 }
             }
-
-            if (Number.isFinite(absDriftSec)) {
-                const msBucket = Math.round((absDriftSec * 1000) / 50) * 50;
-                if (msBucket !== lastSyncTitleMsBucket) {
-                    lastSyncTitleMsBucket = msBucket;
-                    const syncBtn = document.getElementById("manual-sync-btn");
-                    if (syncBtn) syncBtn.title = `ความต่างเวลา ~${msBucket}ms (กด ← หรือคลิกเพื่อซิงก์ทันที)`;
-                }
-            }
+            const statusEl = document.getElementById("sync-status");
+            if (statusEl && statusEl.textContent !== label) statusEl.textContent = label;
+            const syncBtn = document.getElementById("manual-sync-btn");
+            if (syncBtn && syncBtn.title !== detail) syncBtn.title = detail;
         }
 
         function performAdaptiveHardSeek(targetSec) {
@@ -5500,6 +5518,9 @@
                     if (performance.now() - lastOwnerWriteAt > 450 && typeof ytPlayer.getCurrentTime === "function") {
                         const curSec = Number(ytPlayer.getCurrentTime());
                         const expectedSec = getTargetPlaybackSec(state.nowPlaying);
+                        if (Number.isFinite(curSec) && Number.isFinite(expectedSec)) {
+                            updateSyncIndicator(Math.abs(curSec - expectedSec));
+                        }
                         if (Number.isFinite(curSec) && Math.abs(curSec - expectedSec) > OWNER_DRIFT_BROADCAST_SEC) {
                             const pState = typeof ytPlayer.getPlayerState === "function" ? ytPlayer.getPlayerState() : -1;
                             const playingNow = pState === window.YT.PlayerState.PLAYING || pState === window.YT.PlayerState.BUFFERING;
@@ -5535,12 +5556,11 @@
                 applyViewerSync(true);
                 scheduleNextSyncTick();
             }
-            showKbToast("🟢 ซิงก์เสียงตรงกันแล้ว!");
-            if (syncBtn) {
-                const original = syncBtn.innerHTML;
-                syncBtn.innerHTML = `<span class="sync-dot"></span><span>ตรงแล้ว!</span>`;
-                setTimeout(() => { syncBtn.innerHTML = original; }, 1000);
-            }
+            const measuredSec = isCurrentTrackOwner(state.nowPlaying)
+                ? Math.abs((Number(ytPlayer.getCurrentTime()) || 0) - getTargetPlaybackSec(state.nowPlaying))
+                : Math.abs((Number(ytPlayer.getCurrentTime()) || 0) - getTargetPlaybackSec(state.nowPlaying));
+            updateSyncIndicator(measuredSec);
+            showKbToast("ตรวจสอบตำแหน่งซิงก์แล้ว");
         }
 
         function syncYouTubePlayer(forceRecreate) {
@@ -5947,7 +5967,7 @@
               <button type="button" class="btn btn-sync-sm" id="fullscreen-btn" title="เข้าโหมดเต็มจอ (F)">⛶ เต็มจอ</button>
               <button type="button" class="btn btn-sync-sm" id="manual-sync-btn" title="กด ← หรือคลิกเพื่อซิงก์เสียงให้ตรงกัน">
                 <span class="sync-dot" id="sync-dot"></span>
-                <span>ซิงก์เสียง</span>
+                <span id="sync-status">กำลังตรวจสอบ</span>
               </button>
               <span id="np-skip-slot">${skipBtnHtml}</span>
             </div>
