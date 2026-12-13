@@ -531,8 +531,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             closeNameModal();
             const normalizedName = name.normalize("NFC").trim().toLocaleLowerCase();
             const isPimName = normalizedName === "pim" || normalizedName === "พิม";
-            if (isPimName && safeGetStorage("termq_pim_card_shown") !== "1") {
-                safeSetStorage("termq_pim_card_shown", "1");
+            if (isPimName) {
                 const card = document.getElementById("pim-love-card");
                 if (card) card.hidden = false;
             }
