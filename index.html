@@ -2858,6 +2858,83 @@
             background: rgba(24,20,42,.78) !important;
         }
 
+
+        /* iPad and touch-device refinement: keep native scrolling and restore artwork-driven colors. */
+        @media (pointer: coarse), (max-width: 1024px) {
+            html,
+            body {
+                scroll-behavior: auto !important;
+                overscroll-behavior-y: auto !important;
+                -webkit-overflow-scrolling: touch;
+            }
+
+            /* A transformed sticky search bar can produce a small visual jump on iOS Safari. */
+            .yt-header,
+            .yt-search-sticky,
+            #search-sticky,
+            #search-sticky > .yt-search-sticky-inner {
+                transform: none !important;
+                will-change: auto !important;
+            }
+
+            /* Keep the artwork palette visible, but avoid continuously repainting blurred layers. */
+            :root[data-perf="normal"] .bg-backdrop::before,
+            :root[data-perf="normal"] .bg-blob,
+            :root[data-perf="normal"] .bg-music-aura,
+            :root[data-perf="normal"] .bg-music-aura.is-active,
+            :root[data-perf="normal"] .player-pulse-aura {
+                animation: none !important;
+                will-change: auto !important;
+            }
+
+            :root[data-perf="normal"] .bg-backdrop::before {
+                filter: none !important;
+            }
+
+            :root[data-perf="normal"] .bg-blob {
+                filter: blur(18px) saturate(1.08) !important;
+                opacity: .16 !important;
+                mix-blend-mode: normal !important;
+            }
+
+            :root[data-perf="normal"] .bg-music-aura {
+                opacity: var(--music-aura-opacity, 0) !important;
+                filter: blur(30px) saturate(150%) !important;
+                mix-blend-mode: screen !important;
+                transform: none !important;
+            }
+
+            :root[data-perf="normal"] .yt-search-box {
+                -webkit-backdrop-filter: blur(12px) saturate(140%) !important;
+                backdrop-filter: blur(12px) saturate(140%) !important;
+            }
+
+            :root[data-perf="normal"] .search-popover {
+                -webkit-backdrop-filter: blur(14px) saturate(145%) !important;
+                backdrop-filter: blur(14px) saturate(145%) !important;
+            }
+        }
+
+        /* Remove the 1px frame edge that can appear as a dark strip beside the YouTube iframe. */
+        .player-stage {
+            border: 0 !important;
+            background: #000 !important;
+            box-sizing: border-box !important;
+        }
+
+        #yt-player-host,
+        #yt-player-host iframe {
+            box-sizing: border-box !important;
+            margin: 0 !important;
+        }
+
+        #yt-player-host iframe {
+            left: 0 !important;
+            top: 0 !important;
+            right: 0 !important;
+            bottom: 0 !important;
+        }
+
 </style>
 </head>
 
