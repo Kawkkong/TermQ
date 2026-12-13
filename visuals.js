@@ -15,10 +15,7 @@ export function createTermQVisuals({ state, isDesktopDevice, detectTrackProfile,
             const palettes={fire:["#ff8a3d","#e84b35","#ffc45c"],leaves:["#c8793d","#e4a84d","#8d6545"],rain:["#426fbd","#6878c9","#91b7d8"],meadow:["#319b70","#8abf70","#e5c879"],clouds:["#8b83d8","#e59cbe","#78b9df"]};
             const colors=palettes[mode];
             root.style.setProperty("--ambient-tint-a",colors[0]);root.style.setProperty("--ambient-tint-b",colors[1]);root.style.setProperty("--ambient-tint-c",colors[2]);
-            if(typeof setAmbientCanvasMode==="function") setAmbientCanvasMode(active?mode:"");
-            const eq=document.getElementById("np-mini-eq");
-            if(eq) eq.classList.toggle("is-active",Boolean(track&&track.isPlaying&&state.perfMode==="normal"));
-        }
+            if(typeof setAmbientCanvasMode==="function") setAmbientCanvasMode(active?mode:"");}
 
         let ambientCanvasMode="", ambientCanvasFrame=0, ambientCanvasLastTime=0, ambientCanvasParticles=[], ambientCanvasResizeHandler=null;
         function setAmbientCanvasMode(mode) {
