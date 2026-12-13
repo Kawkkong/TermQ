@@ -894,22 +894,27 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             try {
                 // First priority: keep the existing exact YouTube-video LRC lookup.
                 if (/^[A-Za-z0-9_-]{11}$/.test(videoId)) {
-                    const lrcUrl = new URL("https://api.liriqo-alfarrizi.my.id/v1/lrc");
-                    lrcUrl.searchParams.set("v", videoId);
-                    const lrcResponse = await fetch(lrcUrl, {
-                        signal,
-                        headers: { ...clientHeaders, "Accept": "text/plain" }
-                    });
-                    if (lrcResponse.ok) {
-                        const lrc = await lrcResponse.text();
-                        const syncedRows = parseLrcLyrics(lrc);
-                        if (syncedRows.length) {
-                            if (signal.aborted || lyricsTrackKey !== key) return;
-                            lyricsRows = syncedRows;
-                            lyricsSynced = true;
-                            renderLyricsRows();
-                            return;
+                    try {
+                        const lrcUrl = new URL("https://api.liriqo-alfarrizi.my.id/v1/lrc");
+                        lrcUrl.searchParams.set("v", videoId);
+                        const lrcResponse = await fetch(lrcUrl, {
+                            signal,
+                            headers: { ...clientHeaders, "Accept": "text/plain" }
+                        });
+                        if (lrcResponse.ok) {
+                            const lrc = await lrcResponse.text();
+                            const syncedRows = parseLrcLyrics(lrc);
+                            if (syncedRows.length) {
+                                if (signal.aborted || lyricsTrackKey !== key) return;
+                                lyricsRows = syncedRows;
+                                lyricsSynced = true;
+                                renderLyricsRows();
+                                return;
+                            }
                         }
+                    } catch (lrcError) {
+                        if (lrcError.name === "AbortError") throw lrcError;
+                        console.warn("[TermQ] LiriQo video-ID LRC lookup failed; trying title search:", lrcError);
                     }
                 }
 
