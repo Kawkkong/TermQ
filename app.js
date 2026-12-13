@@ -239,6 +239,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         // Daily Chat Reset State
         let currentChatDateKey = "";
         let unsubscribeChatListener = null;
+        let unreadChatCount = 0;
 
         function stopSyncLoop() {
             if (syncTimerId !== null) {
@@ -413,6 +414,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
 
         const elChatDateBadge = document.getElementById("chat-date-badge");
         const elChatMessages = document.getElementById("chat-messages");
+        const elChatNewMessages = document.getElementById("chat-new-messages");
+        const elChatNewMessagesLabel = document.getElementById("chat-new-messages-label");
         const elChatForm = document.getElementById("chat-form");
         const elChatTextInput = document.getElementById("chat-text-input");
         // Mobile users do not have the keyboard shortcut hint.
@@ -833,6 +836,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             }
 
             currentChatDateKey = todayKey;
+            unreadChatCount = 0;
+            hasRenderedChatOnce = false;
             updateChatDateBadge(todayKey);
             state.chatMessages = [];
             renderChat();
@@ -975,6 +980,26 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         }
 
         let hasRenderedChatOnce = false;
+        function updateChatUnreadIndicator() {
+            if (!elChatNewMessages || !elChatNewMessagesLabel) return;
+            elChatNewMessages.hidden = unreadChatCount <= 0;
+            elChatNewMessagesLabel.textContent = `${unreadChatCount} ข้อความใหม่`;
+        }
+
+        elChatMessages.addEventListener("scroll", () => {
+            const distanceFromBottom = elChatMessages.scrollHeight - elChatMessages.scrollTop - elChatMessages.clientHeight;
+            if (distanceFromBottom < 90 && unreadChatCount > 0) {
+                unreadChatCount = 0;
+                updateChatUnreadIndicator();
+            }
+        }, { passive: true });
+
+        elChatNewMessages?.addEventListener("click", () => {
+            elChatMessages.scrollTo({ top: elChatMessages.scrollHeight, behavior: "smooth" });
+            unreadChatCount = 0;
+            updateChatUnreadIndicator();
+        });
+
         function renderChat() {
             const wasNearBottom =
                 elChatMessages.scrollHeight - elChatMessages.scrollTop - elChatMessages.clientHeight < 90;
@@ -982,6 +1007,10 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 Array.from(elChatMessages.querySelectorAll(".chat-msg[data-chat-key]"))
                     .map((node) => node.dataset.chatKey)
             );
+            const addedMessageCount = state.chatMessages.reduce((count, msg) => {
+                const key = String(msg.key || (String(msg.ts || "") + "_" + String(msg.user || "")));
+                return count + (previousChatKeys.has(key) ? 0 : 1);
+            }, 0);
 
             elChatMessages.innerHTML = "";
             if (!state.chatMessages.length) {
@@ -1045,9 +1074,15 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             });
             elChatMessages.appendChild(frag);
 
+            if (!hasRenderedChatOnce || wasNearBottom) {
+                unreadChatCount = 0;
+            } else if (addedMessageCount > 0) {
+                unreadChatCount += addedMessageCount;
+            }
             hasRenderedChatOnce = true;
-            if (wasNearBottom) {
-                elChatMessages.scrollTo({ top: elChatMessages.scrollHeight, behavior: "smooth" });
+            updateChatUnreadIndicator();
+            if (wasNearBottom || !previousChatKeys.size) {
+                elChatMessages.scrollTo({ top: elChatMessages.scrollHeight, behavior: "auto" });
             }
         }
 
