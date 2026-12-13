@@ -830,20 +830,18 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         function extractLiriqoPlainLyrics(data) {
             const candidates = [
                 data?.primary,
+                ...(Array.isArray(data?.candidates) ? data.candidates : []),
                 ...(Array.isArray(data?.tracks) ? data.tracks : []),
                 ...(Array.isArray(data?.results) ? data.results : [])
             ].filter(Boolean);
 
             for (const candidate of candidates) {
-                const plain = typeof candidate === "string" ? candidate
-                    : (candidate.plain || candidate.lyrics || candidate.text || candidate.content || "");
-                if (typeof plain === "string" && plain.trim()) {
-                    return plain.replace(/\r/g, "").trim();
-                }
+                if (typeof candidate === "string" && candidate.trim()) return candidate.trim();
+                const plain = candidate?.plain || candidate?.lyrics || candidate?.text || candidate?.content;
+                if (typeof plain === "string" && plain.trim()) return plain.trim();
 
-                // Some providers return line-timed rows without a separate plain field.
-                // Keep their text, but deliberately discard timestamps in this fallback mode.
-                if (Array.isArray(candidate.timed) && candidate.timed.length) {
+                // LiriQo's documented normalized response puts line lyrics in primary.timed.
+                if (Array.isArray(candidate?.timed) && candidate.timed.length) {
                     const lines = candidate.timed
                         .map((line) => String(line?.text || "").trim())
                         .filter(Boolean);
@@ -856,7 +854,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             return "";
         }
 
-        function parsePlainLyrics(plain) {
+                function parsePlainLyrics(plain) {
             return String(plain || "")
                 .replace(/\r/g, "")
                 .split("\n")
@@ -918,34 +916,45 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     }
                 }
 
-                // Fallback: search the same LiriQo service by the actual song title + artist.
-                // This intentionally renders as plain scrollable text with no time synchronization.
-                const titleCandidates = search.candidates?.length ? search.candidates : [search.title];
-                const artistCandidates = search.artistCandidates?.length ? search.artistCandidates : [search.artist];
+                // Ask LiriQo to resolve the YouTube video itself first. Its documented
+                // /lyrics endpoint accepts v and returns the normalized primary.timed result.
                 let plainRows = [];
+                const lookupUrls = [];
+                if (/^[A-Za-z0-9_-]{11}$/.test(videoId)) {
+                    const byVideo = new URL("https://api.liriqo-alfarrizi.my.id/v1/lyrics");
+                    byVideo.searchParams.set("v", videoId);
+                    byVideo.searchParams.set("full", "1");
+                    lookupUrls.push(byVideo);
+                }
 
-                for (const title of titleCandidates) {
-                    if (!title) continue;
-                    const artistsToTry = artistCandidates.length ? artistCandidates : [""];
-                    for (const artist of artistsToTry) {
-                        if (signal.aborted || lyricsTrackKey !== key) return;
-                        const lyricsUrl = new URL("https://api.liriqo-alfarrizi.my.id/v1/lyrics");
-                        lyricsUrl.searchParams.set("title", title);
-                        if (artist) lyricsUrl.searchParams.set("artist", artist);
-                        lyricsUrl.searchParams.set("full", "1");
+                // If video resolution has no lyrics, retry with explicit metadata and a combined query.
+                const title = search.title || "";
+                const artist = search.artist || "";
+                if (title) {
+                    const byTitle = new URL("https://api.liriqo-alfarrizi.my.id/v1/lyrics");
+                    byTitle.searchParams.set("title", title);
+                    if (artist) byTitle.searchParams.set("artist", artist);
+                    if (Number(track?.duration) > 0) byTitle.searchParams.set("duration", String(Math.round(Number(track.duration))));
+                    byTitle.searchParams.set("full", "1");
+                    lookupUrls.push(byTitle);
 
-                        const lyricsResponse = await fetch(lyricsUrl, {
-                            signal,
-                            headers: clientHeaders
-                        });
-                        if (!lyricsResponse.ok) continue;
-                        const data = await lyricsResponse.json();
-                        if (data?.error) continue;
+                    const byQuery = new URL("https://api.liriqo-alfarrizi.my.id/v1/lyrics");
+                    byQuery.searchParams.set("Q", [title, artist].filter(Boolean).join(" "));
+                    byQuery.searchParams.set("full", "1");
+                    lookupUrls.push(byQuery);
+                }
 
-                        const plain = extractLiriqoPlainLyrics(data);
-                        plainRows = parsePlainLyrics(plain);
-                        if (plainRows.length) break;
-                    }
+                for (const lyricsUrl of lookupUrls) {
+                    if (signal.aborted || lyricsTrackKey !== key) return;
+                    const lyricsResponse = await fetch(lyricsUrl, {
+                        signal,
+                        headers: clientHeaders
+                    });
+                    if (!lyricsResponse.ok) continue;
+                    const data = await lyricsResponse.json();
+                    if (data?.error) continue;
+                    const plain = extractLiriqoPlainLyrics(data);
+                    plainRows = parsePlainLyrics(plain);
                     if (plainRows.length) break;
                 }
 
