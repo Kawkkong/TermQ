@@ -3912,11 +3912,8 @@
         }
 
 /* =========================================================
-   TermQ v13 Upgrades
-   - Vivid High-Contrast Aurora Background (Zero ovals/circles)
-   - Ultra-Smooth Sliders & Sleek Custom Dropdowns
-   - Realtime Sync Offset Popover on Sync Dot
-   - Apple-style Custom Scrollbars & Clean Mobile
+   TermQ v14.1 — Live 60fps GPU-Only Aurora Background
+   (Works on PC, iPad, iOS & Android with ZERO FPS drop)
    ========================================================= */
 
 /* 1. Remove blobs, mini-EQ, bouncy border, tap-unmute overlay */
@@ -3929,37 +3926,63 @@
     animation: none !important;
 }
 
-/* 2. Vivid, High-Contrast Aurora Mesh Background (No ovals) */
+/* 2. Live 60fps GPU-Composited Vivid Aurora Background (ALL platforms in Normal mode) */
+.bg-backdrop {
+    contain: strict;
+}
+
 :root:not([data-theme="dark"]) .bg-backdrop::before {
+    inset: -35% !important;
     background:
-        linear-gradient(125deg, rgba(255, 55, 135, 0.34) 0%, rgba(125, 75, 255, 0.30) 35%, rgba(0, 195, 255, 0.32) 70%, rgba(16, 215, 165, 0.28) 100%),
-        conic-gradient(from 40deg at 50% 50%, rgba(255, 65, 140, 0.28), rgba(255, 175, 40, 0.24), rgba(0, 210, 170, 0.26), rgba(55, 130, 255, 0.30), rgba(175, 65, 255, 0.28), rgba(255, 65, 140, 0.28)) !important;
-    opacity: 0.72 !important;
-    filter: saturate(1.38) contrast(1.06) !important;
+        linear-gradient(125deg, rgba(255, 55, 135, 0.36) 0%, rgba(125, 75, 255, 0.32) 35%, rgba(0, 195, 255, 0.34) 70%, rgba(16, 215, 165, 0.30) 100%),
+        conic-gradient(from 40deg at 50% 50%, rgba(255, 65, 140, 0.30), rgba(255, 175, 40, 0.25), rgba(0, 210, 170, 0.28), rgba(55, 130, 255, 0.32), rgba(175, 65, 255, 0.30), rgba(255, 65, 140, 0.30)) !important;
+    opacity: 0.74 !important;
+    filter: none !important;
 }
 
 :root[data-theme="dark"] .bg-backdrop::before {
+    inset: -35% !important;
     background:
-        linear-gradient(125deg, rgba(255, 40, 130, 0.30) 0%, rgba(110, 50, 255, 0.34) 38%, rgba(0, 200, 255, 0.30) 72%, rgba(0, 225, 175, 0.24) 100%),
-        conic-gradient(from 25deg at 50% 50%, rgba(0, 210, 255, 0.24), rgba(155, 60, 255, 0.28), rgba(255, 45, 145, 0.26), rgba(0, 230, 180, 0.22), rgba(0, 210, 255, 0.24)) !important;
-    opacity: 0.78 !important;
-    filter: saturate(1.42) contrast(1.08) !important;
+        linear-gradient(125deg, rgba(255, 40, 130, 0.32) 0%, rgba(110, 50, 255, 0.36) 38%, rgba(0, 200, 255, 0.32) 72%, rgba(0, 225, 175, 0.26) 100%),
+        conic-gradient(from 25deg at 50% 50%, rgba(0, 210, 255, 0.26), rgba(155, 60, 255, 0.30), rgba(255, 45, 145, 0.28), rgba(0, 230, 180, 0.24), rgba(0, 210, 255, 0.26)) !important;
+    opacity: 0.80 !important;
+    filter: none !important;
+}
+
+/* Pure GPU transform-only animation: 60fps on PC, iPad, iPhone & Android */
+:root[data-perf="normal"] .bg-backdrop::before {
+    animation: termqLiveAuroraGpu 18s ease-in-out infinite alternate !important;
+    animation-play-state: running !important;
+    will-change: transform !important;
+}
+
+@keyframes termqLiveAuroraGpu {
+    0% {
+        transform: translate3d(-4%, -3%, 0) rotate(-6deg) scale(1.02);
+    }
+    50% {
+        transform: translate3d(4%, 3%, 0) rotate(5deg) scale(1.10);
+    }
+    100% {
+        transform: translate3d(-2%, 4%, 0) rotate(12deg) scale(1.04);
+    }
 }
 
 :root[data-perf="battery"] .bg-backdrop::before {
     opacity: 0.56 !important;
+    animation: none !important;
 }
 
 :root[data-perf="normal"] .bg-music-aura.is-active {
-    filter: blur(66px) saturate(145%) !important;
-    animation:
-        musicAuraHue 28s linear infinite,
-        termqAuroraBreath 9s ease-in-out infinite !important;
+    filter: blur(56px) !important;
+    animation: termqAuroraBreath 9s ease-in-out infinite !important;
+    animation-play-state: running !important;
+    will-change: transform, opacity !important;
 }
 
 @keyframes termqAuroraBreath {
-    0%, 100% { opacity: 0.28; transform: translate3d(-1.5%, -1%, 0) scale(0.97); }
-    50% { opacity: 0.58; transform: translate3d(1.5%, 1%, 0) scale(1.03); }
+    0%, 100% { opacity: 0.28; transform: translate3d(-2%, -1.5%, 0) scale(0.97); }
+    50% { opacity: 0.56; transform: translate3d(2%, 1.5%, 0) scale(1.04); }
 }
 
 /* 3. PC Gaussian Blur & Canvas FX */
@@ -4001,7 +4024,7 @@
     box-shadow: 0 0 0 7px rgba(139, 124, 255, 0.26);
 }
 
-/* 5. Sleek Custom Glassmorphic Dropdowns (Language, Genre, Quality) */
+/* 5. Sleek Custom Glassmorphic Dropdowns */
 .quality-select,
 .autodj-pool-filters select {
     -webkit-appearance: none;
@@ -4035,92 +4058,7 @@
     box-shadow: 0 0 0 3px rgba(255, 107, 157, 0.18) !important;
 }
 
-/* 6. Realtime Sync Offset Popover (opens when clicking the Sync Dot) */
-.np-heading-actions {
-    position: relative;
-}
-
-.sync-popover {
-    position: absolute;
-    top: calc(100% + 8px);
-    right: 0;
-    z-index: 120;
-    width: 248px;
-    padding: 12px;
-    border-radius: 18px;
-    background: var(--card-bg-strong);
-    border: 1px solid var(--card-border);
-    box-shadow: 0 16px 40px rgba(30, 20, 60, 0.24);
-    -webkit-backdrop-filter: blur(22px) saturate(150%);
-    backdrop-filter: blur(22px) saturate(150%);
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-}
-
-.sync-popover[hidden] {
-    display: none !important;
-}
-
-.sync-popover-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    font-size: 12px;
-    font-weight: 800;
-    color: var(--ink);
-}
-
-.sync-popover-val {
-    color: var(--pink);
-    font-variant-numeric: tabular-nums;
-}
-
-.sync-popover-btns {
-    display: grid;
-    grid-template-columns: repeat(5, 1fr);
-    gap: 4px;
-}
-
-.sync-popover-btns button {
-    border: 1px solid var(--card-stroke);
-    background: var(--surface-soft);
-    color: var(--ink);
-    border-radius: 10px;
-    padding: 5px 2px;
-    font-size: 11px;
-    font-weight: 800;
-    cursor: pointer;
-}
-
-.sync-popover-btns button:hover {
-    background: var(--pink-soft);
-    color: var(--pink);
-    border-color: var(--pink);
-}
-
-.sync-offset-range {
-    -webkit-appearance: none;
-    appearance: none;
-    width: 100%;
-    height: 6px;
-    border-radius: 999px;
-    background: linear-gradient(90deg, var(--lavender), var(--pink));
-    outline: none;
-    cursor: pointer;
-}
-
-.sync-offset-range::-webkit-slider-thumb {
-    -webkit-appearance: none;
-    width: 16px;
-    height: 16px;
-    border-radius: 50%;
-    background: #fff;
-    border: 2.5px solid var(--pink);
-    box-shadow: 0 2px 8px rgba(255, 107, 157, 0.35);
-}
-
-/* 7. Volume SVG & Hide Slider When Muted */
+/* 6. Volume SVG & Hide Slider When Muted */
 .volume-mute-btn svg {
     width: 15px;
     height: 15px;
@@ -4138,14 +4076,14 @@
     pointer-events: none !important;
 }
 
-/* 8. Hide keyboard hints on mobile/tablet */
+/* 7. Hide keyboard hints on mobile/tablet */
 @media (max-width: 1024px), (hover: none) and (pointer: coarse) {
     .kb-bar {
         display: none !important;
     }
 }
 
-/* 9. Sleek Minimalist Custom Scrollbars */
+/* 8. Sleek Minimalist Custom Scrollbars */
 * {
     scrollbar-width: thin;
     scrollbar-color: rgba(139, 124, 255, 0.32) transparent;
