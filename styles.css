@@ -4342,3 +4342,25 @@
 @media (max-width:700px) {
     .lyrics-lines { width:min(260px, 55vw); height:120px; max-height:120px; }
 }
+
+
+/* Place the lyrics control lower, with lyrics stacked beneath and slightly indented. */
+.lyrics-inline {
+    flex-direction: column !important;
+    align-items: flex-start !important;
+    justify-content: flex-start;
+    gap: 0 !important;
+}
+.lyrics-toggle {
+    margin-top: 7px;
+    margin-left: 0;
+}
+.lyrics-panel {
+    margin-top: 0;
+    margin-left: 14px;
+    transform-origin: top left;
+}
+@media (max-width: 700px) {
+    .lyrics-toggle { margin-top: 6px; }
+    .lyrics-panel { margin-left: 11px; }
+}
