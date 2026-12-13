@@ -3620,7 +3620,8 @@
                     ...track,
                     basePosition: target,
                     updatedAt: getServerNow(),
-                    seekById: termqClientId
+                    seekById: termqClientId,
+                    seekToken: makeInstanceId()
                 });
                 showKbToast(`⏩ ข้ามไปที่ ${formatTime(target)} แล้ว`);
             } catch (err) {
@@ -4589,9 +4590,10 @@
                     }
                 } catch { }
             }
+            // A stale cache is better than making the room wait for a full playlist rebuild.
+            // A refresh can happen on a later visit; playback should pick from cached songs now.
+            if (localPool.length) return localPool.filter(isAllowedAutoDjTrack);
             if (popularAutoDjPoolPromise) return popularAutoDjPoolPromise;
-
-            popularAutoDjPoolPromise = (async () => {
                 const ytKey = (window.TERMQ_YOUTUBE_API_KEY || "").trim();
                 if (!ytKey || ytKey.includes("ใส่_YOUTUBE_API_KEY")) {
                     return localPool.filter(isAllowedAutoDjTrack);
@@ -4688,7 +4690,12 @@
             const pickRandom = (arr) => arr[Math.floor(Math.random() * arr.length)];
             // ล็อกภาษาให้ตรงกับเพลงที่เพิ่งจบ: เพลงไทยสุ่มไทย เพลงอังกฤษสุ่มอังกฤษ
             // คลังรวมเก็บหลายภาษาได้ แต่ห้ามสุ่มข้ามภาษา
-            let popularPool = await loadPopularAutoDjSongPool();
+            // Do not block a track transition on a full cold-start playlist crawl.
+            // The pool builder continues in the background and caches results for next time.
+            let popularPool = await Promise.race([
+                loadPopularAutoDjSongPool(),
+                new Promise(resolve => setTimeout(() => resolve([]), 2200))
+            ]);
             const popularLanguageMatches = popularPool
                 .filter(isAllowedAutoDjTrack)
                 .filter((it) => detectTrackProfile(it.title, it.channel).lang === profile.lang);
@@ -4714,7 +4721,9 @@
             let repeatPool = [];
 
             // Search every query; refresh a cache when it contains no unplayed candidates.
-            for (let step = 0; step < queries.length; step++) {
+            // One targeted fallback search per transition; avoid serial searches that leave
+            // the room waiting several minutes when the shared pool is empty.
+            for (let step = 0; step < Math.min(1, queries.length); step++) {
                 const queryStr = queries[(Math.floor(Math.random() * queries.length) + step) % queries.length];
                 const qHash = safeKey(queryStr).slice(0, 40);
                 const autoKey = `autodj_v6_${profile.lang}_${profile.genre}_${qHash}`;
@@ -4727,9 +4736,12 @@
                 if (fresh.length === 0 && !state.apiQuotaExhausted) {
                     try {
                         const order = orders[Math.floor(Math.random() * orders.length)];
-                        const fetched = await callYouTubeSearchApi(queryStr, 20, {
-                            forAutoDj: true, lang: profile.lang, order
-                        });
+                        const fetched = await Promise.race([
+                            callYouTubeSearchApi(queryStr, 20, {
+                                forAutoDj: true, lang: profile.lang, order
+                            }),
+                            new Promise(resolve => setTimeout(() => resolve([]), 4500))
+                        ]);
                         if (Array.isArray(fetched) && fetched.length > 0) {
                             pool = fetched;
                             valid = pool.filter(isAllowedAutoDjTrack);
@@ -5085,8 +5097,6 @@
 
         async function advanceTrack(expectedInstanceId) {
             if (!db || !state.nowPlaying || isAdvancing) return;
-            // One coordinator advances tracks; Auto-DJ playback time itself is still driven
-            // by the shared Firebase timestamp, never by a device's local clock writes.
             if (!isCurrentTrackAdvancer(state.nowPlaying)) return;
             if (presenceInitialized && onlinePresenceCount <= 0) {
                 await pauseRoomForNoListeners();
@@ -5101,11 +5111,24 @@
                 const finished = state.nowPlaying;
                 const next = state.queue.length > 0 ? state.queue[0] : null;
                 const now = getServerNow();
+                const makeAutoPayload = (item) => ({
+                    instanceId: makeInstanceId(),
+                    videoId: item.videoId,
+                    title: item.title,
+                    channel: item.channel || "YouTube",
+                    addedBy: "Auto-DJ",
+                    isAutoDj: true,
+                    isCentralClock: true,
+                    playbackOwnerId: finished.playbackOwnerId || finished.addedById || "",
+                    isPlaying: true,
+                    basePosition: 0,
+                    startedAt: getServerNow(),
+                    playStartedAt: null,
+                    updatedAt: getServerNow()
+                });
 
-                let nextPayload = null;
                 if (next) {
-                    consecutiveOverlengthSkips = 0;
-                    nextPayload = {
+                    const nextPayload = {
                         instanceId: makeInstanceId(),
                         videoId: next.videoId,
                         title: next.title,
@@ -5121,79 +5144,58 @@
                         playStartedAt: null,
                         updatedAt: now
                     };
+                    const tx = await runTransaction(ref(db, "room/nowPlaying"), (cur) => {
+                        if (!cur || cur.instanceId !== targetId) return;
+                        return nextPayload;
+                    });
+                    if (!tx.committed) return;
+                    await remove(ref(db, `room/queue/${next.key}`));
+                    recordTrackHistory(nextPayload, next.durationSec);
                 } else {
+                    // Atomically claim the end event and clear the finished track.
+                    // Other clients see the empty player immediately; only one client wins.
+                    const clearTx = await runTransaction(ref(db, "room/nowPlaying"), (cur) => {
+                        if (!cur || cur.instanceId !== targetId) return;
+                        return null;
+                    });
+                    if (!clearTx.committed) return;
+                    recordTrackHistory(finished, Number(ytPlayer && ytPlayerReady && ytPlayer.getDuration()) || finished.durationSec);
+
+                    if (finished.addedBy && !finished.isAutoDj) {
+                        const ownerKey = safeUserKey(finished.addedBy);
+                        const anotherPersonQueued = state.queue.some((item) => safeUserKey(item.addedBy || "") !== ownerKey);
+                        await runTransaction(ref(db, `room/users/${ownerKey}`), (cur) => {
+                            const data = cur || { usedInCycle: 1, playedInCycle: 0, cooldownUntil: null };
+                            data.playedInCycle = Math.min(MAX_QUOTA, (data.playedInCycle || 0) + 1);
+                            if ((data.usedInCycle || 0) >= MAX_QUOTA && data.playedInCycle >= MAX_QUOTA
+                                && anotherPersonQueued && !(data.cooldownUntil && getServerNow() < Number(data.cooldownUntil))) {
+                                data.cooldownUntil = getServerNow() + COOLDOWN_MS;
+                            }
+                            return data;
+                        });
+                    }
+
+                    // Search only after clearing the ended item. If someone adds a song
+                    // during the search, the null-only transaction below will not overwrite it.
                     const autoTrack = await pickAutoDjTrack(finished);
                     if (autoTrack) {
-                        nextPayload = {
-                            instanceId: makeInstanceId(),
-                            videoId: autoTrack.videoId,
-                            title: autoTrack.title,
-                            channel: autoTrack.channel || "YouTube",
-                            addedBy: "Auto-DJ",
-                            isAutoDj: true,
-                            isCentralClock: true,
-                            // Keep the original playback owner as metadata; any connected
-                            // client may advance Auto-DJ through the Firebase transaction.
-                            playbackOwnerId: finished.playbackOwnerId || finished.addedById || "",
-                            isPlaying: true,
-                            basePosition: 0,
-                            startedAt: now,
-                            playStartedAt: null,
-                            updatedAt: now
-                        };
+                        const autoPayload = makeAutoPayload(autoTrack);
+                        const startTx = await runTransaction(ref(db, "room/nowPlaying"), (cur) => {
+                            if (cur !== null) return;
+                            return autoPayload;
+                        });
+                        if (startTx.committed) recordTrackHistory(autoPayload, null);
                     } else {
-                        // Search can temporarily return no candidates (API quota/network/cache).
-                        // Keep the finished track as the transaction target and retry a few times.
-                        if (autoDjRetryTimer !== null) clearTimeout(autoDjRetryTimer);
-                        const retryInstanceId = finished.instanceId;
-                        autoDjRetryAttempts++;
-                        if (autoDjRetryAttempts <= 4) {
-                            autoDjRetryTimer = setTimeout(() => {
-                                autoDjRetryTimer = null;
-                                if (state.nowPlaying?.instanceId === retryInstanceId && db) {
-                                    advanceTrack(retryInstanceId);
-                                } else {
-                                    autoDjRetryAttempts = 0;
-                                }
-                            }, 8000);
-                            showKbToast("กำลังค้นหาเพลงสุ่มใหม่อีกครั้ง…");
-                        } else {
-                            autoDjRetryAttempts = 0;
-                            showKbToast("ยังหาเพลงสุ่มไม่เจอ ลองกดสุ่มอีกครั้ง");
-                        }
-                        return;
+                        showKbToast("ยังสุ่มเพลงใหม่ไม่ได้ ตอนนี้ห้องว่างแล้ว");
                     }
                 }
 
-                if (nextPayload?.isAutoDj) {
-                    autoDjRetryAttempts = 0;
-                    if (autoDjRetryTimer !== null) clearTimeout(autoDjRetryTimer);
-                    autoDjRetryTimer = null;
-                }
-
-                const tx = await runTransaction(ref(db, "room/nowPlaying"), (cur) => {
-                    if (!cur || cur.instanceId !== targetId) return;
-                    return nextPayload;
-                });
-
-                if (!tx.committed) return;
-
-                if (next) await remove(ref(db, `room/queue/${next.key}`));
-                if (nextPayload) recordTrackHistory(nextPayload, next ? next.durationSec : null);
-
-                if (finished && finished.addedBy && !finished.isAutoDj) {
-                    const ownerKey = safeUserKey(finished.addedBy);
-                    const anotherPersonQueued = state.queue.some((item) => safeUserKey(item.addedBy || "") !== ownerKey);
-                    await runTransaction(ref(db, `room/users/${ownerKey}`), (cur) => {
-                        const data = cur || { usedInCycle: 1, playedInCycle: 0, cooldownUntil: null };
-                        data.playedInCycle = Math.min(MAX_QUOTA, (data.playedInCycle || 0) + 1);
-                        if ((data.usedInCycle || 0) >= MAX_QUOTA && data.playedInCycle >= MAX_QUOTA
-                            && anotherPersonQueued && !(data.cooldownUntil && getServerNow() < Number(data.cooldownUntil))) {
-                            data.cooldownUntil = getServerNow() + COOLDOWN_MS;
-                        }
-                        return data;
-                    });
-                }
+                autoDjRetryAttempts = 0;
+                if (autoDjRetryTimer !== null) clearTimeout(autoDjRetryTimer);
+                autoDjRetryTimer = null;
+            } catch (err) {
+                console.error("[TermQ] Advance track failed:", err);
+                showKbToast("เปลี่ยนเพลงไม่สำเร็จ ลองอีกครั้ง");
             } finally {
                 isAdvancing = false;
                 const btn = document.getElementById("owner-skip-btn");
@@ -6779,11 +6781,17 @@
                         : 0;
                     const remoteSeek = previous
                         && state.nowPlaying.seekById !== termqClientId
-                        && baseDelta > 1.6;
+                        && ((state.nowPlaying.seekToken && state.nowPlaying.seekToken !== previous.seekToken)
+                            || baseDelta > 1.6);
                     if (instanceChanged || playStateChanged || remoteSeek) {
                         lockedStreakCount = 0;
-                        // Only explicit play-state changes or real remote seeks need an immediate correction.
-                        if (!instanceChanged) applyViewerSync(true);
+                        // A deliberate slider seek is authoritative even when its distance is small.
+                        if (!instanceChanged && remoteSeek) {
+                            lastFollowerJoinSyncInstanceId = null;
+                            applyViewerSync(true);
+                        } else if (!instanceChanged && playStateChanged) {
+                            applyViewerSync(true);
+                        }
                     }
                 }
                 scheduleNextSyncTick();
