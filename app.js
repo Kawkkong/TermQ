@@ -48,7 +48,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         const SYNC_LOCKED_BATTERY_MS = 1800;
         const SYNC_LOCKED_NORMAL_MS = 1500;
         const SYNC_OWNER_MS = 850;
-        const SYNC_DEADBAND_SEC = (IS_IOS_DEVICE || isAndroidDevice) ? 0.18 : 0.14;
+        const SYNC_DEADBAND_SEC = IS_IOS_DEVICE ? 0.18 : (isAndroidDevice ? 0.15 : 0.14);
         const SYNC_HARD_SEEK_SEC = (IS_IOS_DEVICE || isAndroidDevice) ? 1.05 : 0.90;
         const SYNC_SOFT_SEEK_SEC = (IS_IOS_DEVICE || isAndroidDevice) ? 0.48 : 0.42;
         const HARD_SEEK_COOLDOWN_MS = (IS_IOS_DEVICE || isAndroidDevice) ? 3600 : 3000;
@@ -227,7 +227,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         let lastSyncTitleMsBucket = -1;
         let driftSamples = [];
         let lastHardSeekAt = 0;
-        let adaptiveSeekLeadSec = IS_IOS_DEVICE ? 0.38 : (isAndroidDevice ? 0.32 : 0.18);
+        let adaptiveSeekLeadSec = isAndroidDevice ? 0.50 : (IS_IOS_DEVICE ? 0.38 : 0.18);
+        const ANDROID_AUDIO_LEAD_SEC = isAndroidDevice ? 0.14 : 0;
         let pendingSeekCheck = null;
         let adaptiveSeekCheckTimer = null;
         let initialPrecisionSeekInstanceId = null;
@@ -328,7 +329,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             if (!track.isPlaying) return Math.max(0, base);
             const refTime = Number(track.updatedAt || track.startedAt || getServerNow());
             const elapsed = Math.max(0, (getServerNow() - refTime) / 1000);
-            return base + elapsed;
+            return base + elapsed + ANDROID_AUDIO_LEAD_SEC;
         }
 
         // Volume Control Helpers (Per-Device) — Apple-style SVG Icons
@@ -613,13 +614,16 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             const duration = typeof ytPlayer.getDuration === "function" ? Number(ytPlayer.getDuration()) : 0;
             const target = Math.max(0, Math.min(duration > 0 ? duration : Number(positionSec), Number(positionSec) || 0));
             try {
-                ytPlayer.seekTo(target, true);
                 await set(ref(db, "room/nowPlaying"), {
                     ...track,
                     basePosition: target,
                     updatedAt: getServerNow(),
                     seekById: termqClientId,
                     seekToken: makeInstanceId()
+                });
+                ytPlayer.seekTo(target, true);
+                convergeSyncToGreen({ silent: true, maxAttempts: 5 }).catch(error => {
+                    console.warn("[TermQ] Seek convergence failed:", error);
                 });
                 showKbToast(`⏩ ข้ามไปที่ ${formatTime(target)} แล้ว`);
             } catch (err) {
@@ -955,11 +959,11 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             const search = getLyricsSearchTerms(track);
             const duration = Number(track?.duration || track?.durationSec) || 0;
             const cleanQuery = value => String(value || "")
-                .replace(/\\b(?:ft|feat|featuring|prod)\\.?\\s+[^()[\\]{}|]+/ig, " ")
-                .replace(/\\([^)]*\\)|\\[[^\\]]*\\]/g, " ")
-                .replace(/\\b(?:official\\s*(?:mv|music video|video)|lyric(?:s)?\\s*video|audio|visualizer)\\b/ig, " ")
-                .replace(/\\s+/g, " ").trim();
-            const normalize = value => cleanQuery(value).toLocaleLowerCase().replace(/[^\\p{L}\\p{N}]+/gu, "");
+                .replace(/\b(?:ft|feat|featuring|prod)\.?\s+[^()[\]{}|]+/ig, " ")
+                .replace(/\([^)]*\)|\[[^\]]*\]/g, " ")
+                .replace(/\b(?:official\s*(?:mv|music video|video)|lyric(?:s)?\s*video|audio|visualizer)\b/ig, " ")
+                .replace(/\s+/g, " ").trim();
+            const normalize = value => cleanQuery(value).toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
             const titles = [...new Set([search.title, ...(search.candidates || [])].map(cleanQuery).filter(Boolean))];
             const queries = [];
             if (search.title) queries.push([search.title, search.artist].filter(Boolean).join(" "));
@@ -972,7 +976,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     const url = new URL("https://lrclib.net/api/search");
                     url.searchParams.set("q", queryText);
                     const requestController = new AbortController();
-                    const timer = setTimeout(() => requestController.abort(), 9000);
+                    const timer = setTimeout(() => requestController.abort(), 4500);
                     let response, results;
                     try {
                         response = await fetch(url, { signal: requestController.signal });
@@ -1010,14 +1014,14 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 if (!plainRows.length && typeof item.plainLyrics === "string" && item.plainLyrics.trim()) {
                     plainRows = parsePlainLyrics(item.plainLyrics);
                 }
-                if (syncedRows.length && plainRows.length) break;
+                if (syncedRows.length || plainRows.length) break;
             }
             return { syncedRows, plainRows, hadError };
         }
 
         async function fetchLyricsRequest(url, parser) {
             const controller = new AbortController();
-            const timer = setTimeout(() => controller.abort(), 9000);
+            const timer = setTimeout(() => controller.abort(), 4500);
             try {
                 const response = await fetch(url, { signal: controller.signal });
                 if (!response.ok) return { rows: [], failed: response.status >= 500 || response.status === 429 };
@@ -1048,6 +1052,25 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 if (status) status.textContent = "ไม่มีเนื้อเพลง";
                 if (list) { list.innerHTML = '<div class="lyrics-empty">ไม่มีเนื้อเพลง</div>'; list.classList.add("is-empty"); }
             }
+        }
+
+        const HAN_CHAR_RE = /[\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF]/u;
+        const THAI_CHAR_RE = /[\u0E00-\u0E7F]/u;
+        const HAN_RUN_RE = /[\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF]+/gu;
+
+        function isThaiTrack(track) {
+            return /[\u0E00-\u0E7F]/u.test([track?.title, track?.channel, track?.artist].filter(Boolean).join(" "));
+        }
+
+        function sanitizeLyricsRowsForTrack(rows, track) {
+            if (!Array.isArray(rows) || !rows.length || !isThaiTrack(track)) return Array.isArray(rows) ? rows : [];
+            const hanCount = rows.filter(row => HAN_CHAR_RE.test(String(row?.text || ""))).length;
+            const thaiCount = rows.filter(row => THAI_CHAR_RE.test(String(row?.text || ""))).length;
+            if (hanCount / rows.length > 0.4 && thaiCount / rows.length < 0.1) return [];
+            return rows.map(row => {
+                const text = String(row?.text || "").replace(HAN_RUN_RE, "").replace(/[\uFF00-\uFFEF]/gu, "").trim();
+                return text ? { ...row, text } : null;
+            }).filter(Boolean);
         }
 
         async function preloadLyricsForTrack(track) {
@@ -1113,15 +1136,6 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     phaseTwoTasks.push(fetchLyricsRequest(makeUrl("/v1/lyrics",{Q:[title,search.artist].filter(Boolean).join(" "),full:1}), async response => {
                         const data = await response.json();
                         return extractLiriqoTimedRows(data).length ? extractLiriqoTimedRows(data) : parsePlainLyrics(extractLiriqoPlainLyrics(data));
-                    }));
-                }
-                const artist = String(search.artist || "").trim();
-                const title = String(search.title || candidates[0] || "").trim();
-                if (artist && title) {
-                    const ovh = "https://api.lyrics.ovh/v1/" + encodeURIComponent(artist) + "/" + encodeURIComponent(title);
-                    phaseTwoTasks.push(fetchLyricsRequest(ovh, async response => {
-                        const data = await response.json();
-                        return parsePlainLyrics(data?.lyrics || "");
                     }));
                 }
                 const phaseTwo = await Promise.allSettled(phaseTwoTasks);
@@ -1192,7 +1206,14 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                                 if (status) status.textContent = "ไม่มีเนื้อเพลง";
                                 if (list) { list.innerHTML = '<div class="lyrics-empty">ไม่มีเนื้อเพลง</div>'; list.classList.add("is-empty"); }
                             }
-                        }).catch(error => console.warn("[TermQ] Lyrics panel preload failed:", error));
+                        }).catch(error => {
+                            console.warn("[TermQ] Lyrics panel preload failed:", error);
+                            if (state.nowPlaying?.videoId === track.videoId && lyricsTrackKey === currentKey) {
+                                lyricsRows = [];
+                                if (status) status.textContent = "ค้นหาเนื้อเพลงไม่สำเร็จ";
+                                if (list) { list.innerHTML = '<div class="lyrics-empty">เชื่อมต่อแหล่งเนื้อเพลงไม่ได้ ลองเปิดใหม่อีกครั้ง</div>'; list.classList.add("is-empty"); }
+                            }
+                        });
                     }
                 }
                 startLyricsTicker();
@@ -1248,7 +1269,11 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             if (cached) applyResult(cached);
             else preloadLyricsForTrack(track).then(applyResult).catch(error => {
                 console.warn("[TermQ] Lyrics preload failed:", error);
-                if (status && lyricsTrackKey === key) status.textContent = "ค้นหาเนื้อเพลงไม่สำเร็จ";
+                if (lyricsTrackKey === key) {
+                    lyricsRows = [];
+                    if (status) status.textContent = "ค้นหาเนื้อเพลงไม่สำเร็จ";
+                    if (list) { list.innerHTML = '<div class="lyrics-empty">เชื่อมต่อแหล่งเนื้อเพลงไม่ได้ ลองเปิดใหม่อีกครั้ง</div>'; list.classList.add("is-empty"); }
+                }
             });
         }
 
@@ -3395,13 +3420,12 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             }
         }
 
-        async function handleManualSync() {
-            if (!state.nowPlaying || !ytPlayer || !ytPlayerReady) {
-                showKbToast("ยังไม่มีเพลงที่กำลังเล่น");
-                return;
-            }
-            const syncBtn = document.getElementById("manual-sync-btn");
+        async function convergeSyncToGreen({ silent = false, maxAttempts = 6 } = {}) {
+            if (!state.nowPlaying || !ytPlayer || !ytPlayerReady) return false;
             const trackInstance = state.nowPlaying.instanceId;
+            const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+            const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+            lastHardSeekAt = 0;
             lockedStreakCount = 0;
             driftSamples = [];
             pendingSeekCheck = null;
@@ -3411,103 +3435,81 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             burstRestoreTimer = null;
             burstActiveUntil = 0;
             try { ytPlayer.setPlaybackRate?.(1); } catch { }
-            if (syncBtn) syncBtn.disabled = true;
 
-            const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
-            const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+            if (!state.nowPlaying.isPlaying) {
+                const target = Math.max(0, getTargetPlaybackSec(state.nowPlaying));
+                try { ytPlayer.seekTo(target, true); ytPlayer.pauseVideo(); } catch { }
+                updateSyncIndicator(0);
+                return true;
+            }
+
+            let lead = clamp(Number(adaptiveSeekLeadSec) || (isAndroidDevice ? 0.50 : 0.18), 0.04, 0.85);
+            let greenStreak = 0;
+            let finalDrift = Infinity;
+            for (let attempt = 0; attempt < Math.max(1, maxAttempts); attempt++) {
+                if (!state.nowPlaying || state.nowPlaying.instanceId !== trackInstance) return false;
+                const before = Math.max(0, getTargetPlaybackSec(state.nowPlaying));
+                let playerState = -1;
+                try { playerState = ytPlayer.getPlayerState(); } catch { }
+                try {
+                    ytPlayer.seekTo(before + lead, true);
+                    if (playerState !== window.YT.PlayerState.PLAYING) ytPlayer.playVideo();
+                } catch { }
+                await wait(isAndroidDevice ? 430 : (IS_IOS_DEVICE ? 520 : 360));
+                if (!state.nowPlaying || state.nowPlaying.instanceId !== trackInstance) return false;
+                try { if (ytPlayer.getPlayerState() !== window.YT.PlayerState.PLAYING) ytPlayer.playVideo(); } catch { }
+
+                const target = Math.max(0, getTargetPlaybackSec(state.nowPlaying));
+                const drift = getInterpolatedPlayerTime() - target;
+                finalDrift = Math.abs(drift);
+                updateSyncIndicator(finalDrift);
+                driftSamples.push(drift);
+                if (driftSamples.length > 5) driftSamples.shift();
+                if (finalDrift <= SYNC_DEADBAND_SEC) {
+                    greenStreak++;
+                    if (greenStreak >= 2) {
+                        lockedStreakCount = Math.max(lockedStreakCount, 2);
+                        updateSyncIndicator(finalDrift);
+                        if (!silent) showKbToast("ซิงก์ตรงแล้ว");
+                        try { ytPlayer.setPlaybackRate?.(1); } catch { }
+                        return true;
+                    }
+                } else {
+                    greenStreak = 0;
+                    lead = clamp(lead - drift, 0.04, 0.85);
+                    adaptiveSeekLeadSec = lead;
+                    if (isDesktopDevice && finalDrift <= 0.55 && attempt < maxAttempts - 1) {
+                        try { ytPlayer.setPlaybackRate?.(drift < 0 ? 1.12 : 0.88); } catch { }
+                        await wait(180);
+                        try { ytPlayer.setPlaybackRate?.(1); } catch { }
+                    }
+                }
+            }
+            try { ytPlayer.setPlaybackRate?.(1); } catch { }
+            updateSyncIndicator(finalDrift);
+            if (!silent) showKbToast(finalDrift <= SYNC_DEADBAND_SEC ? "ซิงก์ตรงแล้ว" : \`ปรับเวลาแล้ว คลาดเหลือ \${finalDrift.toFixed(2)} วินาที\`);
+            return finalDrift <= SYNC_DEADBAND_SEC;
+        }
+
+        async function handleManualSync() {
+            if (!state.nowPlaying || !ytPlayer || !ytPlayerReady) {
+                showKbToast("ยังไม่มีเพลงที่กำลังเล่น");
+                return;
+            }
+            const syncBtn = document.getElementById("manual-sync-btn");
+            if (syncBtn) syncBtn.disabled = true;
             try {
                 listenerPlaybackEnabled = true;
                 audioUnlocked = true;
-                const shouldPlay = Boolean(state.nowPlaying.isPlaying);
-                if (state.isMuted || state.volume <= 0) {
-                    try { ytPlayer.mute(); } catch { }
-                } else {
-                    applyVolumeToPlayer();
-                }
-
-                if (!shouldPlay) {
-                    const target = Math.max(0, getTargetPlaybackSec(state.nowPlaying));
-                    try { ytPlayer.seekTo(target, true); ytPlayer.pauseVideo(); } catch { }
-                    updateSyncIndicator(0);
-                    showKbToast("ซิงก์ตรงแล้ว");
-                    return;
-                }
-
-                let lead = clamp(Number(adaptiveSeekLeadSec) || 0.18, 0.08, 0.75);
-                let measuredDrift = Infinity;
-                let green = false;
-
-                for (let attempt = 0; attempt < 6; attempt++) {
-                    if (!state.nowPlaying || state.nowPlaying.instanceId !== trackInstance) {
-                        showKbToast("เพลงเปลี่ยนระหว่างซิงก์");
-                        return;
-                    }
-
-                    const targetBeforeSeek = Math.max(0, getTargetPlaybackSec(state.nowPlaying));
-                    let playerState = -1;
-                    try { playerState = ytPlayer.getPlayerState(); } catch { }
-                    if (playerState !== window.YT.PlayerState.PLAYING) {
-                        try { ytPlayer.seekTo(targetBeforeSeek + lead, true); ytPlayer.playVideo(); } catch { }
-                    } else {
-                        try { ytPlayer.seekTo(targetBeforeSeek + lead, true); } catch { }
-                    }
-
-                    // Let the seek and decoder buffer settle before measuring against the live room clock.
-                    await wait(IS_IOS_DEVICE ? 950 : 650);
-                    if (!state.nowPlaying || state.nowPlaying.instanceId !== trackInstance) {
-                        showKbToast("เพลงเปลี่ยนระหว่างซิงก์");
-                        return;
-                    }
-                    try {
-                        if (ytPlayer.getPlayerState() !== window.YT.PlayerState.PLAYING) ytPlayer.playVideo();
-                    } catch { }
-                    await wait(IS_IOS_DEVICE ? 350 : 250);
-
-                    const target = Math.max(0, getTargetPlaybackSec(state.nowPlaying));
-                    const current = getInterpolatedPlayerTime();
-                    measuredDrift = current - target;
-                    const absDrift = Math.abs(measuredDrift);
-                    updateSyncIndicator(absDrift);
-
-                    if (absDrift <= SYNC_DEADBAND_SEC) {
-                        green = true;
-                        break;
-                    }
-
-                    // Update the next seek lead from the measured error: behind => add lead; ahead => reduce it.
-                    lead = clamp(lead - measuredDrift, 0.04, 0.85);
-                    adaptiveSeekLeadSec = lead;
-
-                    // On desktop, small residual drift is faster and less disruptive to correct with playback-rate nudging.
-                    if (isDesktopDevice && absDrift <= 0.55 && attempt < 5) {
-                        try { ytPlayer.setPlaybackRate(measuredDrift < 0 ? 1.25 : 0.75); } catch { }
-                        await wait(700);
-                        try { ytPlayer.setPlaybackRate(1); } catch { }
-                        await wait(180);
-                    }
-                }
-
-                try { ytPlayer.setPlaybackRate(1); } catch { }
-                if (!state.nowPlaying || state.nowPlaying.instanceId !== trackInstance) return;
-
-                const finalTarget = Math.max(0, getTargetPlaybackSec(state.nowPlaying));
-                const finalDrift = Math.abs(getInterpolatedPlayerTime() - finalTarget);
-                updateSyncIndicator(finalDrift);
-                if (finalDrift <= SYNC_DEADBAND_SEC) {
-                    showKbToast("ซิงก์ตรงแล้ว");
-                } else {
-                    showKbToast(`ปรับเวลาแล้ว คลาดเหลือ ${finalDrift.toFixed(2)} วินาที`);
-                }
-                if (!green && finalDrift > SYNC_DEADBAND_SEC) {
-                    playerPlaybackRecoveryAttempts = 0;
-                    scheduleTrackPlaybackRecovery(trackInstance, 700);
-                }
+                if (state.isMuted || state.volume <= 0) { try { ytPlayer.mute(); } catch { } }
+                else applyVolumeToPlayer();
+                await convergeSyncToGreen({ silent: false, maxAttempts: 6 });
                 scheduleNextSyncTick();
             } catch (err) {
-                try { ytPlayer.setPlaybackRate?.(1); } catch { }
                 console.warn("[TermQ] Manual force sync failed:", err);
                 showKbToast("ซิงก์ไม่สำเร็จ ลองอีกครั้ง");
             } finally {
+                try { ytPlayer.setPlaybackRate?.(1); } catch { }
                 if (syncBtn) syncBtn.disabled = false;
             }
         }
@@ -5118,7 +5120,9 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                         // A deliberate slider seek is authoritative even when its distance is small.
                         if (!instanceChanged && remoteSeek) {
                             lastFollowerJoinSyncInstanceId = null;
-                            applyViewerSync(true);
+                            convergeSyncToGreen({ silent: true, maxAttempts: 6 }).catch(error => {
+                                console.warn("[TermQ] Remote seek convergence failed:", error);
+                            });
                         } else if (!instanceChanged && playStateChanged) {
                             applyViewerSync(true);
                         }
