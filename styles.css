@@ -4507,3 +4507,114 @@
     background: transparent !important;
     box-shadow: none !important;
 }
+
+
+/* Richer four-color artwork ambience with more visible, fluid motion on desktop. */
+@property --artwork-color-d {
+    syntax: "<color>";
+    inherits: true;
+    initial-value: #ffb52e;
+}
+:root {
+    transition: --artwork-color-d 1.8s cubic-bezier(.22,1,.36,1);
+}
+:root:not([data-theme="dark"]) .bg-backdrop::before {
+    filter: saturate(1.42) contrast(1.10) !important;
+    opacity: .96 !important;
+    background:
+        radial-gradient(ellipse 60% 58% at 8% 16%, color-mix(in srgb, var(--artwork-color-a) 82%, transparent), transparent 75%),
+        radial-gradient(ellipse 58% 58% at 92% 12%, color-mix(in srgb, var(--artwork-color-b) 78%, transparent), transparent 74%),
+        radial-gradient(ellipse 62% 58% at 84% 92%, color-mix(in srgb, var(--artwork-color-c) 80%, transparent), transparent 76%),
+        radial-gradient(ellipse 58% 62% at 12% 84%, color-mix(in srgb, var(--artwork-color-d) 76%, transparent), transparent 74%),
+        linear-gradient(135deg,
+            color-mix(in srgb, var(--artwork-color-a) 34%, transparent),
+            color-mix(in srgb, var(--artwork-color-b) 32%, transparent) 34%,
+            color-mix(in srgb, var(--artwork-color-c) 34%, transparent) 68%,
+            color-mix(in srgb, var(--artwork-color-d) 30%, transparent)) !important;
+    background-size: 190% 190%, 185% 185%, 190% 190%, 185% 185%, 230% 230% !important;
+    animation: termqArtworkColorFlow 32s ease-in-out infinite alternate;
+}
+:root[data-theme="dark"] .bg-backdrop::before {
+    filter: saturate(1.20) contrast(1.08) !important;
+    background:
+        radial-gradient(ellipse 60% 58% at 8% 16%, color-mix(in srgb, var(--artwork-color-a) 60%, transparent), transparent 75%),
+        radial-gradient(ellipse 58% 58% at 92% 12%, color-mix(in srgb, var(--artwork-color-b) 58%, transparent), transparent 74%),
+        radial-gradient(ellipse 62% 58% at 84% 92%, color-mix(in srgb, var(--artwork-color-c) 60%, transparent), transparent 76%),
+        radial-gradient(ellipse 58% 62% at 12% 84%, color-mix(in srgb, var(--artwork-color-d) 56%, transparent), transparent 74%),
+        linear-gradient(135deg,
+            color-mix(in srgb, var(--artwork-color-a) 22%, transparent),
+            color-mix(in srgb, var(--artwork-color-b) 22%, transparent) 34%,
+            color-mix(in srgb, var(--artwork-color-c) 22%, transparent) 68%,
+            color-mix(in srgb, var(--artwork-color-d) 20%, transparent)) !important;
+    background-size: 190% 190%, 185% 185%, 190% 190%, 185% 185%, 230% 230% !important;
+    animation: termqArtworkColorFlow 38s ease-in-out infinite alternate;
+}
+@keyframes termqArtworkColorFlow {
+    0% { background-position: 0% 12%, 100% 0%, 88% 100%, 4% 90%, 0% 50%; }
+    50% { background-position: 36% 48%, 62% 36%, 48% 66%, 52% 24%, 60% 42%; }
+    100% { background-position: 100% 80%, 0% 100%, 12% 0%, 96% 12%, 100% 50%; }
+}
+
+/* Four-color liquid ribbons: layered drift, not just a slow zoom. */
+.termq-liquid-fx {
+    opacity: .48;
+    background:
+        repeating-conic-gradient(from 24deg at 48% 52%,
+            color-mix(in srgb, var(--artwork-color-a) 82%, white) 0deg 7deg,
+            color-mix(in srgb, var(--artwork-color-b) 80%, white) 8deg 13deg,
+            transparent 14deg 22deg,
+            color-mix(in srgb, var(--artwork-color-c) 82%, white) 23deg 29deg,
+            transparent 30deg 39deg,
+            color-mix(in srgb, var(--artwork-color-d) 78%, white) 40deg 47deg,
+            transparent 48deg 56deg),
+        radial-gradient(ellipse 52% 38% at 18% 26%,
+            color-mix(in srgb, var(--artwork-color-a) 88%, white), transparent 72%),
+        radial-gradient(ellipse 46% 56% at 78% 72%,
+            color-mix(in srgb, var(--artwork-color-b) 86%, white), transparent 76%),
+        radial-gradient(ellipse 54% 44% at 46% 82%,
+            color-mix(in srgb, var(--artwork-color-c) 84%, white), transparent 75%),
+        repeating-radial-gradient(ellipse at 58% 44%,
+            transparent 0 27px,
+            color-mix(in srgb, var(--artwork-color-d) 72%, white) 29px 35px,
+            transparent 38px 62px);
+    background-size: 165% 165%, 150% 145%, 155% 160%, 145% 155%, 135% 135%;
+}
+@media (min-width: 901px) and (hover: hover) and (pointer: fine) {
+    :root[data-perf="normal"] .termq-liquid-fx {
+        animation: termqLiquidMarble 23s cubic-bezier(.45,0,.55,1) infinite alternate,
+                   termqLiquidColorDrift 31s ease-in-out infinite alternate;
+    }
+    :root:not([data-theme="dark"]) .termq-liquid-fx { opacity: .58; }
+    :root[data-theme="dark"] .termq-liquid-fx { opacity: .36; }
+}
+@keyframes termqLiquidMarble {
+    0% { transform: translate3d(-3.2%, -2.1%, 0) rotate(-7deg) scale(1.10) skewX(-1.5deg); }
+    34% { transform: translate3d(2.4%, 1.8%, 0) rotate(5deg) scale(1.16) skewX(1.8deg); }
+    68% { transform: translate3d(-1.8%, 3.1%, 0) rotate(-3deg) scale(1.13) skewX(-1deg); }
+    100% { transform: translate3d(3%, -2.4%, 0) rotate(7deg) scale(1.18) skewX(1.2deg); }
+}
+@keyframes termqLiquidColorDrift {
+    0% { background-position: 0% 45%, 8% 16%, 90% 82%, 42% 100%, 58% 38%; }
+    50% { background-position: 54% 62%, 52% 58%, 36% 28%, 90% 52%, 24% 76%; }
+    100% { background-position: 100% 50%, 92% 84%, 8% 18%, 12% 8%, 82% 24%; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .bg-backdrop::before { animation: none !important; }
+    .termq-liquid-fx { animation: none !important; }
+}
+
+/* Slightly clearer, more transparent tinted glass surfaces, while retaining real blur. */
+:root {
+    --card-bg: rgba(255, 255, 255, .67);
+    --card-bg-strong: rgba(255, 255, 255, .80);
+    --card-border: rgba(255, 255, 255, .74);
+}
+:root[data-theme="dark"] {
+    --card-bg: rgba(26, 21, 44, .70);
+    --card-bg-strong: rgba(34, 28, 56, .82);
+    --card-border: rgba(255, 255, 255, .14);
+}
+:root[data-perf="normal"] .glass {
+    backdrop-filter: blur(22px) saturate(165%) !important;
+    -webkit-backdrop-filter: blur(22px) saturate(165%) !important;
+}
