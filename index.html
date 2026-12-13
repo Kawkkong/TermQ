@@ -251,10 +251,7 @@
             50% { transform: translate3d(12vw,-18vh,0) rotate(180deg) scale(1.25); border-radius: 35% 65% 60% 40% / 42% 62% 38% 58%; }
             100% { transform: translate3d(-14vw,-8vh,0) rotate(330deg) scale(1.02); border-radius: 62% 38% 48% 52% / 65% 35% 55% 45%; }
         }
-        @media (prefers-reduced-motion: reduce) {
-            .bg-backdrop::before,
-            .bg-blob { animation: none !important; }
-        }
+        /* Background motion is controlled by TermQ performance mode, not OS motion preference. */
 
         .bg-music-aura {
             position: absolute;
