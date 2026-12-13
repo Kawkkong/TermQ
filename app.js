@@ -900,13 +900,13 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                         });
                     }
                     const current = [...resultsById.values()];
-                    const norm = value => String(value || "").toLowerCase().replace(/[^\\p{L}\\p{N}]+/gu, "");
+                    const norm = value => String(value || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
                     const wantedTitles = terms.candidates.map(norm);
                     const matched = current.filter(item => wantedTitles.includes(norm(item.trackName)));
                     if (matched.some(item => item.syncedLyrics || item.plainLyrics)) break;
                 }
                 if (signal.aborted || lyricsTrackKey !== key) return;
-                const normalized = value => String(value || "").toLowerCase().replace(/[^\\p{L}\\p{N}]+/gu, "");
+                const normalized = value => String(value || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
                 const wantedTitles = terms.candidates.map(normalized);
                 const wantedArtists = terms.artistCandidates.map(normalized);
                 const ranked = [...resultsById.values()].sort((a, b) => {
@@ -925,7 +925,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 }
                 const plain = ranked.find(item => item.plainLyrics);
                 if (plain) {
-                    lyricsRows = String(plain.plainLyrics).split(/\\r?\\n/).map(text => text.trim()).filter(Boolean)
+                    lyricsRows = String(plain.plainLyrics).split(/\r?\n/).map(text => text.trim()).filter(Boolean)
                         .map(text => ({ time: null, text }));
                     lyricsSynced = false;
                     renderLyricsRows();
@@ -943,7 +943,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     if (!response.ok) continue;
                     const data = await response.json();
                     if (data.lyrics && lyricsTrackKey === key) {
-                        lyricsRows = String(data.lyrics).split(/\\r?\\n/).map(text => text.trim()).filter(Boolean)
+                        lyricsRows = String(data.lyrics).split(/\r?\n/).map(text => text.trim()).filter(Boolean)
                             .map(text => ({ time: null, text }));
                         lyricsSynced = false;
                         renderLyricsRows();
