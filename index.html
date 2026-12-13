@@ -4997,14 +4997,15 @@
 
                 // Apply remote playback changes immediately instead of waiting for the next polling tick.
                 if (state.nowPlaying && !isCurrentTrackOwner(state.nowPlaying) && ytPlayer && ytPlayerReady) {
-                    const changed = !previous
-                        || previous.instanceId !== state.nowPlaying.instanceId
+                    const instanceChanged = !previous || previous.instanceId !== state.nowPlaying.instanceId;
+                    const playbackChanged = instanceChanged
                         || previous.isPlaying !== state.nowPlaying.isPlaying
                         || previous.updatedAt !== state.nowPlaying.updatedAt
                         || previous.basePosition !== state.nowPlaying.basePosition;
-                    if (changed) {
+                    if (playbackChanged) {
                         lockedStreakCount = 0;
-                        applyViewerSync(true);
+                        // A newly loaded video already receives startSeconds; only hard-seek updates to the same track.
+                        if (!instanceChanged) applyViewerSync(true);
                     }
                 }
                 scheduleNextSyncTick();
