@@ -150,6 +150,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         // Keyboard Search Navigation State
         let currentSearchItems = [];
         let selectedSearchIndex = -1;
+        let searchRequestId = 0;
+        let activeSearchController = null;
 
         // Monotonic Server Clock with 5-Sample Median Calibration
         let clockAnchorServerMs = Date.now();
@@ -459,6 +461,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         const elCacheBadge = document.getElementById("cache-badge");
         const elSearchQuotaError = document.getElementById("search-quota-error");
         const elSearchResults = document.getElementById("search-results");
+        const elSearchSubmitBtn = document.getElementById("search-submit-btn");
 
         const elModal = document.getElementById("custom-modal");
         const elOpenCustomBtn = document.getElementById("open-custom-btn");
@@ -965,59 +968,58 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 .replace(/\b(?:official\s*(?:mv|music video|video)|lyric(?:s)?\s*video|audio|visualizer)\b/ig, " ")
                 .replace(/\s+/g, " ").trim();
             const normalize = value => cleanQuery(value).toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
-            const titles = [...new Set([search.title, ...(search.candidates || [])].map(cleanQuery).filter(Boolean))];
-            const queries = [];
-            if (search.title) queries.push([search.title, search.artist].filter(Boolean).join(" "));
-            for (const title of titles) queries.push(title);
-            let hadError = false;
-            const allResults = [];
-            for (const queryText of [...new Set(queries)]) {
-                if (!queryText) continue;
-                try {
+            const title = cleanQuery(search.title);
+            const artist = cleanQuery(search.artist);
+            const queries = [...new Set([[title, artist].filter(Boolean).join(" "), title].filter(Boolean))].slice(0, 2);
+            const controllers = queries.map(() => new AbortController());
+            const timeout = setTimeout(() => controllers.forEach(c => c.abort()), 3500);
+            const abortFromCaller = () => controllers.forEach(c => c.abort());
+            if (signal?.aborted) abortFromCaller();
+            else signal?.addEventListener("abort", abortFromCaller, { once: true });
+            try {
+                const settled = await Promise.allSettled(queries.map(async (queryText, index) => {
                     const url = new URL("https://lrclib.net/api/search");
                     url.searchParams.set("q", queryText);
-                    const requestController = new AbortController();
-                    const timer = setTimeout(() => requestController.abort(), 4500);
-                    let response, results;
-                    try {
-                        response = await fetch(url, { signal: requestController.signal });
-                        if (!response.ok) { if (response.status >= 500 || response.status === 429) hadError = true; continue; }
-                        results = await response.json();
-                    } finally { clearTimeout(timer); }
-                    if (Array.isArray(results)) allResults.push(...results);
-                } catch (error) {
-                    hadError = true;
-                    if (error?.name === "AbortError") throw error;
+                    const response = await fetch(url, { signal: controllers[index].signal });
+                    if (!response.ok) throw new Error(`LRCLIB HTTP ${response.status}`);
+                    const results = await response.json();
+                    if (!Array.isArray(results)) throw new Error("LRCLIB returned invalid data");
+                    return results;
+                }));
+                const allResults = [];
+                let hadError = false;
+                settled.forEach(result => {
+                    if (result.status === "fulfilled") allResults.push(...result.value);
+                    else hadError = true;
+                });
+                const wantedTitle = normalize(title);
+                const wantedArtist = normalize(artist);
+                const ranked = [...new Map(allResults.map(item => [String(item?.id ?? JSON.stringify([item?.trackName,item?.artistName,item?.duration])), item])).values()]
+                    .map(item => {
+                        const resultTitle = normalize(item.trackName);
+                        const resultArtist = normalize(item.artistName);
+                        const titleMatch = resultTitle === wantedTitle ? 4 : (wantedTitle && (resultTitle.includes(wantedTitle) || wantedTitle.includes(resultTitle)) ? 2 : 0);
+                        const artistMatch = !wantedArtist ? 0 : (resultArtist === wantedArtist ? 2 : (resultArtist.includes(wantedArtist) || wantedArtist.includes(resultArtist) ? 1 : 0));
+                        const durationDiff = duration > 0 && Number(item.duration) > 0 ? Math.abs(Number(item.duration) - duration) : 0;
+                        return { item, score: titleMatch + artistMatch - (durationDiff > 12 ? 2 : durationDiff > 5 ? 1 : 0), durationDiff };
+                    })
+                    .filter(entry => entry.score >= (wantedArtist ? 3 : 2))
+                    .sort((a,b) => b.score-a.score || a.durationDiff-b.durationDiff);
+                let syncedRows = [], plainRows = [];
+                for (const {item} of ranked) {
+                    if (!syncedRows.length && typeof item.syncedLyrics === "string") {
+                        const rows = parseLrcLyrics(item.syncedLyrics);
+                        const uniqueTimes = new Set(rows.map(row => Math.round(row.time * 10)));
+                        if (rows.length > 1 && rows.some(row => row.time > 0) && uniqueTimes.size > 1) syncedRows = rows;
+                    }
+                    if (!plainRows.length && typeof item.plainLyrics === "string" && item.plainLyrics.trim()) plainRows = parsePlainLyrics(item.plainLyrics);
+                    if (syncedRows.length || plainRows.length) break;
                 }
-
+                return { syncedRows, plainRows, hadError };
+            } finally {
+                clearTimeout(timeout);
+                signal?.removeEventListener("abort", abortFromCaller);
             }
-            const wantedTitle = normalize(search.title);
-            const wantedArtist = normalize(search.artist);
-            const ranked = [...new Map(allResults.map(item => [String(item?.id ?? JSON.stringify([item?.trackName,item?.artistName,item?.duration])), item])).values()]
-                .map(item => {
-                    const resultTitle = normalize(item.trackName);
-                    const resultArtist = normalize(item.artistName);
-                    const titleMatch = resultTitle === wantedTitle ? 4 : (wantedTitle && (resultTitle.includes(wantedTitle) || wantedTitle.includes(resultTitle)) ? 2 : 0);
-                    const artistMatch = !wantedArtist ? 0 : (resultArtist === wantedArtist ? 2 : (resultArtist.includes(wantedArtist) || wantedArtist.includes(resultArtist) ? 1 : 0));
-                    const durationDiff = duration > 0 && Number(item.duration) > 0 ? Math.abs(Number(item.duration) - duration) : 0;
-                    return { item, score: titleMatch + artistMatch - (durationDiff > 12 ? 2 : durationDiff > 5 ? 1 : 0), durationDiff };
-                })
-                .filter(entry => entry.score >= (wantedArtist ? 3 : 2))
-                .sort((a,b) => b.score-a.score || a.durationDiff-b.durationDiff);
-            let syncedRows = [];
-            let plainRows = [];
-            for (const {item} of ranked) {
-                if (!syncedRows.length && typeof item.syncedLyrics === "string") {
-                    const rows = parseLrcLyrics(item.syncedLyrics);
-                    const uniqueTimes = new Set(rows.map(row => Math.round(row.time * 10)));
-                    if (rows.length > 1 && rows.some(row => row.time > 0) && uniqueTimes.size > 1) syncedRows = rows;
-                }
-                if (!plainRows.length && typeof item.plainLyrics === "string" && item.plainLyrics.trim()) {
-                    plainRows = parsePlainLyrics(item.plainLyrics);
-                }
-                if (syncedRows.length || plainRows.length) break;
-            }
-            return { syncedRows, plainRows, hadError };
         }
 
         async function fetchLyricsRequest(url, parser) {
@@ -1151,7 +1153,15 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 return save([], false, true);
             })();
             lyricsInFlight.set(videoId, task);
-            try { return await task; } finally { lyricsInFlight.delete(videoId); }
+            let timeoutId;
+            try {
+                return await Promise.race([task, new Promise(resolve => {
+                    timeoutId = setTimeout(() => resolve({ rows: [], synced: false, found: false, incomplete: true }), 6500);
+                })]);
+            } finally {
+                clearTimeout(timeoutId);
+                lyricsInFlight.delete(videoId);
+            }
         }
 
 
@@ -2030,35 +2040,42 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             return map;
         }
 
-        async function fetchVideoDurationsMap(videoIds) {
+        async function fetchVideoDurationsMap(videoIds, options = {}) {
             const map = {};
             if (!Array.isArray(videoIds) || !videoIds.length || state.apiQuotaExhausted) return map;
             const ytKey = (window.TERMQ_YOUTUBE_API_KEY || "").trim();
             if (!ytKey || ytKey.includes("ใส่_YOUTUBE_API_KEY")) return map;
+            const controller = new AbortController();
+            const timeout = setTimeout(() => controller.abort(), 3500);
+            const externalSignal = options.signal;
+            const abortFromCaller = () => controller.abort();
+            if (externalSignal?.aborted) controller.abort();
+            else externalSignal?.addEventListener("abort", abortFromCaller, { once: true });
             try {
                 const ids = [...new Set(videoIds)].slice(0, 50).join(",");
                 const url = `https://www.googleapis.com/youtube/v3/videos?part=contentDetails&id=${encodeURIComponent(ids)}&key=${encodeURIComponent(ytKey)}`;
-                const res = await fetch(url);
+                const res = await fetch(url, { signal: controller.signal });
                 if (res.status === 403) {
                     const detail = await res.json().catch(() => ({}));
                     const reason = detail?.error?.errors?.[0]?.reason || detail?.error?.status || "";
                     const message = detail?.error?.message || "";
-                    // ปิด Auto-DJ เฉพาะเมื่อ quota หมดจริง; 403 จาก API restriction
-                    // ของ videos.list ไม่ควรขวาง search.list ที่ยังใช้งานได้
-                    if (/quota|dailyLimit/i.test(reason + " " + message)) {
-                        state.apiQuotaExhausted = true;
-                    } else {
-                        console.warn("[TermQ] Video duration lookup forbidden:", reason || "HTTP 403");
-                    }
+                    if (/quota|dailyLimit/i.test(reason + " " + message)) state.apiQuotaExhausted = true;
+                    else console.warn("[TermQ] Video duration lookup forbidden:", reason || "HTTP 403");
                     return map;
                 }
                 if (!res.ok) return map;
                 const data = await res.json();
-                (data.items || []).forEach((it) => {
+                (data.items || []).forEach(it => {
                     const sec = parseIsoDurationToSec(it.contentDetails && it.contentDetails.duration);
                     if (sec !== null) map[it.id] = sec;
                 });
-            } catch { }
+            } catch (error) {
+                if (controller.signal.aborted && !externalSignal?.aborted) throw new Error("ค้นหาช้าเกินไป ลองกดค้นหาอีกครั้ง");
+                if (externalSignal?.aborted) throw error;
+            } finally {
+                clearTimeout(timeout);
+                externalSignal?.removeEventListener("abort", abortFromCaller);
+            }
             return map;
         }
 
@@ -2077,11 +2094,21 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 if (options.order) url += `&order=${encodeURIComponent(options.order)}`;
             }
 
+            const requestController = new AbortController();
+            const timeout = setTimeout(() => requestController.abort(), 7000);
+            const externalSignal = options.signal;
+            const abortFromCaller = () => requestController.abort();
+            if (externalSignal?.aborted) requestController.abort();
+            else externalSignal?.addEventListener("abort", abortFromCaller, { once: true });
             let res;
             try {
-                res = await fetch(url);
+                res = await fetch(url, { signal: requestController.signal });
             } catch (networkError) {
+                if (requestController.signal.aborted && !externalSignal?.aborted) throw new Error("ค้นหาช้าเกินไป ลองกดค้นหาอีกครั้ง");
                 throw new Error("เชื่อมต่อ YouTube API ไม่ได้ (Network/CORS)");
+            } finally {
+                clearTimeout(timeout);
+                externalSignal?.removeEventListener("abort", abortFromCaller);
             }
             let data;
             try {
@@ -2112,7 +2139,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             }));
 
             if (items.length > 0) {
-                const durMap = await fetchVideoDurationsMap(items.map((it) => it.videoId));
+                const durMap = await fetchVideoDurationsMap(items.map((it) => it.videoId), { signal: options.signal });
                 items = items
                     .map((it) => ({ ...it, durationSec: durMap[it.videoId] ?? null }))
                     .filter((it) => {
@@ -4318,7 +4345,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
       `;
 
             const lyricsToggle = document.getElementById("lyrics-toggle");
-            lyricsToggle?.addEventListener("click", () => setLyricsOpen(!lyricsOpen, track));
+            lyricsToggle?.addEventListener("click", () => setLyricsOpen(!lyricsOpen, state.nowPlaying));
             ensureLyricsTrack(track);
             setLyricsOpen(lyricsOpen, track);
 
@@ -4534,118 +4561,78 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         }
 
         async function performFullYouTubeSearch(queryText) {
-            const q = queryText.trim();
+            const q = String(queryText || "").trim();
+            const reqId = ++searchRequestId;
+            activeSearchController?.abort();
+            const controller = new AbortController();
+            activeSearchController = controller;
+            const isCurrent = () => reqId === searchRequestId && !controller.signal.aborted;
             elSearchPopover.hidden = false;
             elSearchClearBtn.hidden = !q;
             elCacheBadge.hidden = true;
             selectedSearchIndex = -1;
-
             const check = canUserAddSong();
             elSearchQuotaError.hidden = check.ok;
             elSearchQuotaError.textContent = check.ok ? "" : check.reason;
-
-            if (!q) return;
-
-            const directId = extractYouTubeId(q);
-            if (directId) {
-                elCatalogLabel.textContent = "พบลิงก์ YouTube";
-                elCacheBadge.hidden = false;
-                const meta = await fetchYouTubeOEmbed(directId);
-                renderSearchItems([meta], check.ok);
-                return;
-            }
-
-            if (q.length < 2) {
-                elCatalogLabel.textContent = "พิมพ์อย่างน้อย 2 ตัวอักษรเพื่อค้นหา";
-                return;
-            }
-
-            const qKey = safeKey(q);
-
-            const localHit = readLocalSearchCache(qKey);
-            if (localHit) {
-                elCatalogLabel.textContent = `ผลการค้นหา (${localHit.length})`;
-                elCacheBadge.hidden = false;
-                renderSearchItems(localHit, check.ok);
-                return;
-            }
-
-            const sharedHit = await readSharedSearchCache(qKey);
-            if (sharedHit) {
-                writeLocalSearchCache(qKey, sharedHit);
-                elCatalogLabel.textContent = `ผลการค้นหา (${sharedHit.length})`;
-                elCacheBadge.hidden = false;
-                renderSearchItems(sharedHit, check.ok);
-                return;
-            }
-
-            if (state.apiQuotaExhausted) {
-                elCatalogLabel.textContent = "โควตาค้นหา YouTube วันนี้เต็มแล้ว — วางลิงก์ YouTube ในช่องค้นหาได้โดยตรง";
-                return;
-            }
-
-            elCatalogLabel.textContent = "กำลังค้นหาบน YouTube...";
+            const showStatus = message => {
+                elCatalogLabel.textContent = message;
+                elSearchResults.innerHTML = '<li style="padding:10px;color:var(--muted);"></li>';
+                elSearchResults.firstElementChild.textContent = message;
+            };
+            if (!q) { elCatalogLabel.textContent = "พิมพ์ชื่อเพลงเพื่อค้นหา หรือเลือกเพลงที่เคยเล่น"; elSearchResults.innerHTML = ""; return; }
+            if (q.length < 2 && !extractYouTubeId(q)) { showStatus("พิมพ์อย่างน้อย 2 ตัวอักษรเพื่อค้นหา"); return; }
+            elSearchSubmitBtn.disabled = true;
+            showStatus("กำลังค้นหาบน YouTube...");
             try {
-                const items = await callYouTubeSearchApi(q, 10, { forAutoDj: false });
-                if (items === null) {
-                    elCatalogLabel.textContent = "ค้นหาเพลงไม่สำเร็จ ลองอีกครั้งหรือวางลิงก์ YouTube โดยตรง";
+                const directId = extractYouTubeId(q);
+                if (directId) {
+                    const meta = await fetchYouTubeOEmbed(directId);
+                    if (!isCurrent()) return;
+                    elCatalogLabel.textContent = "พบลิงก์ YouTube";
+                    renderSearchItems([meta], check.ok);
                     return;
                 }
+                const qKey = safeKey(q);
+                const localHit = readLocalSearchCache(qKey);
+                if (localHit) {
+                    if (!isCurrent()) return;
+                    elCacheBadge.hidden = false;
+                    if (!localHit.length) showStatus("ไม่พบเพลงที่ตรงกับคำค้นหา");
+                    else { elCatalogLabel.textContent = `ผลการค้นหา (${localHit.length})`; renderSearchItems(localHit, check.ok); }
+                    return;
+                }
+                const sharedHit = await Promise.race([
+                    readSharedSearchCache(qKey),
+                    new Promise(resolve => setTimeout(() => resolve(null), 2000))
+                ]);
+                if (!isCurrent()) return;
+                if (sharedHit) {
+                    writeLocalSearchCache(qKey, sharedHit);
+                    elCacheBadge.hidden = false;
+                    if (!sharedHit.length) showStatus("ไม่พบเพลงที่ตรงกับคำค้นหา");
+                    else { elCatalogLabel.textContent = `ผลการค้นหา (${sharedHit.length})`; renderSearchItems(sharedHit, check.ok); }
+                    return;
+                }
+                if (state.apiQuotaExhausted) { showStatus("โควตาค้นหา YouTube วันนี้เต็มแล้ว — วางลิงก์ YouTube ในช่องค้นหาได้โดยตรง"); return; }
+                const items = await callYouTubeSearchApi(q, 10, { forAutoDj: false, signal: controller.signal });
+                if (!isCurrent()) return;
+                if (items === null) { showStatus(state.apiQuotaExhausted ? "โควตาค้นหา YouTube วันนี้เต็มแล้ว" : "ค้นหาเพลงไม่สำเร็จ ลองอีกครั้ง"); return; }
+                if (!items.length) { writeLocalSearchCache(qKey, []); showStatus("ไม่พบเพลงที่ตรงกับคำค้นหา"); return; }
                 writeLocalSearchCache(qKey, items);
                 writeSharedSearchCache(qKey, items);
+                if (!isCurrent()) return;
                 elCatalogLabel.textContent = `ผลการค้นหาจาก YouTube (${items.length})`;
                 renderSearchItems(items, check.ok);
             } catch (err) {
+                if (!isCurrent()) return;
                 console.error("TermQ YouTube search failed:", err);
-                const detail = err?.message || "ไม่ทราบสาเหตุ";
-                elCatalogLabel.textContent = "ค้นหาไม่สำเร็จ: " + detail;
+                showStatus(err?.message === "ค้นหาช้าเกินไป ลองกดค้นหาอีกครั้ง" ? err.message : (err?.message || "ค้นหาไม่สำเร็จ"));
                 currentSearchItems = [];
-                elSearchResults.innerHTML = '<li style="padding:8px;color:var(--muted);"></li>';
-                elSearchResults.firstElementChild.textContent = detail;
-            }
-        }
-
-        async function selectAndEnqueueSearchItem(item, btn) {
-            // เก็บข้อมูลเพลงจากปุ่มที่ถูกกดโดยตรง ไม่อ้างอิง index ในรายการ
-            // เพราะรายการค้นหาอาจถูกล้างหรือ render ใหม่ระหว่าง async operation
-            if (!item || !item.videoId) {
-                showKbToast("⚠️ ไม่พบข้อมูลเพลง ลองค้นหาใหม่อีกครั้ง");
-                return;
-            }
-            if (isTrackAlreadyInRoom(item.videoId)) {
-                showKbToast("ℹ️ เพลงนี้อยู่ในคิวหรือกำลังเล่นอยู่แล้ว");
-                refreshSearchQuotaControls();
-                return;
-            }
-            const check = canUserAddSong();
-            if (!check.ok) {
-                showKbToast("⚠️ " + check.reason);
-                refreshSearchQuotaControls();
-                return;
-            }
-            if (btn) {
-                if (btn.disabled) return;
-                btn.disabled = true;
-                btn.textContent = "กำลังเพิ่ม…";
-            }
-            try {
-                const added = await enqueueTrack(item);
-                if (added) {
-                    elSearchInput.value = "";
-                    elSearchClearBtn.hidden = true;
-                    currentSearchItems = [];
-                    closeSearchPopoverAndReset();
-                    elSearchInput.blur();
-                }
-            } catch (err) {
-                console.error("TermQ search add button:", err);
-                showKbToast("⚠️ เพิ่มเพลงไม่สำเร็จ กรุณาลองอีกครั้ง");
             } finally {
-                if (btn && btn.isConnected) {
-                    btn.disabled = false;
-                    btn.textContent = "+ ต่อคิว";
+                if (reqId === searchRequestId) {
+                    elSearchSubmitBtn.disabled = false;
+                    if (activeSearchController === controller) activeSearchController = null;
                 }
-                refreshSearchQuotaControls();
             }
         }
 
