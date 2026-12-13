@@ -43,25 +43,31 @@
                     ctx.drawImage(img, 0, 0, 40, 40);
                     const pixels = ctx.getImageData(0, 0, 40, 40).data;
                     const buckets = new Map();
-                    for (let i = 0; i < pixels.length; i += 16) {
+                    // Sample every second pixel: enough detail for a 40×40 thumbnail without heavy work.
+                    for (let i = 0; i < pixels.length; i += 8) {
                         const r = pixels[i], g = pixels[i + 1], b = pixels[i + 2], a = pixels[i + 3];
                         if (a < 180) continue;
                         const max = Math.max(r, g, b), min = Math.min(r, g, b);
-                        if (max < 42 || max - min < 22) continue;
-                        const rr = Math.round(r / 32) * 32;
-                        const gg = Math.round(g / 32) * 32;
-                        const bb = Math.round(b / 32) * 32;
+                        const saturation = max ? (max - min) / max : 0;
+                        if (max < 34 || saturation < 0.12) continue;
+                        const rr = Math.round(r / 24) * 24;
+                        const gg = Math.round(g / 24) * 24;
+                        const bb = Math.round(b / 24) * 24;
                         const key = `${rr},${gg},${bb}`;
-                        const item = buckets.get(key) || { r: 0, g: 0, b: 0, count: 0, score: 0 };
+                        const item = buckets.get(key) || { r: 0, g: 0, b: 0, count: 0, vivid: 0 };
                         item.r += r; item.g += g; item.b += b; item.count++;
-                        item.score += (max - min) * (0.5 + max / 510);
+                        item.vivid += saturation * (0.55 + max / 566);
                         buckets.set(key, item);
                     }
-                    const ranked = [...buckets.values()].sort((a, b) => (b.score / b.count) - (a.score / a.count));
+                    // Favor colors that are both common in the artwork and reasonably vivid.
+                    const ranked = [...buckets.values()].sort((a, b) =>
+                        (b.count * (0.72 + b.vivid / b.count * 0.28)) -
+                        (a.count * (0.72 + a.vivid / a.count * 0.28))
+                    );
                     const selected = [];
                     for (const item of ranked) {
                         const color = [item.r / item.count, item.g / item.count, item.b / item.count];
-                        const distinct = selected.every((c) => Math.hypot(c[0] - color[0], c[1] - color[1], c[2] - color[2]) > 72);
+                        const distinct = selected.every((c) => Math.hypot(c[0] - color[0], c[1] - color[1], c[2] - color[2]) > 58);
                         if (distinct) selected.push(color);
                         if (selected.length === 3) break;
                     }
