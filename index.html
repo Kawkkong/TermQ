@@ -1971,6 +1971,59 @@
             transition: outline-offset 160ms ease, box-shadow 220ms ease;
         }
 
+        /* Message send: input compresses, then the new bubble rises into the conversation. */
+        @keyframes termqChatMessageArrive {
+            0% {
+                opacity: 0;
+                transform: translate3d(0, 24px, 0) scale(.84);
+                filter: blur(5px);
+            }
+            62% {
+                opacity: 1;
+                transform: translate3d(0, -3px, 0) scale(1.015);
+                filter: blur(.6px);
+            }
+            100% {
+                opacity: 1;
+                transform: translate3d(0, 0, 0) scale(1);
+                filter: blur(0);
+            }
+        }
+
+        @keyframes termqChatInputSend {
+            0% { transform: scale(1); filter: blur(0); }
+            45% { transform: scale(.94); filter: blur(1.2px); }
+            100% { transform: scale(1); filter: blur(0); }
+        }
+
+        @keyframes termqQueueItemArrive {
+            0% { opacity: 0; transform: translate3d(18px, 0, 0) scale(.96); filter: blur(4px); }
+            70% { opacity: 1; transform: translate3d(-2px, 0, 0) scale(1.008); filter: blur(.5px); }
+            100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); filter: blur(0); }
+        }
+
+        :root[data-perf="normal"] .chat-msg-enter {
+            animation: termqChatMessageArrive 560ms cubic-bezier(.16, 1, .3, 1) both;
+            transform-origin: bottom right;
+        }
+
+        :root[data-perf="normal"] .chat-msg:not(.mine).chat-msg-enter {
+            transform-origin: bottom left;
+        }
+
+        :root[data-perf="normal"] .chat-form-sending .chat-input {
+            animation: termqChatInputSend 240ms cubic-bezier(.2, .8, .2, 1);
+        }
+
+        :root[data-perf="normal"] .chat-form-sending #chat-send-btn {
+            transform: scale(.92);
+            filter: blur(.5px);
+        }
+
+        :root[data-perf="normal"] .queue-item-enter {
+            animation: termqQueueItemArrive 520ms cubic-bezier(.16, 1, .3, 1) both;
+        }
+
         /* Fluid motion layer: soft easing + restrained directional blur on interaction. */
         @keyframes termqFluidEnter {
             0% {
@@ -3219,9 +3272,14 @@
             showChatError("รองรับเฉพาะไฟล์รูปภาพและวิดีโอเท่านั้นครับ");
         }
 
+        let hasRenderedChatOnce = false;
         function renderChat() {
             const wasNearBottom =
                 elChatMessages.scrollHeight - elChatMessages.scrollTop - elChatMessages.clientHeight < 90;
+            const previousChatKeys = new Set(
+                Array.from(elChatMessages.querySelectorAll(".chat-msg[data-chat-key]"))
+                    .map((node) => node.dataset.chatKey)
+            );
 
             elChatMessages.innerHTML = "";
             if (!state.chatMessages.length) {
@@ -3233,7 +3291,12 @@
             state.chatMessages.forEach((msg) => {
                 const isMine = Boolean(state.currentUser && msg.user === state.currentUser);
                 const wrap = document.createElement("div");
+                const messageKey = String(msg.key || (String(msg.ts || "") + "_" + String(msg.user || "")));
+                wrap.dataset.chatKey = messageKey;
                 wrap.className = "chat-msg" + (isMine ? " mine" : "");
+                if (hasRenderedChatOnce && !previousChatKeys.has(messageKey)) {
+                    wrap.classList.add("chat-msg-enter");
+                }
 
                 const metaHtml = `
           <div class="chat-meta">
@@ -3280,8 +3343,9 @@
             });
             elChatMessages.appendChild(frag);
 
+            hasRenderedChatOnce = true;
             if (wasNearBottom) {
-                elChatMessages.scrollTop = elChatMessages.scrollHeight;
+                elChatMessages.scrollTo({ top: elChatMessages.scrollHeight, behavior: "smooth" });
             }
         }
 
@@ -3326,6 +3390,10 @@
 
             showChatError("");
             elChatSendBtn.disabled = true;
+            elChatForm.classList.remove("chat-form-sending");
+            void elChatForm.offsetWidth;
+            elChatForm.classList.add("chat-form-sending");
+            window.setTimeout(() => elChatForm.classList.remove("chat-form-sending"), 260);
 
             try {
                 const todayKey = getTodayDateKey();
@@ -4573,9 +4641,15 @@
             syncYouTubePlayer(true);
         }
 
+        let hasRenderedQueueOnce = false;
         function renderQueue() {
+            const previousQueueKeys = new Set(
+                Array.from(elQueueList.querySelectorAll(".queue-item[data-track-key]"))
+                    .map((node) => node.dataset.trackKey)
+            );
             elQueueList.innerHTML = "";
             if (state.queue.length === 0) {
+                hasRenderedQueueOnce = true;
                 elQueueEmpty.hidden = false;
                 return;
             }
@@ -4586,6 +4660,10 @@
                 const isOwner = track.addedBy === state.currentUser;
                 const li = document.createElement("li");
                 li.className = "queue-item";
+                li.dataset.trackKey = String(track.key || track.videoId || "");
+                if (hasRenderedQueueOnce && !previousQueueKeys.has(li.dataset.trackKey)) {
+                    li.classList.add("queue-item-enter");
+                }
 
                 const deleteBtnHtml = isOwner
                     ? `<button type="button" class="queue-remove" aria-label="ลบเพลง">✕</button>`
@@ -4619,6 +4697,7 @@
                 frag.appendChild(li);
             });
             elQueueList.appendChild(frag);
+            hasRenderedQueueOnce = true;
         }
 
         // Minimal-API Search + Keyboard Selection
