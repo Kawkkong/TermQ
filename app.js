@@ -1576,7 +1576,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             "Billkin official songs playlist",
             "Tattoo Colour official songs playlist"
         ];
-        const POPULAR_AUTODJ_POOL_KEY = "termq_popular_autodj_pool_v11";
+        const POPULAR_AUTODJ_POOL_KEY = "termq_popular_autodj_pool_v12";
         const POPULAR_AUTODJ_POOL_TTL_MS = 24 * 60 * 60 * 1000;
         const AUTODJ_CUSTOM_PLAYLISTS_KEY = "termq_autodj_custom_playlists_v1";
         let autoDjCustomPlaylists = [];
@@ -1597,7 +1597,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             try { const url = new URL(value); if (!/(^|\.)youtube\.com$/i.test(url.hostname) && !/(^|\.)youtube-nocookie\.com$/i.test(url.hostname)) return ""; const id = url.searchParams.get("list") || ""; return /^[A-Za-z0-9_-]{10,}$/.test(id) ? id : ""; } catch { return ""; }
         }
         try { autoDjCustomPlaylists = normalizeAutoDjCustomPlaylists(JSON.parse(safeGetStorage(AUTODJ_CUSTOM_PLAYLISTS_KEY) || "[]")); } catch { autoDjCustomPlaylists = []; }
-        const POPULAR_AUTODJ_POOL_LIMIT = 300;
+        // ไม่จำกัดจำนวนเพลงรวมในคลัง; จำกัดเพียง 2 หน้า/Playlist เพื่อควบคุมจำนวน API calls
         let popularAutoDjPoolPromise = null;
 
         async function loadPopularAutoDjSongPool(forceRefresh = false) {
@@ -1625,7 +1625,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 try {
                     const snap = await get(ref(db, "room/autoDjPopularPool"));
                     const saved = snap.val();
-                    if (saved && saved.version === 11 && Array.isArray(saved.items)) {
+                    if (saved && saved.version === 12 && Array.isArray(saved.items)) {
                         localPool = saved.items;
                         if (!forceRefresh && getServerNow() - Number(saved.ts || 0) < POPULAR_AUTODJ_POOL_TTL_MS && hasHealthyPool(localPool)) {
                             safeSetStorage(POPULAR_AUTODJ_POOL_KEY, JSON.stringify({ ts: now, items: localPool }));
@@ -1648,7 +1648,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 // ห้ามเรียก search.list ในเส้นทาง Auto-DJ เพื่อประหยัดโควตา YouTube API
                 for (const playlistId of playlistIds) {
                     let pageToken = "";
-                    for (let page = 0; page < 2 && merged.size < POPULAR_AUTODJ_POOL_LIMIT; page++) {
+                    for (let page = 0; page < 2; page++) {
                         const url = new URL("https://www.googleapis.com/youtube/v3/playlistItems");
                         url.searchParams.set("part", "snippet");
                         url.searchParams.set("playlistId", playlistId);
@@ -1673,7 +1673,6 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                                     channel: decodeHtmlEntities(snippet.videoOwnerChannelTitle || snippet.channelTitle || "YouTube")
                                 };
                                 if (isAllowedAutoDjTrack(item)) merged.set(videoId, item);
-                                if (merged.size >= POPULAR_AUTODJ_POOL_LIMIT) break;
                             }
                             pageToken = data.nextPageToken || "";
                             if (!pageToken) break;
@@ -1683,7 +1682,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                         }
                     }
                 }
-                let items = Array.from(merged.values()).slice(0, POPULAR_AUTODJ_POOL_LIMIT);
+                let items = Array.from(merged.values());
                 if (items.length) {
                     // กรองจาก metadata ของวิดีโอจริง: ช่อง, channel ID, description, tags, AI disclosure และความยาว
                     const aiDisclosureMap = await fetchVideoAiDisclosureMap(items.map((item) => item.videoId));
@@ -1717,8 +1716,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     for (const hit of CURATED_ENGLISH_HITS) {
                         if (!items.some((x) => x.videoId === hit.videoId)) items.push(hit);
                     }
-                    const payload = { version: 11, ts: getServerNow(), items };
-                    safeSetStorage(POPULAR_AUTODJ_POOL_KEY, JSON.stringify({ version: 11, ts: Date.now(), items }));
+                    const payload = { version: 12, ts: getServerNow(), items };
+                    safeSetStorage(POPULAR_AUTODJ_POOL_KEY, JSON.stringify({ version: 12, ts: Date.now(), items }));
                     if (db) set(ref(db, "room/autoDjPopularPool"), payload).catch((err) => console.warn("[TermQ] Shared song pool save failed:", err));
                     return filterAutoDjExcludedSongs(items);
                 }
@@ -1874,16 +1873,18 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         // Keep the language locked and exhaust its shared shuffle bag before repeating.
         async function pickAutoDjTrack(finishedTrack) {
             const profile = detectTrackProfile(finishedTrack.title, finishedTrack.channel);
+            // ใช้ภาษาที่บันทึกมากับเพลงก่อนหน้าเป็นหลัก แล้วค่อยตรวจจากชื่อ/ศิลปิน
+            const lockedLanguage = finishedTrack.lang || profile.lang;
             const recent = state.history.slice(-50).map((item) => item && item.videoId).filter(Boolean);
             if (finishedTrack.videoId && !recent.includes(finishedTrack.videoId)) recent.push(finishedTrack.videoId);
             const recentIds = new Set([...recent.slice(-50), ...sessionPlayedIds.slice(-50)]);
             const popularPool = await Promise.race([
                 loadPopularAutoDjSongPool(),
-                new Promise(resolve => setTimeout(() => resolve([]), 12000))
+                new Promise(resolve => setTimeout(() => resolve([]), 7000))
             ]);
             const languagePool = filterAutoDjExcludedSongs(popularPool).filter(isAllowedAutoDjTrack)
-                .filter((item) => detectTrackProfile(item.title, item.channel).lang === profile.lang);
-            return reserveAutoDjShufflePick(languagePool, profile.lang, profile.genre, recentIds);
+                .filter((item) => detectTrackProfile(item.title, item.channel).lang === lockedLanguage);
+            return reserveAutoDjShufflePick(languagePool, lockedLanguage, profile.genre, recentIds);
         }
 
         function recordTrackHistory(track, knownDurationSec) {
@@ -2256,6 +2257,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                         videoId: candidate.videoId,
                         title: candidate.title,
                         channel: candidate.channel || "YouTube",
+                        lang: detectTrackProfile(candidate.title, candidate.channel).lang,
                         addedBy: "Auto-DJ",
                         isAutoDj: true,
                         isCentralClock: true,
