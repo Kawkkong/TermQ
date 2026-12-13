@@ -33,6 +33,15 @@
 
 <body>
     <div class="bg-backdrop" aria-hidden="true">
+        <svg class="termq-svg-filters" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+            <filter id="termq-liquid-warp" x="-14%" y="-14%" width="128%" height="128%" color-interpolation-filters="sRGB">
+                <feTurbulence type="fractalNoise" baseFrequency="0.005 0.008" numOctaves="1" seed="11" result="liquidNoise">
+                    <animate attributeName="baseFrequency" values="0.005 0.008;0.011 0.006;0.006 0.012;0.005 0.008" dur="34s" repeatCount="indefinite" />
+                </feTurbulence>
+                <feDisplacementMap in="SourceGraphic" in2="liquidNoise" scale="86" xChannelSelector="R" yChannelSelector="G" />
+            </filter>
+        </svg>
+        <div class="termq-liquid-fx"></div>
         <div class="bg-music-aura"></div>
         <canvas class="termq-ambient-canvas" id="termq-ambient-canvas" aria-hidden="true"></canvas>
         <div class="termq-genre-fx" id="termq-genre-fx"></div>
