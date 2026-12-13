@@ -1,6 +1,6 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
         import {
-            getDatabase, ref, set, get, push, remove, onValue, onDisconnect, runTransaction, query, limitToLast
+            getDatabase, ref, set, get, push, remove, onValue, onDisconnect, runTransaction, query, limitToLast, serverTimestamp
         } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
 
         const MAX_QUOTA = 5;
@@ -1988,7 +1988,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 const writePresence = () => {
                     savePlaybackCheckpointIfPlaying();
                     return set(ownRef, {
-                        clientId: termqPresenceId, userName: state.currentUser || "ผู้เข้าชม", lastSeen: getServerNow()
+                        clientId: termqPresenceId, userName: state.currentUser || "ผู้เข้าชม", lastSeen: serverTimestamp()
                     });
                 };
                 await writePresence();
