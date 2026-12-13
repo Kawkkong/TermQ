@@ -720,6 +720,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             return `${m}:${String(s).padStart(2, "0")}`;
         }
         // Real-time Lyrics: timed LRCLIB first, then plain-lyrics fallback.
+        const lyricsCache = new Map();
+        const lyricsInFlight = new Map();
         let lyricsOpen = false;
         let lyricsTrackKey = "";
         let lyricsRows = [];
@@ -986,6 +988,70 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             }
         }
 
+
+        async function preloadLyricsForTrack(track, timeoutMs = 2800) {
+            const videoId = String(track?.videoId || "").trim();
+            if (!videoId) return { rows: [], synced: false, found: false };
+            if (lyricsCache.has(videoId)) return lyricsCache.get(videoId);
+            if (lyricsInFlight.has(videoId)) return lyricsInFlight.get(videoId);
+            const task = (async () => {
+                const controller = new AbortController();
+                const timer = setTimeout(() => controller.abort(), Math.max(250, timeoutMs));
+                const signal = controller.signal;
+                const search = getLyricsSearchTerms(track);
+                const save = (rows, synced) => {
+                    const value = { rows: rows || [], synced: Boolean(synced), found: Boolean(rows?.length) };
+                    lyricsCache.set(videoId, value);
+                    if (lyricsCache.size > 60) lyricsCache.delete(lyricsCache.keys().next().value);
+                    return value;
+                };
+                try {
+                    if (/^[A-Za-z0-9_-]{11}$/.test(videoId)) {
+                        try {
+                            const u = new URL("https://api.liriqo-alfarrizi.my.id/v1/lyrics"); u.searchParams.set("v", videoId); u.searchParams.set("full", "1");
+                            const r = await fetch(u, { signal }); if (r.ok) { const rows = extractLiriqoTimedRows(await r.json()); if (rows.length) return save(rows, true); }
+                        } catch (e) { if (signal.aborted) throw e; }
+                        try {
+                            const u = new URL("https://api.liriqo-alfarrizi.my.id/v1/lrc"); u.searchParams.set("v", videoId);
+                            const r = await fetch(u, { signal }); if (r.ok) { const rows = parseLrcLyrics(await r.text()); if (rows.length) return save(rows, true); }
+                        } catch (e) { if (signal.aborted) throw e; }
+                    }
+                    const synced = await fetchLrclibSyncedRows(search.title, search.artist, track?.duration || track?.durationSec, signal);
+                    if (synced.length) return save(synced, true);
+                    if (/^[A-Za-z0-9_-]{11}$/.test(videoId)) {
+                        try {
+                            const u = new URL("https://api.liriqo-alfarrizi.my.id/v1/plain"); u.searchParams.set("v", videoId);
+                            const r = await fetch(u, { signal });
+                            if (r.ok) {
+                                const ct = r.headers.get("content-type") || "";
+                                const data = ct.includes("application/json") ? await r.json() : { plain: await r.text() };
+                                const rows = parsePlainLyrics(extractLiriqoPlainLyrics(data)); if (rows.length) return save(rows, false);
+                            }
+                        } catch (e) { if (signal.aborted) throw e; }
+                    }
+                    const urls = [];
+                    if (search.title) {
+                        const t = new URL("https://api.liriqo-alfarrizi.my.id/v1/lyrics"); t.searchParams.set("title", search.title);
+                        if (search.artist) t.searchParams.set("artist", search.artist);
+                        if (Number(track?.duration || track?.durationSec) > 0) t.searchParams.set("duration", String(Math.round(Number(track.duration || track.durationSec))));
+                        t.searchParams.set("full", "1"); urls.push(t);
+                        const q = new URL("https://api.liriqo-alfarrizi.my.id/v1/lyrics"); q.searchParams.set("Q", [search.title, search.artist].filter(Boolean).join(" "));
+                        q.searchParams.set("full", "1"); urls.push(q);
+                    }
+                    for (const u of urls) {
+                        const r = await fetch(u, { signal }); if (!r.ok) continue;
+                        const data = await r.json(); if (data?.error) continue;
+                        const timed = extractLiriqoTimedRows(data); if (timed.length) return save(timed, true);
+                        const plain = parsePlainLyrics(extractLiriqoPlainLyrics(data)); if (plain.length) return save(plain, false);
+                    }
+                    return save([], false);
+                } catch { return save([], false); }
+                finally { clearTimeout(timer); }
+            })();
+            lyricsInFlight.set(videoId, task);
+            try { return await task; } finally { lyricsInFlight.delete(videoId); }
+        }
+
         async function fetchLyricsForTrack(track) {
             const key = getLyricsTrackKey(track);
             const targetVideoId = String(track?.videoId || "");
@@ -1173,18 +1239,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             const playerMetaRow = document.querySelector(".np-added-row");
             const playerActions = playerMetaRow?.querySelector(".np-actions-right");
             playerMetaRow?.classList.toggle("is-lyrics-expanded", lyricsOpen);
-            if (playerActions) {
-                playerActions.style.setProperty("--lyrics-control-shift", "0px");
-                if (lyricsOpen) {
-                    requestAnimationFrame(() => {
-                        if (!playerMetaRow.isConnected || !playerMetaRow.classList.contains("is-lyrics-expanded")) return;
-                        const rowRect = playerMetaRow.getBoundingClientRect();
-                        const actionRect = playerActions.getBoundingClientRect();
-                        const shift = rowRect.left + rowRect.width / 2 - (actionRect.left + actionRect.width / 2);
-                        playerActions.style.setProperty("--lyrics-control-shift", `${Math.round(shift)}px`);
-                    });
-                }
-            }
+            if (playerActions) playerActions.style.removeProperty('--lyrics-control-shift');
             if (button) {
                 button.classList.toggle("is-open", lyricsOpen);
                 button.setAttribute("aria-expanded", String(lyricsOpen));
@@ -1201,7 +1256,19 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                         const list = document.getElementById("lyrics-lines");
                         if (list) list.replaceChildren();
                     }
-                    fetchLyricsForTrack(track);
+                    const cached = lyricsCache.get(String(track.videoId || ""));
+                    if (cached) {
+                        lyricsRows = cached.rows; lyricsSynced = cached.synced;
+                        if (cached.found) renderLyricsRows();
+                        else { const list = document.getElementById("lyrics-lines"); if (list) list.innerHTML = '<div class="lyrics-empty">ไม่มีเนื้อเพลง</div>'; }
+                    } else {
+                        preloadLyricsForTrack(track).then((result) => {
+                            if (state.nowPlaying?.videoId !== track.videoId || lyricsTrackKey !== currentKey) return;
+                            lyricsRows = result.rows; lyricsSynced = result.synced;
+                            if (result.found) renderLyricsRows();
+                            else { const list = document.getElementById("lyrics-lines"); if (list) list.innerHTML = '<div class="lyrics-empty">ไม่มีเนื้อเพลง</div>'; }
+                        });
+                    }
                 }
                 startLyricsTicker();
             } else stopLyricsTicker();
@@ -1239,7 +1306,14 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 const status = document.getElementById("lyrics-status");
                 if (list) { list.replaceChildren(); list.classList.add("is-empty"); }
                 if (status) status.textContent = "";
-                if (lyricsOpen) fetchLyricsForTrack(track);
+                const cached = lyricsCache.get(String(track.videoId || ""));
+                const applyResult = (result) => {
+                    if (state.nowPlaying?.videoId !== track.videoId || lyricsTrackKey !== key) return;
+                    lyricsRows = result.rows; lyricsSynced = result.synced;
+                    if (result.found) renderLyricsRows();
+                    else { if (status) status.textContent = "ไม่มีเนื้อเพลง"; if (list) { list.innerHTML = '<div class="lyrics-empty">ไม่มีเนื้อเพลง</div>'; list.classList.add("is-empty"); } }
+                };
+                if (cached) applyResult(cached); else preloadLyricsForTrack(track).then(applyResult);
             }
         }
 
@@ -2762,6 +2836,9 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                         startedAt: now,
                         updatedAt: now
                     };
+                    const loading = document.getElementById("player-transition-loading");
+                    if (loading) { loading.hidden = false; loading.textContent = "กำลังเตรียมเพลงและเนื้อเพลง…"; }
+                    await preloadLyricsForTrack(firstPayload, 2800);
                     await set(ref(db, "room/nowPlaying"), firstPayload);
                     // อัปเดตอุปกรณ์ผู้เพิ่มทันที ไม่ต้องรอรอบ listener ถัดไป
                     state.nowPlaying = firstPayload;
@@ -2900,6 +2977,9 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                         playStartedAt: null,
                         updatedAt: now
                     };
+                    const loading = document.getElementById("player-transition-loading");
+                    if (loading) { loading.hidden = false; loading.textContent = "กำลังเตรียมเพลงและเนื้อเพลง…"; }
+                    await preloadLyricsForTrack(nextPayload, 2800);
                     const tx = await runTransaction(ref(db, "room/nowPlaying"), (cur) => {
                         if (!cur || cur.instanceId !== targetId) return;
                         return nextPayload;
@@ -2936,6 +3016,9 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     const autoTrack = await pickAutoDjTrack(finished);
                     if (autoTrack) {
                         const autoPayload = makeAutoPayload(autoTrack);
+                        const loading = document.getElementById("player-transition-loading");
+                        if (loading) { loading.hidden = false; loading.textContent = "กำลังเตรียมเพลงและเนื้อเพลง…"; }
+                        await preloadLyricsForTrack(autoPayload, 2800);
                         const startTx = await runTransaction(ref(db, "room/nowPlaying"), (cur) => {
                             if (cur !== null) return;
                             return autoPayload;
@@ -3337,6 +3420,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 if (typeof ytPlayer.getCurrentTime === "function") {
                     const observed = Number(ytPlayer.getCurrentTime());
                     if (Number.isFinite(observed)) {
+                        const duration = Number(ytPlayer.getDuration?.() || state.nowPlaying.durationSec || 0);
+                        if (duration > 0 && duration - observed <= 20 && state.queue[0]) preloadLyricsForTrack(state.queue[0], 4000).catch(() => {});
                         if (state.nowPlaying.isAutoDj) lastAutoDjObservedPosition = observed;
                         const seekSlider = document.getElementById("song-seek-slider");
                         if (seekSlider && document.activeElement !== seekSlider) updateSeekTimeline(observed);
