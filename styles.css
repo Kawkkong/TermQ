@@ -4937,3 +4937,168 @@
  :root.artwork-monochrome .termq-liquid-fx { filter:blur(68px) saturate(1.10) grayscale(1) !important; }
  :root[data-theme="dark"].artwork-monochrome .termq-liquid-fx { filter:blur(68px) saturate(1.10) brightness(.82) grayscale(1) !important; }
 }
+
+
+/* TermQ touch-device compositing: keep soft artwork without large GPU blur filters. */
+@media (max-width: 1024px), (hover: none) and (pointer: coarse) {
+  .termq-liquid-fx,
+  .bg-music-aura,
+  .bg-backdrop,
+  .bg-backdrop::before,
+  .bg-backdrop::after {
+    filter: none !important;
+  }
+  .termq-liquid-fx {
+    inset: -18% !important;
+    background:
+      radial-gradient(ellipse 44% 42% at 10% 18%,
+        color-mix(in srgb, var(--artwork-color-a, #9bbcff) 36%, transparent) 0%,
+        color-mix(in srgb, var(--artwork-color-a, #9bbcff) 16%, transparent) 32%, transparent 68%),
+      radial-gradient(ellipse 46% 44% at 90% 16%,
+        color-mix(in srgb, var(--artwork-color-b, #c2a6ff) 36%, transparent) 0%,
+        color-mix(in srgb, var(--artwork-color-b, #c2a6ff) 16%, transparent) 32%, transparent 68%),
+      radial-gradient(ellipse 48% 46% at 82% 88%,
+        color-mix(in srgb, var(--artwork-color-c, #9de5d6) 34%, transparent) 0%,
+        color-mix(in srgb, var(--artwork-color-c, #9de5d6) 15%, transparent) 34%, transparent 70%),
+      radial-gradient(ellipse 44% 42% at 12% 84%,
+        color-mix(in srgb, var(--artwork-color-d, #f5c8d8) 34%, transparent) 0%,
+        color-mix(in srgb, var(--artwork-color-d, #f5c8d8) 15%, transparent) 34%, transparent 70%) !important;
+    background-size: 100% 100% !important;
+    opacity: .82 !important;
+    transform: translate3d(0,0,0) scale(1.04) !important;
+    animation: termqTouchDrift 54s ease-in-out infinite alternate !important;
+    will-change: transform !important;
+    mix-blend-mode: normal !important;
+  }
+  :root[data-theme="dark"] .termq-liquid-fx { opacity: .72 !important; }
+  .bg-backdrop {
+    contain: none !important;
+    overflow: hidden !important;
+    isolation: isolate !important;
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
+  }
+  .bg-music-aura { animation: none !important; opacity: 0 !important; }
+  .glass {
+    background: rgba(255, 255, 255, 0.90) !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+  :root[data-theme="dark"] .glass {
+    background: rgba(22, 19, 36, 0.92) !important;
+  }
+  #termq-ambient-canvas,
+  .termq-ambient-canvas { display: none !important; }
+}
+@keyframes termqTouchDrift {
+  from { transform: translate3d(-.55%, .35%, 0) scale(1.04); }
+  to { transform: translate3d(.55%, -.35%, 0) scale(1.06); }
+}
+
+/* Battery mode is fully opaque and static: no artwork layers or glass compositing. */
+:root[data-perf="battery"] {
+  --bg-top: #F4F2F8;
+  --bg-mid: #F4F2F8;
+  --bg-bot: #F4F2F8;
+  --card-bg: #FFFFFF;
+  --card-bg-strong: #FFFFFF;
+  --card-border: #E2DCEF;
+  --card-stroke: #E2DCEF;
+  --surface-soft: #ECE9F5;
+  --surface-input: #ECE9F5;
+}
+:root[data-perf="battery"]:not([data-theme="dark"]) body {
+  background: #F4F2F8 !important;
+  color: #211D2B !important;
+}
+:root[data-perf="battery"][data-theme="dark"] {
+  --bg-top: #100E18;
+  --bg-mid: #100E18;
+  --bg-bot: #100E18;
+  --card-bg: #1B1828;
+  --card-bg-strong: #1B1828;
+  --card-border: #2E2942;
+  --card-stroke: #2E2942;
+  --surface-soft: #252136;
+  --surface-input: #252136;
+}
+:root[data-perf="battery"][data-theme="dark"] body {
+  background: #100E18 !important;
+  color: #F4F0FF !important;
+}
+:root[data-perf="battery"] .bg-backdrop,
+:root[data-perf="battery"] .bg-backdrop::before,
+:root[data-perf="battery"] .bg-backdrop::after,
+:root[data-perf="battery"] .termq-liquid-fx,
+:root[data-perf="battery"] .bg-music-aura,
+:root[data-perf="battery"] #termq-ambient-canvas,
+:root[data-perf="battery"] .termq-ambient-canvas {
+  display: none !important;
+}
+:root[data-perf="battery"] body,
+:root[data-perf="battery"] .glass,
+:root[data-perf="battery"] .now-playing-card,
+:root[data-perf="battery"] .chat-panel,
+:root[data-perf="battery"] .queue-panel,
+:root[data-perf="battery"] .queue-item,
+:root[data-perf="battery"] .modal-sheet,
+:root[data-perf="battery"] .player-stage,
+:root[data-perf="battery"] .yt-header,
+:root[data-perf="battery"] .yt-search-sticky,
+:root[data-perf="battery"] .yt-search-box,
+:root[data-perf="battery"] .search-popover,
+:root[data-perf="battery"] .system-banner,
+:root[data-perf="battery"] .status-pill {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  animation: none !important;
+  transition: none !important;
+}
+:root[data-perf="battery"] .glass,
+:root[data-perf="battery"] .now-playing-card,
+:root[data-perf="battery"] .chat-panel,
+:root[data-perf="battery"] .queue-panel,
+:root[data-perf="battery"] .queue-item,
+:root[data-perf="battery"] .modal-sheet,
+:root[data-perf="battery"] .player-stage,
+:root[data-perf="battery"] .yt-header,
+:root[data-perf="battery"] .yt-search-sticky,
+:root[data-perf="battery"] .yt-search-box,
+:root[data-perf="battery"] .search-popover {
+  background: #FFFFFF !important;
+  border-color: #E2DCEF !important;
+}
+:root[data-perf="battery"][data-theme="dark"] .glass,
+:root[data-perf="battery"][data-theme="dark"] .now-playing-card,
+:root[data-perf="battery"][data-theme="dark"] .chat-panel,
+:root[data-perf="battery"][data-theme="dark"] .queue-panel,
+:root[data-perf="battery"][data-theme="dark"] .queue-item,
+:root[data-perf="battery"][data-theme="dark"] .modal-sheet,
+:root[data-perf="battery"][data-theme="dark"] .player-stage,
+:root[data-perf="battery"][data-theme="dark"] .yt-header,
+:root[data-perf="battery"][data-theme="dark"] .yt-search-sticky,
+:root[data-perf="battery"][data-theme="dark"] .yt-search-box,
+:root[data-perf="battery"][data-theme="dark"] .search-popover {
+  background: #1B1828 !important;
+  border-color: #2E2942 !important;
+}
+:root[data-perf="battery"] :where(input, textarea, select, .chat-input, .search-input) {
+  background: var(--surface-input) !important;
+  color: inherit !important;
+  border-color: var(--card-border) !important;
+}
+:root[data-perf="battery"] .queue-item,
+:root[data-perf="battery"] .chat-message,
+:root[data-perf="battery"] .library-modal,
+:root[data-perf="battery"] .autodj-library,
+:root[data-perf="battery"] .modal-content {
+  color: inherit !important;
+}
+:root[data-perf="battery"] *,
+:root[data-perf="battery"] *::before,
+:root[data-perf="battery"] *::after {
+  animation: none !important;
+  transition: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
