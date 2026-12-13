@@ -238,28 +238,11 @@
                 </div>
                 <button type="button" class="icon-btn" id="autodj-pool-close" aria-label="ปิดคลังเพลง">✕</button>
             </header>
-            <div class="autodj-pool-filters">
-                <label>ภาษา
-                    <select id="autodj-pool-language">
-                        <option value="all">ทุกภาษา</option>
-                        <option value="th">ไทย</option>
-                        <option value="en">อังกฤษ</option>
-                        <option value="jp">ญี่ปุ่น</option>
-                        <option value="kr">เกาหลี</option>
-                    </select>
-                </label>
-                <label>แนวเพลง
-                    <select id="autodj-pool-genre">
-                        <option value="all">ทุกแนว</option>
-                        <option value="pop">Pop</option>
-                        <option value="rock">Rock</option>
-                        <option value="chill">Chill / Ballad</option>
-                        <option value="dance">Dance / EDM</option>
-                        <option value="hiphop">Hip-Hop</option>
-                        <option value="lukthung">ลูกทุ่ง</option>
-                    </select>
-                </label>
-            </div>
+            <label class="autodj-pool-search-wrap" for="autodj-pool-search">
+                <span class="sr-only">ค้นหาเพลงหรือศิลปินในคลัง</span>
+                <input id="autodj-pool-search" class="autodj-pool-search" type="search" autocomplete="off"
+                    placeholder="ค้นหาเพลงหรือศิลปินในคลัง...">
+            </label>
             <div class="autodj-pool-summary" id="autodj-pool-summary" hidden></div>
             <div class="autodj-pool-quota" id="autodj-pool-quota" role="status" aria-live="polite" hidden></div>
             <form class="autodj-playlist-add" id="autodj-playlist-form">
