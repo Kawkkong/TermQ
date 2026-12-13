@@ -6368,6 +6368,8 @@
                     onStateChange: (event) => {
                         const tapOverlay = document.getElementById("tap-unmute-overlay");
                         if (event.data === window.YT.PlayerState.PLAYING) {
+                            const transitionLoading=document.getElementById("player-transition-loading");
+                            if(transitionLoading)transitionLoading.hidden=true;
                             clearTimeout(playerPlaybackRecoveryTimer);
                             playerPlaybackRecoveryTimer = null;
                             playerPlaybackRecoveryAttempts = 0;
@@ -6732,7 +6734,8 @@
                 if (elSharedSeek) elSharedSeek.hidden = !(controllerMode || isAutoDj);
 
                 if (elTitle) elTitle.textContent = track.title || "";
-                const transitionLoading=document.getElementById("player-transition-loading");if(transitionLoading)transitionLoading.hidden=true;
+                const transitionLoading=document.getElementById("player-transition-loading");
+                if(transitionLoading)transitionLoading.hidden=!(currentLoadedInstanceId!==track.instanceId&&track.isPlaying);
                 if (elChannel) elChannel.textContent = track.channel || "YouTube";
                 if (elAvatar) elAvatar.textContent = initial;
                 if (elChip) {
