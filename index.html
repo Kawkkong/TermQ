@@ -4578,7 +4578,9 @@
             const hasHealthyPool = (items) => {
                 const valid = (items || []).filter(isAllowedAutoDjTrack);
                 const thaiCount = valid.filter((it) => /[\\u0E00-\\u0E7F]/.test(`${it.title || ""} ${it.channel || ""}`)).length;
-                return valid.length >= 80 && thaiCount >= 20;
+                // Static playlist set มีเพลงไทยเพียงบาง Playlist; ใช้เกณฑ์ที่สมจริง
+                // เพื่อไม่ให้โหลด Playlist ซ้ำทุกครั้งเมื่อคลังมีเพลงไทยเพียงพอแล้ว
+                return valid.length >= 40 && thaiCount >= 10;
             };
             try {
                 const raw = safeGetStorage(POPULAR_AUTODJ_POOL_KEY);
@@ -4614,30 +4616,8 @@
                 }
                 const merged = new Map();
                 const playlistIds = [...POPULAR_AUTODJ_PLAYLISTS];
-                // Discover several Thai playlists with ONE search.list request per pool refresh.
-                const searchUrl = new URL("https://www.googleapis.com/youtube/v3/search");
-                searchUrl.searchParams.set("part", "snippet");
-                searchUrl.searchParams.set("type", "playlist");
-                searchUrl.searchParams.set("q", "เพลงไทยฮิต เพลงไทย official playlist");
-                searchUrl.searchParams.set("maxResults", "5");
-                searchUrl.searchParams.set("regionCode", "TH");
-                searchUrl.searchParams.set("relevanceLanguage", "th");
-                searchUrl.searchParams.set("key", ytKey);
-                try {
-                    const searchResponse = await fetch(searchUrl.toString());
-                    if (searchResponse.ok) {
-                        const searchData = await searchResponse.json();
-                        for (const entry of (searchData.items || [])) {
-                            const playlistId = entry.id?.playlistId;
-                            if (playlistId && !playlistIds.includes(playlistId)) playlistIds.unshift(playlistId);
-                        }
-                    } else {
-                        const detail = await searchResponse.json().catch(() => ({}));
-                        console.warn("[TermQ] Thai playlist discovery failed:", searchResponse.status, detail?.error?.errors?.[0]?.reason || "");
-                    }
-                } catch (error) {
-                    console.warn("[TermQ] Thai playlist discovery network error:", error);
-                }
+                // Auto-DJ ใช้เฉพาะ Playlist ID ที่กำหนดไว้ด้านบน
+                // ห้ามเรียก search.list ในเส้นทาง Auto-DJ เพื่อประหยัดโควตา YouTube API
                 for (const playlistId of playlistIds) {
                     let pageToken = "";
                     for (let page = 0; page < 4 && merged.size < POPULAR_AUTODJ_POOL_LIMIT; page++) {
@@ -4726,78 +4706,8 @@
             if (languageFresh.length) {
                 return pickRandom(languageFresh);
             }
-            const queries = buildAutoDjQueries(profile.lang, profile.genre, finishedTrack);
-            const orders = ["relevance", "viewCount", "date"];
-            const uniqueById = (items) => Array.from(new Map(items.filter((it) => it && it.videoId).map((it) => [it.videoId, it])).values());
-            let sameGenrePool = [];
-            let sameLanguagePool = [];
-            let anyLanguagePool = [];
-            let repeatPool = [];
-
-            // Search every query; refresh a cache when it contains no unplayed candidates.
-            // One targeted fallback search per transition; avoid serial searches that leave
-            // the room waiting several minutes when the shared pool is empty.
-            for (let step = 0; step < Math.min(1, queries.length); step++) {
-                const queryStr = queries[(Math.floor(Math.random() * queries.length) + step) % queries.length];
-                const qHash = safeKey(queryStr).slice(0, 40);
-                const autoKey = `autodj_v6_${profile.lang}_${profile.genre}_${qHash}`;
-                let pool = readLocalSearchCache(autoKey, AUTODJ_CACHE_TTL_MS)
-                    || await readSharedSearchCache(autoKey, AUTODJ_CACHE_TTL_MS);
-
-                let valid = Array.isArray(pool) ? pool.filter(isAllowedAutoDjTrack) : [];
-                let fresh = valid.filter((it) => !recentIds.has(it.videoId));
-
-                if (fresh.length === 0 && !state.apiQuotaExhausted) {
-                    try {
-                        const order = orders[Math.floor(Math.random() * orders.length)];
-                        const fetched = await Promise.race([
-                            callYouTubeSearchApi(queryStr, 20, {
-                                forAutoDj: true, lang: profile.lang, order
-                            }),
-                            // Search + videos.list เป็น 2 requests; เผื่อเวลาให้ YouTube API ตอบบนมือถือ
-                            new Promise(resolve => setTimeout(() => resolve([]), 10000))
-                        ]);
-                        if (Array.isArray(fetched) && fetched.length > 0) {
-                            pool = fetched;
-                            valid = pool.filter(isAllowedAutoDjTrack);
-                            fresh = valid.filter((it) => !recentIds.has(it.videoId));
-                            writeLocalSearchCache(autoKey, pool);
-                            writeSharedSearchCache(autoKey, pool);
-                        }
-                    } catch (err) {
-                        console.warn("[TermQ] Auto-DJ search failed:", err);
-                    }
-                }
-
-                // Keep a repeat fallback so a long room history cannot permanently stop Auto-DJ.
-                repeatPool.push(...valid.filter((it) => it.videoId !== finishedTrack.videoId));
-                if (!fresh.length) continue;
-                const sameLanguage = fresh.filter((it) =>
-                    detectTrackProfile(it.title, it.channel).lang === profile.lang
-                );
-                sameLanguagePool.push(...sameLanguage);
-                sameGenrePool.push(...sameLanguage.filter((it) =>
-                    detectTrackProfile(it.title, it.channel).genre === profile.genre
-                ));
-                anyLanguagePool.push(...fresh);
-                if (uniqueById(sameGenrePool).length >= 8) break;
-            }
-
-            const preferred = uniqueById(sameGenrePool);
-            const sameLanguage = uniqueById(sameLanguagePool);
-            const anyLanguage = uniqueById(anyLanguagePool);
-            const freshCandidates = preferred.length ? preferred : (sameLanguage.length ? sameLanguage : anyLanguage);
-            if (freshCandidates.length) return pickRandom(freshCandidates);
-
-            // Last resort: repeat a valid cached song rather than leave playback stuck.
-            const fallback = uniqueById(repeatPool).filter((it) =>
-                detectTrackProfile(it.title, it.channel).lang === profile.lang
-                && !recentIds.has(it.videoId)
-            );
-            if (fallback.length) {
-                console.warn("[TermQ] Auto-DJ using repeat fallback; no fresh candidates were found.");
-                return pickRandom(fallback);
-            }
+            // Auto-DJ ใช้เฉพาะเพลงจาก Playlist cache เท่านั้น
+            // ไม่เรียก search.list แม้คลังเพลงยังไม่มีเพลงใหม่; ให้ retry เมื่อ playlist sync เสร็จ
             return null;
         }
 
