@@ -1156,6 +1156,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
 
 
         function setLyricsOpen(open, track = state.nowPlaying) {
+            try {
             lyricsOpen = Boolean(open);
             bindLyricsManualScrollGuard();
             const panel = document.getElementById("lyrics-panel");
@@ -1218,9 +1219,22 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 }
                 startLyricsTicker();
             } else stopLyricsTicker();
+            } catch (error) {
+                console.warn("[TermQ] setLyricsOpen recovered:", error);
+                if (lyricsOpen) {
+                    const status = document.getElementById("lyrics-status");
+                    const list = document.getElementById("lyrics-lines");
+                    if (status) status.textContent = "ค้นหาเนื้อเพลงไม่สำเร็จ";
+                    if (list) {
+                        list.innerHTML = '<div class="lyrics-empty">ไม่สามารถเปิดเนื้อเพลงได้ ลองอีกครั้ง</div>';
+                        list.classList.add("is-empty");
+                    }
+                }
+            }
         }
 
-                function ensureLyricsTrack(track) {
+        function ensureLyricsTrack(track) {
+            try {
             if (!track) {
                 lyricsFetchKey = "";
                 lyricsTrackKey = "";
@@ -1275,9 +1289,21 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     if (list) { list.innerHTML = '<div class="lyrics-empty">เชื่อมต่อแหล่งเนื้อเพลงไม่ได้ ลองเปิดใหม่อีกครั้ง</div>'; list.classList.add("is-empty"); }
                 }
             });
+            } catch (error) {
+                console.warn("[TermQ] ensureLyricsTrack recovered:", error);
+                if (track && state.nowPlaying?.videoId === track.videoId) {
+                    const status = document.getElementById("lyrics-status");
+                    const list = document.getElementById("lyrics-lines");
+                    if (status) status.textContent = "ค้นหาเนื้อเพลงไม่สำเร็จ";
+                    if (list) {
+                        list.innerHTML = '<div class="lyrics-empty">ไม่สามารถค้นหาเนื้อเพลงได้ ลองเปิดใหม่อีกครั้ง</div>';
+                        list.classList.add("is-empty");
+                    }
+                }
+            }
         }
 
-                function formatClockTime(ts) {
+        function formatClockTime(ts) {
             const d = new Date(ts || Date.now());
             const hh = String(d.getHours()).padStart(2, "0");
             const mm = String(d.getMinutes()).padStart(2, "0");
