@@ -4594,6 +4594,8 @@
             // A refresh can happen on a later visit; playback should pick from cached songs now.
             if (localPool.length) return localPool.filter(isAllowedAutoDjTrack);
             if (popularAutoDjPoolPromise) return popularAutoDjPoolPromise;
+
+            popularAutoDjPoolPromise = (async () => {
                 const ytKey = (window.TERMQ_YOUTUBE_API_KEY || "").trim();
                 if (!ytKey || ytKey.includes("ใส่_YOUTUBE_API_KEY")) {
                     return localPool.filter(isAllowedAutoDjTrack);
