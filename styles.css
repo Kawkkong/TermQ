@@ -2955,3 +2955,6 @@
     
 /* Slow Aurora/Liquid flow + subtle breathing. */
 .bg-music-aura,.termq-genre-fx,.termq-genre-fx::before,.termq-genre-fx::after{animation-duration:24s!important;animation-timing-function:ease-in-out!important}.bg-music-aura{animation-name:termqAuroraFlow!important;animation-iteration-count:infinite!important;animation-direction:alternate!important}@keyframes termqAuroraFlow{0%{transform:translate3d(-2%,1%,0) scale(1)}50%{transform:translate3d(2%,-1%,0) scale(1.035)}100%{transform:translate3d(-1%,-2%,0) scale(1.015)}}.music-playing .bg-music-aura{animation:termqAuroraFlow 24s ease-in-out infinite alternate,termqSlowBreath 8s ease-in-out infinite!important}@keyframes termqSlowBreath{0%,100%{opacity:.75}50%{opacity:.92}}
+
+.audio-offset-select{max-width:112px;min-width:86px;padding:5px 6px;border:1px solid var(--card-stroke);border-radius:10px;background:var(--surface-input);color:var(--muted);font:600 10px var(--font)}
+.volume-slider[hidden],.volume-pct[hidden]{display:none!important}
