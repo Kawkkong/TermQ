@@ -1242,7 +1242,7 @@ import { createTermQVisuals } from "./visuals.js";
             return { lang, genre, pulseSec, pulseColors };
         }
 
-        const ENGLISH_CURATED_TRACK_QUERIES = ["Bruno Mars Die With A Smile official music video","ROSÉ Bruno Mars APT official music video","Billie Eilish Birds of a Feather official music video","Sabrina Carpenter Espresso official music video","Sabrina Carpenter Please Please Please official music video","Lady Gaga Abracadabra official music video","Taylor Swift The Fate of Ophelia official music video","Taylor Swift Cruel Summer official music video","The Weeknd Blinding Lights official music video","The Weeknd Save Your Tears official music video","Ed Sheeran Perfect official music video","Ed Sheeran Shape of You official music video","Coldplay Yellow official music video","Coldplay Viva La Vida official music video","Charlie Puth Attention official music video","Adele Easy On Me official music video","Adele Someone Like You official music video","Maroon 5 Memories official music video","Maroon 5 Sugar official music video","Lauv I Like Me Better official music video","LANY Malibu Nights official music video","keshi LIMBO official music video","keshi beside you official music video","Daniel Caesar Best Part official music video","SZA Snooze official music video","Hozier Too Sweet official music video","Teddy Swims Lose Control official music video","Benson Boone Beautiful Things official music video","Miley Cyrus Flowers official music video","Dua Lipa Houdini official music video","Tate McRae greedy official music video","Olivia Rodrigo vampire official music video","Harry Styles As It Was official music video","Justin Bieber Peaches official music video","OneRepublic Counting Stars official music video","The Goo Goo Dolls Iris official music video"];
+        const ENGLISH_CURATED_TRACK_QUERIES = ["Bruno Mars Die With A Smile official music video","ROSÉ Bruno Mars APT official music video","Billie Eilish Birds of a Feather official music video","Sabrina Carpenter Espresso official music video","Sabrina Carpenter Please Please Please official music video","Lady Gaga Abracadabra official music video","Taylor Swift The Fate of Ophelia official music video","Taylor Swift Cruel Summer official music video","The Weeknd Blinding Lights official music video","The Weeknd Save Your Tears official music video","Ed Sheeran Perfect official music video","Ed Sheeran Shape of You official music video","Coldplay Yellow official music video","Coldplay Viva La Vida official music video","Charlie Puth Attention official music video","Adele Easy On Me official music video","Adele Someone Like You official music video","Maroon 5 Memories official music video","Maroon 5 Sugar official music video","Lauv I Like Me Better official music video","LANY Malibu Nights official music video","keshi LIMBO official music video","keshi beside you official music video","Daniel Caesar Best Part official music video","SZA Snooze official music video","Hozier Too Sweet official music video","Teddy Swims Lose Control official music video","Benson Boone Beautiful Things official music video","Miley Cyrus Flowers official music video","Dua Lipa Houdini official music video","Tate McRae greedy official music video","Olivia Rodrigo vampire official music video","Harry Styles As It Was official music video","Justin Bieber Peaches official music video","OneRepublic Counting Stars official music video","The Goo Goo Dolls Iris official music video","RAYE Where Is My Husband official music video","Shakira Dai Dai official music video","KAROL G BbY WOW official music video","Olivia Rodrigo The Cure official music video","Tate McRae Housewife official music video","Olivia Dean Man I Need official music video","Justin Bieber Beauty and a Beat official music video","BTS SWIM official music video","HUNTR X Golden official music video","Tame Impala Loser official music video"];
 
         function buildAutoDjQueries(lang, genre, finishedTrack) {
             const map = {
@@ -2435,7 +2435,7 @@ import { createTermQVisuals } from "./visuals.js";
                 const playerState = typeof ytPlayer.getPlayerState === "function" ? ytPlayer.getPlayerState() : -1;
                 if (playerState !== window.YT.PlayerState.PLAYING) return;
                 const observedSec = Number(ytPlayer.getCurrentTime());
-                const expectedSec = getTargetPlaybackSec(track);
+                const expectedSec = getAudioAdjustedTargetSec(track);
                 const errorSec = observedSec - expectedSec;
                 if (Number.isFinite(errorSec) && Math.abs(errorSec) <= 2.5) {
                     // Behind the shared clock => increase the lead; ahead => reduce it.
@@ -2910,7 +2910,7 @@ import { createTermQVisuals } from "./visuals.js";
                 }
                 const loadOpts = {
                     videoId: track.videoId,
-                    startSeconds: Math.max(0, startSec + adaptiveSeekLeadSec)
+                    startSeconds: Math.max(0, startSec + audioOffsetMs / 1000 + adaptiveSeekLeadSec)
                 };
                 if (state.videoQuality && state.videoQuality !== "default") {
                     loadOpts.suggestedQuality = state.videoQuality;
@@ -3019,7 +3019,7 @@ import { createTermQVisuals } from "./visuals.js";
                             if (state.nowPlaying && initialPrecisionSeekInstanceId === state.nowPlaying.instanceId) {
                                 initialPrecisionSeekInstanceId = null;
                                 if (isCurrentTrackOwner(state.nowPlaying)) {
-                                    const preciseTarget = getTargetPlaybackSec(state.nowPlaying);
+                                    const preciseTarget = getAudioAdjustedTargetSec(state.nowPlaying);
                                     const currentPosition = Number(ytPlayer.getCurrentTime()) || 0;
                                     if (Math.abs(currentPosition - preciseTarget) > 0.06) {
                                         performAdaptiveHardSeek(preciseTarget);
