@@ -876,6 +876,31 @@
             padding: 6px 12px;
             font-size: 12px;
             flex-shrink: 0;
+            transition: background 160ms ease, color 160ms ease, opacity 160ms ease;
+        }
+
+        .btn-queue-sm.is-quota-locked,
+        .btn-queue-sm.is-quota-locked:disabled {
+            background: rgba(83, 166, 235, 0.16);
+            border-color: rgba(83, 166, 235, 0.22);
+            color: #5798C9;
+            opacity: 0.82;
+            cursor: not-allowed;
+            box-shadow: none;
+        }
+
+        .search-row.search-row-locked {
+            background: rgba(83, 166, 235, 0.055);
+        }
+
+        .btn-queue-sm.is-duplicate,
+        .btn-queue-sm.is-duplicate:disabled {
+            background: rgba(120, 130, 145, 0.12);
+            border-color: rgba(120, 130, 145, 0.18);
+            color: var(--muted);
+            opacity: 0.9;
+            cursor: not-allowed;
+            box-shadow: none;
         }
 
         /* Main Watch Layout */
@@ -3956,6 +3981,11 @@
                 showKbToast("⚠️ ไม่พบข้อมูลเพลง กรุณาลองใหม่");
                 return false;
             }
+            if (isTrackAlreadyInRoom(trackInfo.videoId)) {
+                showKbToast("ℹ️ เพลงนี้อยู่ในคิวหรือกำลังเล่นอยู่แล้ว");
+                refreshSearchQuotaControls();
+                return false;
+            }
 
             const userKey = safeUserKey(state.currentUser);
             const userRef = ref(db, `room/users/${userKey}`);
@@ -4622,11 +4652,30 @@
             refreshSearchQuotaControls();
         }
 
+        function isTrackAlreadyInRoom(videoId) {
+            if (!videoId) return false;
+            const id = String(videoId);
+            return Boolean(
+                (state.nowPlaying && String(state.nowPlaying.videoId || "") === id) ||
+                state.queue.some((track) => String(track.videoId || "") === id)
+            );
+        }
+
         function refreshSearchQuotaControls() {
             const check = canUserAddSong();
-            elSearchResults.querySelectorAll(".btn-queue-sm").forEach((btn) => {
-                // ตรวจโควตาตอนกดจริง ไม่ล็อกปุ่มจากสถานะ UI ที่อาจอัปเดตช้า
-                btn.title = check.ok ? "เพิ่มเพลงเข้าคิว" : check.reason;
+            elSearchResults.querySelectorAll(".search-row").forEach((row) => {
+                const btn = row.querySelector(".btn-queue-sm");
+                if (!btn) return;
+                const idx = Array.from(elSearchResults.children).indexOf(row);
+                const item = currentSearchItems[idx];
+                const duplicate = item && isTrackAlreadyInRoom(item.videoId);
+                const locked = !check.ok || duplicate;
+                btn.disabled = Boolean(locked);
+                btn.classList.toggle("is-quota-locked", !check.ok && !duplicate);
+                btn.classList.toggle("is-duplicate", Boolean(duplicate));
+                btn.textContent = duplicate ? "อยู่ในคิวแล้ว" : (check.ok ? "+ ต่อคิว" : "เต็มโควตา");
+                btn.title = duplicate ? "เพลงนี้อยู่ในคิวหรือกำลังเล่นอยู่แล้ว" : (check.ok ? "เพิ่มเพลงเข้าคิว" : check.reason);
+                row.classList.toggle("search-row-locked", Boolean(locked));
             });
             elSearchQuotaError.hidden = check.ok || !elSearchInput.value.trim();
             elSearchQuotaError.textContent = check.ok ? "" : check.reason;
@@ -5057,6 +5106,11 @@
                 showKbToast("⚠️ ไม่พบข้อมูลเพลง ลองค้นหาใหม่อีกครั้ง");
                 return;
             }
+            if (isTrackAlreadyInRoom(item.videoId)) {
+                showKbToast("ℹ️ เพลงนี้อยู่ในคิวหรือกำลังเล่นอยู่แล้ว");
+                refreshSearchQuotaControls();
+                return;
+            }
             const check = canUserAddSong();
             if (!check.ok) {
                 showKbToast("⚠️ " + check.reason);
@@ -5121,6 +5175,7 @@
                 frag.appendChild(li);
             });
             elSearchResults.appendChild(frag);
+            refreshSearchQuotaControls();
         }
 
         elSearchInput.addEventListener("focus", () => {
