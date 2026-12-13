@@ -840,6 +840,32 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             lyricsTicker = setInterval(updateLyricsHighlight, 100);
         }
 
+        function extractLiriqoTimedRows(data) {
+            const candidates = [];
+            const add = value => {
+                if (value && typeof value === "object" && !candidates.includes(value)) candidates.push(value);
+            };
+            add(data?.primary);
+            add(data?.track);
+            add(data?.result);
+            if (Array.isArray(data?.tracks)) data.tracks.forEach(add);
+            if (Array.isArray(data?.candidates)) data.candidates.forEach(add);
+            if (Array.isArray(data?.results)) data.results.forEach(add);
+
+            for (const candidate of candidates) {
+                if (!Array.isArray(candidate?.timed)) continue;
+                const rows = candidate.timed.map(line => {
+                    const start = Number(line?.start ?? line?.startTimeMs);
+                    const text = String(line?.text || "").trim();
+                    if (!text || !Number.isFinite(start) || start < 0) return null;
+                    // LiriQo normalized timed[].start is expressed in milliseconds.
+                    return { time: start / 1000, text };
+                }).filter(Boolean).sort((a, b) => a.time - b.time);
+                if (rows.length) return rows;
+            }
+            return [];
+        }
+
         function extractLiriqoPlainLyrics(data) {
             const candidates = [];
             const add = value => {
@@ -910,7 +936,30 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             const videoId = String(track?.videoId || "").trim();
             const search = getLyricsSearchTerms(track);
             try {
-                // First priority: keep the existing exact YouTube-video LRC lookup.
+                // Prefer LiriQo's normalized timed JSON (line/word timing) before any plain-text endpoint.
+                if (/^[A-Za-z0-9_-]{11}$/.test(videoId)) {
+                    try {
+                        const timedUrl = new URL("https://api.liriqo-alfarrizi.my.id/v1/lyrics");
+                        timedUrl.searchParams.set("v", videoId);
+                        timedUrl.searchParams.set("full", "1");
+                        const timedResponse = await fetch(timedUrl, { signal });
+                        if (timedResponse.ok) {
+                            const timedData = await timedResponse.json();
+                            const timedRows = extractLiriqoTimedRows(timedData);
+                            if (timedRows.length && !signal.aborted && lyricsTrackKey === key && lyricsRequestId === requestId) {
+                                lyricsRows = timedRows;
+                                lyricsSynced = true;
+                                renderLyricsRows();
+                                return;
+                            }
+                        }
+                    } catch (timedError) {
+                        if (timedError.name === "AbortError") throw timedError;
+                        console.warn("[TermQ] LiriQo normalized timed lookup failed; trying LRC:", timedError);
+                    }
+                }
+
+                // Second choice: line-synced LRC export for this exact YouTube video.
                 if (/^[A-Za-z0-9_-]{11}$/.test(videoId)) {
                     try {
                         const lrcUrl = new URL("https://api.liriqo-alfarrizi.my.id/v1/lrc");
