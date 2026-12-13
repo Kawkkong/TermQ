@@ -1580,6 +1580,10 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         const POPULAR_AUTODJ_POOL_TTL_MS = 24 * 60 * 60 * 1000;
         const AUTODJ_CUSTOM_PLAYLISTS_KEY = "termq_autodj_custom_playlists_v1";
         let autoDjCustomPlaylists = [];
+        let autoDjExcludedSongs = new Set();
+        function filterAutoDjExcludedSongs(items) {
+            return (items || []).filter(item => item && item.videoId && !autoDjExcludedSongs.has(String(item.videoId)));
+        }
         function normalizeAutoDjCustomPlaylists(value) {
             const entries = Array.isArray(value) ? value : Object.values(value || {}), seen = new Set();
             return entries.map(x => typeof x === "string" ? { id: x, title: x } : x).filter(x => {
@@ -1612,7 +1616,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 if (saved && Array.isArray(saved.items)) {
                     localPool = saved.items;
                     if (!forceRefresh && now - Number(saved.ts || 0) < POPULAR_AUTODJ_POOL_TTL_MS && hasHealthyPool(localPool)) {
-                        return localPool.filter(isAllowedAutoDjTrack);
+                        return filterAutoDjExcludedSongs(localPool.filter(isAllowedAutoDjTrack));
                     }
                 }
             } catch { }
@@ -1625,7 +1629,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                         localPool = saved.items;
                         if (!forceRefresh && getServerNow() - Number(saved.ts || 0) < POPULAR_AUTODJ_POOL_TTL_MS && hasHealthyPool(localPool)) {
                             safeSetStorage(POPULAR_AUTODJ_POOL_KEY, JSON.stringify({ ts: now, items: localPool }));
-                            return localPool.filter(isAllowedAutoDjTrack);
+                            return filterAutoDjExcludedSongs(localPool.filter(isAllowedAutoDjTrack));
                         }
                     }
                 } catch { }
@@ -1636,7 +1640,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             popularAutoDjPoolPromise = (async () => {
                 const ytKey = (window.TERMQ_YOUTUBE_API_KEY || "").trim();
                 if (!ytKey || ytKey.includes("ใส่_YOUTUBE_API_KEY")) {
-                    return localPool.filter(isAllowedAutoDjTrack);
+                    return filterAutoDjExcludedSongs(localPool.filter(isAllowedAutoDjTrack));
                 }
                 const merged = new Map();
                 const playlistIds = [...new Set([...autoDjCustomPlaylists.map(item => item.id), ...POPULAR_AUTODJ_PLAYLISTS])];
@@ -1716,9 +1720,9 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     const payload = { version: 11, ts: getServerNow(), items };
                     safeSetStorage(POPULAR_AUTODJ_POOL_KEY, JSON.stringify({ version: 11, ts: Date.now(), items }));
                     if (db) set(ref(db, "room/autoDjPopularPool"), payload).catch((err) => console.warn("[TermQ] Shared song pool save failed:", err));
-                    return items;
+                    return filterAutoDjExcludedSongs(items);
                 }
-                return localPool.filter(isAllowedAutoDjTrack);
+                return filterAutoDjExcludedSongs(localPool.filter(isAllowedAutoDjTrack));
             })();
             try {
                 return await popularAutoDjPoolPromise;
@@ -1877,7 +1881,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 loadPopularAutoDjSongPool(),
                 new Promise(resolve => setTimeout(() => resolve([]), 12000))
             ]);
-            const languagePool = popularPool.filter(isAllowedAutoDjTrack)
+            const languagePool = filterAutoDjExcludedSongs(popularPool).filter(isAllowedAutoDjTrack)
                 .filter((item) => detectTrackProfile(item.title, item.channel).lang === profile.lang);
             return reserveAutoDjShufflePick(languagePool, profile.lang, profile.genre, recentIds);
         }
@@ -3219,14 +3223,31 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         }
         async function persistAutoDjCustomPlaylists() {
             safeSetStorage(AUTODJ_CUSTOM_PLAYLISTS_KEY, JSON.stringify(autoDjCustomPlaylists));
-            if (db) await set(ref(db, "room/autoDjCustomPlaylists"), autoDjCustomPlaylists).catch(err => console.warn("[TermQ] Custom playlist save failed:", err));
+            if (db) await set(ref(db, "room/autoDjCustomPlaylists"), autoDjCustomPlaylists);
             await refreshAutoDjPoolAfterPlaylistChange();
         }
         async function removeAutoDjCustomPlaylist(id) { autoDjCustomPlaylists = autoDjCustomPlaylists.filter(x => x.id !== id); await persistAutoDjCustomPlaylists(); }
         async function addAutoDjCustomPlaylist(input) {
-            const id = parseYouTubePlaylistId(input); if (!id) { showKbToast("ลิงก์หรือ Playlist ID ไม่ถูกต้อง"); return false; }
+            const id = parseYouTubePlaylistId(input);
+            if (!id) { showKbToast("ลิงก์หรือ Playlist ID ไม่ถูกต้อง"); return false; }
             if (autoDjCustomPlaylists.some(x => x.id === id)) { showKbToast("เพิ่มเพลย์ลิสต์นี้ไว้แล้ว"); return false; }
-            autoDjCustomPlaylists.push({ id, title: id }); await persistAutoDjCustomPlaylists(); return true;
+            autoDjCustomPlaylists.push({ id, title: id });
+            try {
+                await persistAutoDjCustomPlaylists();
+                showKbToast("✓ เพิ่มเพลย์ลิสต์สำเร็จแล้ว");
+                return true;
+            } catch (error) {
+                autoDjCustomPlaylists = autoDjCustomPlaylists.filter(x => x.id !== id);
+                safeSetStorage(AUTODJ_CUSTOM_PLAYLISTS_KEY, JSON.stringify(autoDjCustomPlaylists));
+                renderAutoDjCustomPlaylistList();
+                throw error;
+            }
+        }
+        async function excludeAutoDjSong(videoId) {
+            const id = String(videoId || "").trim();
+            if (!/^[A-Za-z0-9_-]{11}$/.test(id)) throw new Error("Invalid video ID");
+            if (!db) throw new Error("Firebase unavailable");
+            await set(ref(db, "room/autoDjExcludedSongs/" + id), true);
         }
         function closeAutoDjPoolModal() {
             if (elAutoDjPoolModal) elAutoDjPoolModal.hidden = true;
@@ -3268,6 +3289,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 const channel = document.createElement("span");
                 channel.textContent = item.channel || "YouTube";
                 info.append(title, channel);
+                const actions = document.createElement("div");
+                actions.className = "autodj-pool-actions";
                 const add = document.createElement("button");
                 add.type = "button";
                 add.className = "btn btn-queue-sm autodj-pool-add";
@@ -3281,9 +3304,29 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     const ok = await enqueueTrack(item);
                     add.textContent = ok ? "เพิ่มแล้ว" : (isTrackAlreadyInRoom(item.videoId) ? "อยู่ในห้องแล้ว" : "+ ต่อคิว");
                     if (!ok) { add.dataset.duplicate = String(isTrackAlreadyInRoom(item.videoId)); add.disabled = isTrackAlreadyInRoom(item.videoId) || !canUserAddSong().ok; }
+                    if (ok) showKbToast("✓ เพิ่มเพลงลงคิวแล้ว");
                     refreshAutoDjPoolQuotaControls();
                 });
-                row.append(info, add);
+                const remove = document.createElement("button");
+                remove.type = "button";
+                remove.className = "btn btn-queue-sm autodj-pool-remove";
+                remove.textContent = "ลบออกจากคลัง";
+                remove.setAttribute("aria-label", "นำเพลงนี้ออกจากคลังสุ่มสำหรับทุกคน");
+                remove.addEventListener("click", async () => {
+                    remove.disabled = true;
+                    remove.textContent = "กำลังลบ…";
+                    try {
+                        await excludeAutoDjSong(item.videoId);
+                        showKbToast("นำเพลงออกจากคลังสุ่มของทุกคนแล้ว");
+                    } catch (error) {
+                        remove.disabled = false;
+                        remove.textContent = "ลบออกจากคลัง";
+                        showKbToast("ลบเพลงไม่สำเร็จ ลองอีกครั้ง");
+                        console.warn("[TermQ] Auto-DJ song exclusion failed:", error);
+                    }
+                });
+                actions.append(add, remove);
+                row.append(info, actions);
                 fragment.appendChild(row);
             }
             elAutoDjPoolList.appendChild(fragment);
@@ -4209,8 +4252,12 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             event.preventDefault(); if (!elAutoDjPlaylistInput || !elAutoDjPlaylistAddBtn) return;
             const value = elAutoDjPlaylistInput.value.trim(); if (!value) return;
             elAutoDjPlaylistAddBtn.disabled = true; elAutoDjPlaylistAddBtn.textContent = "กำลังเพิ่ม…";
-            try { if (await addAutoDjCustomPlaylist(value)) elAutoDjPlaylistInput.value = ""; }
-            catch (error) { showKbToast("เพิ่มเพลย์ลิสต์ไม่สำเร็จ"); console.warn(error); }
+            try {
+                if (await addAutoDjCustomPlaylist(value)) {
+                    elAutoDjPlaylistInput.value = "";
+                    elAutoDjPlaylistInput.blur();
+                }
+            } catch (error) { showKbToast("เพิ่มเพลย์ลิสต์ไม่สำเร็จ"); console.warn(error); }
             finally { elAutoDjPlaylistAddBtn.disabled = false; elAutoDjPlaylistAddBtn.textContent = "+ เพิ่มเพลย์ลิสต์"; }
         });
         elAutoDjPoolModal?.addEventListener("click", (event) => {
@@ -4305,6 +4352,15 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             }, handleFirebaseListenerError(".info/serverTimeOffset"));
 
             subscribeTodayChat();
+
+            // Shared song exclusions: one person's removal updates the Auto-DJ pool for everyone.
+            onValue(ref(db, "room/autoDjExcludedSongs"), snap => {
+                const raw = snap.val() || {};
+                autoDjExcludedSongs = new Set(Object.keys(raw).filter(id => raw[id] === true));
+                autoDjPoolItems = filterAutoDjExcludedSongs(autoDjPoolItems);
+                refreshAutoDjShuffleBagsForPool(autoDjPoolItems).catch(err => console.warn("[TermQ] Excluded-song shuffle refresh failed:", err));
+                renderAutoDjPoolList();
+            }, handleFirebaseListenerError("room/autoDjExcludedSongs"));
 
             // Recover immediately after Firebase reconnects (mobile network changes / sleep-wake).
             onValue(ref(db, "room/autoDjCustomPlaylists"), snap => {
