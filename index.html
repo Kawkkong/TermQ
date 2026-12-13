@@ -3105,10 +3105,11 @@
         const SHORT_TITLE_RE = /(#shorts?\b|\bshorts\b|\byoutube\s*shorts\b)/i;
         const LONG_TRACK_TITLE_RE = /(\b\d+\s*(hr|hrs|hour|hours)\b|\bfull\s*album\b|\bplaylist\b|\bnonstop\b|\bnon-stop\b|\bcompilation\b|รวมเพลง|ฟังยาว|ต่อเนื่อง|ยาวๆ|ทั้งอัลบั้ม|เมดเลย์|medley)/i;
         const AUTO_DJ_LIVE_RE = /(\blive\b|\blivestream\b|\blive\s*stream\b|\bstreaming\s*now\b|\bradio\b|\b24\s*\/\s*7\b|\bconcert\b|\blive\s*session\b|\bperformance\b|ไลฟ์|ถ่ายทอดสด|เพลงสด|คอนเสิร์ต|ร้องสด)/i;
-        // ไม่เอาเพลงที่ระบุว่าเป็นเพลงสร้างด้วย AI หรือ AI cover
-        const AUTO_DJ_AI_RE = /(\bai\s*(music|song|generated|cover)\b|\b(ai[- ]generated|generated\s+by\s+ai|made\s+with\s+ai)\b|\b(suno|udio|aiva)\b|\bai\s+cover\b|เพลง\s*ai|เอไอ|สร้างด้วย\s*ai|ปัญญาประดิษฐ์)/i;
-        // ช่องที่ระบุว่ามีป้าย AI บน YouTube แต่ API ไม่ส่งป้ายดังกล่าวมาให้
-        const AUTO_DJ_AI_CHANNEL_BLOCK_RE = /meowx/i;
+        // กรองเพลง AI จากชื่อคลิป คำอธิบาย และแท็ก ทั้งไทยและอังกฤษ
+        const AUTO_DJ_AI_RE = /(\bai\s*[-_/]?\s*(music|song|songs|track|generated|cover|version|voice|vocal|vocals|singer|artist|remix|band|beat|beats)\b|\b(ai[- ]generated|generated\s+(by|with)\s+ai|made\s+(by|with)\s+ai|created\s+(by|with)\s+ai|composed\s+(by|with)\s+ai)\b|\b(suno(\s*ai)?|udio(\s*ai)?|aiva|riffusion|boomy|mubert|soundraw|beatoven|elevenlabs|rvc\s*cover|synthetic\s*(media|voice|music))\b|(\[|\(|\||#)\s*ai\s*(\]|\)|$|\s)|#(aimusic|aisong|aicover|aigenerated|sunoai|suno|udio)\b|เพลง\s*(จาก\s*)?ai|ดนตรี\s*ai|เสียง\s*ai|เอไอ|สร้าง(ขึ้น)?ด้วย\s*ai|ทำด้วย\s*ai|แต่งด้วย\s*ai|คัฟเวอร์\s*ai|ใช้\s*ai\s*(สร้าง|แต่ง|ทำ|ร้อง)|ปัญญาประดิษฐ์)/i;
+        // บล็อก MEOWX แม้เปลี่ยนรูปแบบการเขียนชื่อช่อง และบล็อกช่อง AI ที่ระบุชัด
+        const AUTO_DJ_AI_CHANNEL_BLOCK_RE = /(meow[\s._-]*x|\bai\s*(music|song|songs|cover|covers|records|studio)\b)/i;
+        const AUTO_DJ_BLOCKED_CHANNEL_IDS = new Set([]);
 
         // ตรวจจับว่าเป็นคอมพิวเตอร์หรือไม่ (คอมใช้โหมดปกติจัดเต็มโดยอัตโนมัติ, มือถือเริ่มที่ประหยัดแบต)
         const isAndroidDevice = /Android/i.test(navigator.userAgent || "");
@@ -3876,11 +3877,19 @@
 
         function isAllowedAutoDjTrack(item) {
             if (!item || !item.videoId) return false;
-            const searchableText = `${item.title || ""} ${item.channel || ""}`;
-            if (SHORT_TITLE_RE.test(searchableText)) return false;
-            if (LONG_TRACK_TITLE_RE.test(searchableText)) return false;
-            if (AUTO_DJ_LIVE_RE.test(searchableText)) return false;
-            if (AUTO_DJ_AI_RE.test(searchableText) || AUTO_DJ_AI_CHANNEL_BLOCK_RE.test(item.channel || "")) return false;
+            if (item.containsSyntheticMedia) return false;
+            if (item.channelId && AUTO_DJ_BLOCKED_CHANNEL_IDS.has(item.channelId)) return false;
+            const title = item.title || "";
+            const channel = item.channel || "";
+            const description = item.description || "";
+            const tags = Array.isArray(item.tags) ? item.tags.join(" ") : (item.tags || "");
+            const basicText = `${title} ${channel}`;
+            const fullText = `${title} ${channel} ${description} ${tags}`;
+            if (SHORT_TITLE_RE.test(basicText)) return false;
+            if (LONG_TRACK_TITLE_RE.test(basicText)) return false;
+            if (AUTO_DJ_LIVE_RE.test(basicText)) return false;
+            if (AUTO_DJ_AI_CHANNEL_BLOCK_RE.test(channel) || AUTO_DJ_AI_CHANNEL_BLOCK_RE.test(title)) return false;
+            if (AUTO_DJ_AI_RE.test(fullText)) return false;
             if (typeof item.durationSec === "number" && item.durationSec > 0) {
                 return item.durationSec >= MIN_AUTODJ_DURATION_SEC && item.durationSec <= MAX_AUTODJ_DURATION_SEC;
             }
@@ -4464,8 +4473,8 @@
                 const batch = ids.slice(i, i + 50);
                 try {
                     const url = new URL("https://www.googleapis.com/youtube/v3/videos");
-                    // ดึงชื่อช่องจากข้อมูลวิดีโอจริง ไม่พึ่งชื่อเจ้าของ Playlist
-                    url.searchParams.set("part", "snippet,status");
+                    // ดึง metadata ทั้งหมดใน request เดิม รวม description, tags และ duration
+                    url.searchParams.set("part", "snippet,status,contentDetails");
                     url.searchParams.set("id", batch.join(","));
                     url.searchParams.set("key", ytKey);
                     const response = await fetch(url.toString());
@@ -4477,8 +4486,12 @@
                     for (const video of (data.items || [])) {
                         map[video.id] = {
                             containsSyntheticMedia: Boolean(video.status && video.status.containsSyntheticMedia),
-                            channelTitle: video.snippet?.channelTitle || "",
-                            title: video.snippet?.title || ""
+                            channelId: video.snippet?.channelId || "",
+                            channelTitle: decodeHtmlEntities(video.snippet?.channelTitle || ""),
+                            title: decodeHtmlEntities(video.snippet?.title || ""),
+                            description: decodeHtmlEntities(video.snippet?.description || ""),
+                            tags: Array.isArray(video.snippet?.tags) ? video.snippet.tags : [],
+                            durationSec: parseIsoDurationToSec(video.contentDetails?.duration)
                         };
                     }
                 } catch (error) {
@@ -4613,7 +4626,7 @@
             "Billkin official songs playlist",
             "Tattoo Colour official songs playlist"
         ];
-        const POPULAR_AUTODJ_POOL_KEY = "termq_popular_autodj_pool_v8";
+        const POPULAR_AUTODJ_POOL_KEY = "termq_popular_autodj_pool_v9";
         const POPULAR_AUTODJ_POOL_TTL_MS = 24 * 60 * 60 * 1000;
         const POPULAR_AUTODJ_POOL_LIMIT = 300;
         let popularAutoDjPoolPromise = null;
@@ -4643,7 +4656,7 @@
                 try {
                     const snap = await get(ref(db, "room/autoDjPopularPool"));
                     const saved = snap.val();
-                    if (saved && saved.version === 8 && Array.isArray(saved.items)) {
+                    if (saved && saved.version === 9 && Array.isArray(saved.items)) {
                         localPool = saved.items;
                         if (!forceRefresh && getServerNow() - Number(saved.ts || 0) < POPULAR_AUTODJ_POOL_TTL_MS && hasHealthyPool(localPool)) {
                             safeSetStorage(POPULAR_AUTODJ_POOL_KEY, JSON.stringify({ ts: now, items: localPool }));
@@ -4703,24 +4716,37 @@
                 }
                 let items = Array.from(merged.values()).slice(0, POPULAR_AUTODJ_POOL_LIMIT);
                 if (items.length) {
-                    // กรองเพลงที่เจ้าของวิดีโอแจ้ง YouTube ว่ามีเนื้อหาสังเคราะห์/AI
+                    // กรองจาก metadata ของวิดีโอจริง: ช่อง, channel ID, description, tags, AI disclosure และความยาว
                     const aiDisclosureMap = await fetchVideoAiDisclosureMap(items.map((item) => item.videoId));
                     items = items.filter((item) => {
                         const meta = aiDisclosureMap[item.videoId];
-                        // ถ้ายืนยันชื่อช่องจริงจาก YouTube ไม่ได้ ให้ตัดออก ไม่ใช้ชื่อจาก Playlist แทน
+                        // หาก API ยืนยันข้อมูลวิดีโอไม่ได้ ให้ตัดออก (fail closed)
                         if (!meta?.channelTitle) return false;
-                        const actualChannel = meta.channelTitle;
-                        const actualTitle = meta.title || item.title || "";
-                        return !meta.containsSyntheticMedia
-                            && !AUTO_DJ_AI_CHANNEL_BLOCK_RE.test(actualChannel)
-                            && !AUTO_DJ_AI_CHANNEL_BLOCK_RE.test(item.channel || "")
-                            && !AUTO_DJ_AI_RE.test(actualTitle + " " + actualChannel);
+                        const enriched = {
+                            ...item,
+                            title: meta.title || item.title || "",
+                            channel: meta.channelTitle,
+                            channelId: meta.channelId || "",
+                            description: meta.description || "",
+                            tags: meta.tags || [],
+                            containsSyntheticMedia: meta.containsSyntheticMedia,
+                            durationSec: meta.durationSec ?? item.durationSec ?? null
+                        };
+                        // เช็กทั้งชื่อช่องจริงและชื่อช่องที่ติดมากับ Playlist
+                        if (AUTO_DJ_AI_CHANNEL_BLOCK_RE.test(item.channel || "")) return false;
+                        return isAllowedAutoDjTrack(enriched);
                     }).map((item) => {
                         const meta = aiDisclosureMap[item.videoId];
-                        return meta?.channelTitle ? { ...item, channel: meta.channelTitle } : item;
+                        return {
+                            videoId: item.videoId,
+                            title: meta?.title || item.title,
+                            channel: meta?.channelTitle || item.channel,
+                            channelId: meta?.channelId || "",
+                            ...(typeof meta?.durationSec === "number" ? { durationSec: meta.durationSec } : {})
+                        };
                     });
-                    const payload = { version: 8, ts: getServerNow(), items };
-                    safeSetStorage(POPULAR_AUTODJ_POOL_KEY, JSON.stringify({ version: 8, ts: Date.now(), items }));
+                    const payload = { version: 9, ts: getServerNow(), items };
+                    safeSetStorage(POPULAR_AUTODJ_POOL_KEY, JSON.stringify({ version: 9, ts: Date.now(), items }));
                     if (db) set(ref(db, "room/autoDjPopularPool"), payload).catch((err) => console.warn("[TermQ] Shared song pool save failed:", err));
                     return items;
                 }
