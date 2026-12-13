@@ -164,7 +164,7 @@
             position: absolute;
             inset: -28%;
             pointer-events: none;
-            opacity: 0;
+            opacity: var(--music-aura-opacity, 0.72);
             background:
                 linear-gradient(115deg,
                     rgba(255, 55, 115, 0.25) 0%,
@@ -1210,6 +1210,29 @@
             font-weight: 600;
             color: var(--muted);
         }
+
+        /* Shared song timeline: every room member can seek together */
+        .song-seek-control {
+            width: 100%; display: flex; flex-direction: column; gap: 4px; padding: 2px 4px 8px;
+        }
+        .song-seek-times {
+            display: flex; justify-content: space-between; color: var(--muted); font-size: 11px;
+            font-weight: 800; font-variant-numeric: tabular-nums;
+        }
+        .song-seek-slider {
+            -webkit-appearance: none; appearance: none; width: 100%; height: 7px; border-radius: 99px;
+            outline: none; cursor: pointer; touch-action: pan-y;
+            background: linear-gradient(90deg, #ff4f9a 0%, #a855f7 var(--seek-pct, 0%), rgba(139,124,255,.2) var(--seek-pct, 0%), rgba(139,124,255,.2) 100%);
+        }
+        .song-seek-slider::-webkit-slider-thumb {
+            -webkit-appearance: none; width: 17px; height: 17px; border-radius: 50%;
+            background: #fff; border: 3px solid #d946ef; box-shadow: 0 1px 10px rgba(217,70,239,.42);
+        }
+        .song-seek-slider::-moz-range-thumb {
+            width: 17px; height: 17px; border-radius: 50%;
+            background: #fff; border: 3px solid #d946ef; box-shadow: 0 1px 10px rgba(217,70,239,.42);
+        }
+        .song-seek-slider:disabled { opacity: .45; cursor: not-allowed; }
 
         /* In-Web Volume Control Bar */
         .volume-control-pill {
@@ -2713,6 +2736,7 @@
         let ownerInitialSyncedInstance = null;
         let isAdvancing = false;
         let consecutiveOverlengthSkips = 0;
+        let isSeekingTimeline = false;
 
         // Adaptive Sync Runtime State
         let syncTimerId = null;
@@ -2980,13 +3004,63 @@
             }
         }
 
+        function updateSeekTimeline(previewSec) {
+            const slider = document.getElementById("song-seek-slider");
+            const currentLabel = document.getElementById("song-seek-current");
+            const durationLabel = document.getElementById("song-seek-duration");
+            if (!slider || !currentLabel || !durationLabel) return;
+            const duration = ytPlayer && ytPlayerReady && typeof ytPlayer.getDuration === "function"
+                ? Number(ytPlayer.getDuration()) : 0;
+            const current = Number.isFinite(previewSec)
+                ? previewSec
+                : (ytPlayer && ytPlayerReady && typeof ytPlayer.getCurrentTime === "function"
+                    ? Number(ytPlayer.getCurrentTime()) : getTargetPlaybackSec(state.nowPlaying));
+            if (!(duration > 0)) {
+                slider.max = "100";
+                slider.value = "0";
+                slider.disabled = true;
+                currentLabel.textContent = formatTime(current);
+                durationLabel.textContent = "--:--";
+                slider.style.setProperty("--seek-pct", "0%");
+                return;
+            }
+            const safeCurrent = Math.max(0, Math.min(duration, current || 0));
+            slider.max = String(Math.floor(duration));
+            slider.value = String(Math.floor(safeCurrent));
+            slider.disabled = false;
+            currentLabel.textContent = formatTime(safeCurrent);
+            durationLabel.textContent = formatTime(duration);
+            slider.style.setProperty("--seek-pct", `${(safeCurrent / duration) * 100}%`);
+        }
+
+        async function commitSharedSeek(positionSec) {
+            if (!state.nowPlaying || !ytPlayer || !ytPlayerReady || !db) return;
+            const track = state.nowPlaying;
+            const duration = typeof ytPlayer.getDuration === "function" ? Number(ytPlayer.getDuration()) : 0;
+            const target = Math.max(0, Math.min(duration > 0 ? duration : Number(positionSec), Number(positionSec) || 0));
+            try {
+                ytPlayer.seekTo(target, true);
+                await set(ref(db, "room/nowPlaying"), {
+                    ...track,
+                    basePosition: target,
+                    updatedAt: getServerNow()
+                });
+                showKbToast(`⏩ ข้ามไปที่ ${formatTime(target)} แล้ว`);
+            } catch (err) {
+                console.warn("[TermQ] Shared seek failed:", err);
+                showKbToast("เลื่อนเวลาไม่สำเร็จ ลองอีกครั้ง");
+            }
+            updateSeekTimeline(target);
+            scheduleNextSyncTick();
+        }
+
         function updatePulseState() {
             const wrap = document.getElementById("player-stage-wrap");
             const track = state.nowPlaying;
             const root = document.documentElement;
             if (!track) {
                 if (wrap) wrap.classList.remove("is-pulsing");
-                root.style.setProperty("--music-aura-opacity", "0");
+                root.style.setProperty("--music-aura-opacity", state.perfMode === "normal" ? "0.72" : "0");
                 return;
             }
             const profile = detectTrackProfile(track.title, track.channel);
@@ -3002,8 +3076,8 @@
             root.style.setProperty("--music-aura-b", `hsla(${(hue + 115) % 360}, 92%, 64%, 0.28)`);
             root.style.setProperty("--music-aura-c", `hsla(${(hue + 225) % 360}, 95%, 68%, 0.25)`);
 
-            const active = state.perfMode === "normal" && Boolean(track.isPlaying);
-            root.style.setProperty("--music-aura-opacity", active ? "1" : "0");
+            const active = state.perfMode === "normal";
+            root.style.setProperty("--music-aura-opacity", active ? "0.78" : "0");
             if (wrap) wrap.classList.toggle("is-pulsing", active);
         }
 
@@ -4617,6 +4691,13 @@
           </div>
         </div>
 
+        <div class="song-seek-control" aria-label="แถบเลื่อนเวลาเพลง">
+          <div class="song-seek-times">
+            <span id="song-seek-current">0:00</span>
+            <span id="song-seek-duration">--:--</span>
+          </div>
+          <input type="range" id="song-seek-slider" class="song-seek-slider" min="0" max="100" value="0" step="1" aria-label="เลือกช่วงเวลาเพลง">
+        </div>
         <div class="np-meta-block">
           <div class="np-title-row">
             <h3 class="np-title" id="np-title">${escapeHtml(track.title)}</h3>
@@ -4654,6 +4735,23 @@
             const elVolMute = document.getElementById("volume-mute-btn");
             const elVolSlider = document.getElementById("volume-slider");
             const elQualitySelect = document.getElementById("quality-select");
+
+            const seekSlider = document.getElementById("song-seek-slider");
+            if (seekSlider) {
+                seekSlider.addEventListener("pointerdown", () => { isSeekingTimeline = true; });
+                seekSlider.addEventListener("input", (e) => {
+                    isSeekingTimeline = true;
+                    updateSeekTimeline(Number(e.target.value));
+                });
+                seekSlider.addEventListener("change", async (e) => {
+                    const target = Number(e.target.value);
+                    isSeekingTimeline = false;
+                    await commitSharedSeek(target);
+                });
+                seekSlider.addEventListener("pointerup", () => { isSeekingTimeline = false; });
+                seekSlider.addEventListener("pointercancel", () => { isSeekingTimeline = false; });
+            }
+            updateSeekTimeline();
 
             elVolMute.addEventListener("click", () => {
                 audioUnlocked = true;
@@ -5316,6 +5414,11 @@
             }
             scheduleNextSyncTick();
         });
+
+        // Keep the shared song timeline responsive without rebuilding the player.
+        setInterval(() => {
+            if (!document.hidden && !isSeekingTimeline) updateSeekTimeline();
+        }, 500);
 
         // เช็ครีเซ็ตแชทเที่ยงคืนแบบเบา ๆ ทุก 30 วินาที
         setInterval(() => {
