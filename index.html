@@ -5033,8 +5033,11 @@
                 writeSharedSearchCache(qKey, items);
                 elCatalogLabel.textContent = `ผลการค้นหาจาก YouTube (${items.length}) — ใช้ ↑↓ เลือกแล้วกด Enter ต่อคิว`;
                 renderSearchItems(items, check.ok);
-            } catch {
-                elCatalogLabel.textContent = "ค้นหาไม่สำเร็จ (กด 2 วางลิงก์ได้ฟรีตลอด)";
+            } catch (err) {
+                console.error("TermQ YouTube search failed:", err);
+                elCatalogLabel.textContent = "ค้นหาไม่สำเร็จ — ตรวจสอบอินเทอร์เน็ตหรือ YouTube API Key แล้วลองอีกครั้ง";
+                currentSearchItems = [];
+                elSearchResults.innerHTML = '<li style="padding:8px;color:var(--muted);">เชื่อมต่อ YouTube ไม่สำเร็จ กรุณาลองใหม่</li>';
             }
         }
 
@@ -5099,7 +5102,7 @@
             <p class="search-title">${escapeHtml(item.title)}</p>
             <p class="search-meta">${escapeHtml(item.channel)}</p>
           </div>
-          <button type="button" class="btn btn-primary btn-queue-sm" title="${canAdd ? "เพิ่มเพลงเข้าคิว" : "ตรวจสอบโควตาเมื่อกด"}>+ ต่อคิว</button>
+          <button type="button" class="btn btn-primary btn-queue-sm" title="${canAdd ? "เพิ่มเพลงเข้าคิว" : "ตรวจสอบโควตาเมื่อกด"}">+ ต่อคิว</button>
         `;
                 li.addEventListener("mouseenter", () => {
                     selectedSearchIndex = idx;
