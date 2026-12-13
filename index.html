@@ -4504,6 +4504,104 @@
             return items;
         }
 
+        // Popular Playlist Song Pool: ใช้ playlistItems.list แทน search.list ตอนเพลงจบ
+        const POPULAR_AUTODJ_PLAYLISTS = [
+            "PLFgquLnL59alCl_2TQvOiD5Vgm1hCaGSI", // Popular Music Videos
+            "PL4fGSI1pDJn5kI81J1fYWK5eZRl1zJ5kM"  // Top 100 Music Videos Global
+        ];
+        const POPULAR_AUTODJ_POOL_KEY = "termq_popular_autodj_pool_v1";
+        const POPULAR_AUTODJ_POOL_TTL_MS = 24 * 60 * 60 * 1000;
+        const POPULAR_AUTODJ_POOL_LIMIT = 300;
+        let popularAutoDjPoolPromise = null;
+
+        async function loadPopularAutoDjSongPool(forceRefresh = false) {
+            const now = Date.now();
+            let localPool = [];
+            try {
+                const raw = safeGetStorage(POPULAR_AUTODJ_POOL_KEY);
+                const saved = raw ? JSON.parse(raw) : null;
+                if (saved && Array.isArray(saved.items)) {
+                    localPool = saved.items;
+                    if (!forceRefresh && now - Number(saved.ts || 0) < POPULAR_AUTODJ_POOL_TTL_MS && localPool.length) {
+                        return localPool.filter(isAllowedAutoDjTrack);
+                    }
+                }
+            } catch { }
+
+            if (db) {
+                try {
+                    const snap = await get(ref(db, "room/autoDjPopularPool"));
+                    const saved = snap.val();
+                    if (saved && Array.isArray(saved.items)) {
+                        localPool = saved.items;
+                        if (!forceRefresh && getServerNow() - Number(saved.ts || 0) < POPULAR_AUTODJ_POOL_TTL_MS && localPool.length) {
+                            safeSetStorage(POPULAR_AUTODJ_POOL_KEY, JSON.stringify({ ts: now, items: localPool }));
+                            return localPool.filter(isAllowedAutoDjTrack);
+                        }
+                    }
+                } catch { }
+            }
+            if (popularAutoDjPoolPromise) return popularAutoDjPoolPromise;
+
+            popularAutoDjPoolPromise = (async () => {
+                const ytKey = (window.TERMQ_YOUTUBE_API_KEY || "").trim();
+                if (!ytKey || ytKey.includes("ใส่_YOUTUBE_API_KEY")) {
+                    return localPool.filter(isAllowedAutoDjTrack);
+                }
+                const merged = new Map();
+                for (const playlistId of POPULAR_AUTODJ_PLAYLISTS) {
+                    let pageToken = "";
+                    for (let page = 0; page < 4 && merged.size < POPULAR_AUTODJ_POOL_LIMIT; page++) {
+                        const url = new URL("https://www.googleapis.com/youtube/v3/playlistItems");
+                        url.searchParams.set("part", "snippet");
+                        url.searchParams.set("playlistId", playlistId);
+                        url.searchParams.set("maxResults", "50");
+                        url.searchParams.set("key", ytKey);
+                        if (pageToken) url.searchParams.set("pageToken", pageToken);
+                        try {
+                            const response = await fetch(url.toString());
+                            if (!response.ok) {
+                                const detail = await response.json().catch(() => ({}));
+                                console.warn("[TermQ] Popular playlist fetch failed:", response.status, detail?.error?.errors?.[0]?.reason || "");
+                                break;
+                            }
+                            const data = await response.json();
+                            for (const entry of (data.items || [])) {
+                                const snippet = entry.snippet || {};
+                                const videoId = snippet.resourceId?.videoId;
+                                if (!videoId || merged.has(videoId)) continue;
+                                const item = {
+                                    videoId,
+                                    title: decodeHtmlEntities(snippet.title || ""),
+                                    channel: decodeHtmlEntities(snippet.videoOwnerChannelTitle || snippet.channelTitle || "YouTube")
+                                };
+                                if (isAllowedAutoDjTrack(item)) merged.set(videoId, item);
+                                if (merged.size >= POPULAR_AUTODJ_POOL_LIMIT) break;
+                            }
+                            pageToken = data.nextPageToken || "";
+                            if (!pageToken) break;
+                        } catch (error) {
+                            console.warn("[TermQ] Popular playlist network error:", error);
+                            break;
+                        }
+                    }
+                }
+                const items = Array.from(merged.values()).slice(0, POPULAR_AUTODJ_POOL_LIMIT);
+                if (items.length) {
+                    const payload = { ts: getServerNow(), items };
+                    safeSetStorage(POPULAR_AUTODJ_POOL_KEY, JSON.stringify({ ts: Date.now(), items }));
+                    if (db) set(ref(db, "room/autoDjPopularPool"), payload).catch((err) => console.warn("[TermQ] Shared song pool save failed:", err));
+                    return items;
+                }
+                return localPool.filter(isAllowedAutoDjTrack);
+            })();
+            try {
+                return await popularAutoDjPoolPromise;
+            } finally {
+                popularAutoDjPoolPromise = null;
+            }
+        }
+
         // Auto-DJ: สุ่มเพลงภาษาและแนวเดียวกัน, ตัด Live/Short และห้ามเล่นซ้ำเพลงที่เคยอยู่ในประวัติห้อง
         async function pickAutoDjTrack(finishedTrack) {
             const profile = detectTrackProfile(finishedTrack.title, finishedTrack.channel);
@@ -4513,6 +4611,17 @@
                 finishedTrack.videoId
             ]);
             const pickRandom = (arr) => arr[Math.floor(Math.random() * arr.length)];
+            // เลือกจากคลังเพลงยอดนิยมที่เตรียมไว้ก่อน ไม่เรียก Search API ทุกครั้งที่เพลงจบ
+            let popularPool = await loadPopularAutoDjSongPool();
+            let popularFresh = popularPool.filter(isAllowedAutoDjTrack).filter((it) => !recentIds.has(it.videoId));
+            if (popularFresh.length) {
+                return pickRandom(popularFresh);
+            }
+            const popularRepeat = popularPool.filter(isAllowedAutoDjTrack).filter((it) => it.videoId !== finishedTrack.videoId);
+            if (popularRepeat.length) {
+                console.warn("[TermQ] Popular song pool exhausted; cycling through the pool again.");
+                return pickRandom(popularRepeat);
+            }
             const queries = buildAutoDjQueries(profile.lang, profile.genre, finishedTrack);
             const orders = ["relevance", "viewCount", "date"];
             const uniqueById = (items) => Array.from(new Map(items.filter((it) => it && it.videoId).map((it) => [it.videoId, it])).values());
