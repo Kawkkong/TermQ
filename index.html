@@ -6518,8 +6518,8 @@
             if(!autoDjCustomPlaylists.length){const hint=document.createElement("small");hint.className="autodj-pool-summary";hint.textContent="ยังไม่มีเพลย์ลิสต์ที่เพิ่มเอง";elAutoDjCustomPlaylists.append(hint);}
         }
         async function refreshAutoDjPoolAfterPlaylistChange(){
-            popularAutoDjPoolPromise=null;safeSetStorage(POPULAR_AUTODJ_POOL_KEY,JSON.stringify({version:9,ts:0,items:[]}));
-            if(db)await set(ref(db,"room/autoDjPopularPool"),{version:9,ts:0,items:[]}).catch(()=>{});
+            popularAutoDjPoolPromise=null;safeSetStorage(POPULAR_AUTODJ_POOL_KEY,JSON.stringify({version:10,ts:0,items:[]}));
+            if(db)await set(ref(db,"room/autoDjPopularPool"),{version:10,ts:0,items:[]}).catch(()=>{});
             autoDjPoolItems=await loadPopularAutoDjSongPool(true);
             await refreshAutoDjShuffleBagsForPool(autoDjPoolItems);
             renderAutoDjCustomPlaylistList();renderAutoDjPoolList();
