@@ -117,13 +117,16 @@
             pointer-events: none;
             overflow: hidden;
             background: var(--bg-mid);
+            isolation: isolate;
+            transform: translateZ(0);
+            backface-visibility: hidden;
         }
 
         /* Dark theme: a separate neon aurora pattern, animated in normal mode */
         :root[data-theme="dark"] .bg-backdrop::before {
             content: "";
             position: absolute;
-            inset: -30%;
+            inset: -65%;
             background:
                 conic-gradient(from 25deg at 50% 50%, rgba(40, 210, 255, .20), rgba(120, 70, 255, .24), rgba(255, 55, 160, .22), rgba(20, 220, 190, .20), rgba(40, 210, 255, .20)),
                 radial-gradient(ellipse at 16% 30%, rgba(35, 110, 255, .38), transparent 44%),
@@ -171,7 +174,7 @@
         :root:not([data-theme="dark"]) .bg-backdrop::before {
             content: "";
             position: absolute;
-            inset: -28%;
+            inset: -65%;
             background:
                 conic-gradient(from 0deg at 50% 50%, rgba(255, 72, 145, .30), rgba(255, 170, 45, .28), rgba(255, 235, 70, .24), rgba(55, 220, 155, .28), rgba(45, 175, 255, .30), rgba(145, 95, 255, .30), rgba(255, 72, 145, .30)),
                 radial-gradient(ellipse at 18% 25%, rgba(255, 50, 130, .48), transparent 42%),
@@ -3959,11 +3962,11 @@
 
 /* 2. Live 60fps GPU-Composited Vivid Aurora Background (ALL platforms in Normal mode) */
 .bg-backdrop {
-    contain: strict;
+    contain: none !important;
 }
 
 :root:not([data-theme="dark"]) .bg-backdrop::before {
-    inset: -35% !important;
+    inset: -65% !important;
     background:
         linear-gradient(125deg,
             color-mix(in srgb, var(--artwork-color-a, #ff3d91) 42%, transparent) 0%,
@@ -3980,7 +3983,7 @@
 }
 
 :root[data-theme="dark"] .bg-backdrop::before {
-    inset: -35% !important;
+    inset: -65% !important;
     background:
         linear-gradient(125deg,
             color-mix(in srgb, var(--artwork-color-c, #9635ff) 38%, transparent) 0%,
