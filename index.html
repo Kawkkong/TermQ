@@ -3084,7 +3084,6 @@
                     <div class="section-header-row np-heading-row" style="margin-bottom:0;">
                         <h2 class="section-header">กำลังเล่นอยู่</h2>
                         <div class="np-heading-actions">
-                            <select class="ambient-mode-select" id="ambient-mode-select" aria-label="รูปแบบแสงพื้นหลัง"><option value="auto" selected>อัตโนมัติ</option><option value="pop">Pop</option><option value="rock">Rock</option><option value="chill">Chill</option><option value="dance">Dance</option><option value="lukthung">ลูกทุ่ง</option></select>
                             <button type="button" class="sync-indicator-btn" id="manual-sync-btn" title="กำลังตรวจสอบการซิงก์" aria-label="กำลังตรวจสอบการซิงก์"><span class="sync-dot checking" id="sync-dot" aria-hidden="true"></span><span class="sr-only" id="sync-status">กำลังตรวจสอบ</span></button>
                         </div>
                     </div>
@@ -3409,9 +3408,6 @@
             ? savedPerf
             : (isDesktopDevice ? "normal" : "battery");
         const savedQuality = safeGetStorage("termq_quality") || "default";
-
-        let selectedAmbientFxMode = safeGetStorage("termq_ambient_fx") || "auto";
-        if (!["auto", "pop", "rock", "chill", "dance", "lukthung"].includes(selectedAmbientFxMode)) selectedAmbientFxMode = "auto";
 
         const state = {
             currentUser: safeGetStorage("termq_nickname"),
@@ -4945,7 +4941,7 @@
         function parseYouTubePlaylistId(input) {
             const value=String(input||"").trim();
             if(/^[A-Za-z0-9_-]{10,}$/.test(value))return value;
-            try{const url=new URL(value);if(!/(^|\\.)youtube\\.com$/i.test(url.hostname)&&!/(^|\\.)youtube-nocookie\\.com$/i.test(url.hostname))return "";const id=url.searchParams.get("list")||"";return /^[A-Za-z0-9_-]{10,}$/.test(id)?id:"";}catch{return "";}
+            try{const url=new URL(value);if(!/(^|\.)youtube\.com$/i.test(url.hostname)&&!/(^|\.)youtube-nocookie\.com$/i.test(url.hostname))return "";const id=url.searchParams.get("list")||"";return /^[A-Za-z0-9_-]{10,}$/.test(id)?id:"";}catch{return "";}
         }
         try{autoDjCustomPlaylists=normalizeAutoDjCustomPlaylists(JSON.parse(safeGetStorage(AUTODJ_CUSTOM_PLAYLISTS_KEY)||"[]"));}catch{autoDjCustomPlaylists=[];}
         const POPULAR_AUTODJ_POOL_LIMIT = 300;
@@ -6481,7 +6477,7 @@
             elAutoDjPoolQuota.hidden=check.ok;elAutoDjPoolQuota.classList.toggle("is-locked",!check.ok);
             elAutoDjPoolQuota.textContent=cooling?`ติดคูลดาวน์ รออีก ${remaining.toLocaleString("th-TH")} วินาที`:full?`โควตาเต็มแล้ว (${Number(rec.usedInCycle||0)}/${MAX_QUOTA} เพลง) — รอเพลงในคิวเล่นจบก่อน`:check.ok?"":check.reason;
             if(elAutoDjPoolList)elAutoDjPoolList.querySelectorAll(".autodj-pool-add").forEach(btn=>{
-                const duplicate=btn.dataset.duplicate==="true";btn.disabled=duplicate||!check.ok;
+                const duplicate=isTrackAlreadyInRoom(btn.dataset.videoId);btn.dataset.duplicate=String(duplicate);btn.disabled=duplicate||!check.ok;
                 btn.textContent=duplicate?"อยู่ในห้องแล้ว":cooling?`รอ ${remaining} วิ`:full?"โควตาเต็ม":check.ok?"+ ต่อคิว":"ไม่พร้อม";
             });
         }
@@ -6558,6 +6554,7 @@
                 add.type = "button";
                 add.className = "btn btn-queue-sm autodj-pool-add";
                 add.dataset.duplicate=String(isTrackAlreadyInRoom(item.videoId));
+                add.dataset.videoId=String(item.videoId);
                 add.textContent = isTrackAlreadyInRoom(item.videoId) ? "อยู่ในห้องแล้ว" : "+ ต่อคิว";
                 add.disabled = isTrackAlreadyInRoom(item.videoId) || !canUserAddSong().ok;
                 add.addEventListener("click", async () => {
@@ -6657,6 +6654,7 @@
             if (!track) {
                 clearTimeout(unmuteCheckTimer);resetSyncRuntime();initialPrecisionSeekInstanceId=null;currentPlayerOwnerMode=null;
                 if(document.getElementById("yt-player-host")){
+                    if(ytPlayer&&ytPlayerReady){try{ytPlayer.pauseVideo();}catch{}}
                     updatePulseState();const titleEl=document.getElementById("np-title");if(titleEl)titleEl.textContent="กำลังรอเพลงถัดไป…";
                     const loading=document.getElementById("player-transition-loading");if(loading)loading.hidden=false;
                     const shield=document.getElementById("viewer-shield");if(shield)shield.hidden=true;return;
@@ -7617,6 +7615,7 @@
                     ignoreAutoDjSeekUntil = Date.now() + 1600;
                 }
                 renderNowPlaying(false);
+                refreshAutoDjPoolQuotaControls();
 
                 // Ignore routine updatedAt heartbeats. Hard-seek only for track/play-state changes
                 // or a deliberate remote seek that moved the shared position materially.
