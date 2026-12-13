@@ -1397,34 +1397,38 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             const ytKey = (window.TERMQ_YOUTUBE_API_KEY || "").trim();
             if (!ytKey || ytKey.includes("ใส่_YOUTUBE_API_KEY")) return map;
             const ids = [...new Set((videoIds || []).filter(Boolean))];
-            for (let i = 0; i < ids.length; i += 50) {
-                const batch = ids.slice(i, i + 50);
-                try {
-                    const url = new URL("https://www.googleapis.com/youtube/v3/videos");
-                    // ดึง metadata ทั้งหมดใน request เดิม รวม description, tags และ duration
-                    url.searchParams.set("part", "snippet,status,contentDetails");
-                    url.searchParams.set("id", batch.join(","));
-                    url.searchParams.set("key", ytKey);
-                    const response = await fetch(url.toString());
-                    if (!response.ok) {
-                        console.warn("[TermQ] Video metadata lookup failed:", response.status);
-                        continue;
+            const batches = [];
+            for (let i = 0; i < ids.length; i += 50) batches.push(ids.slice(i, i + 50));
+            // YouTube videos.list รองรับสูงสุด 50 IDs/คำขอ; ทำงานพร้อมกันเป็นชุดเล็ก ๆ
+            // เพื่อไม่ให้ metadata หลายร้อยเพลงถูกดึงทีละ request จนเริ่มเพลงช้า
+            for (let offset = 0; offset < batches.length; offset += 4) {
+                await Promise.all(batches.slice(offset, offset + 4).map(async (batch) => {
+                    try {
+                        const url = new URL("https://www.googleapis.com/youtube/v3/videos");
+                        url.searchParams.set("part", "snippet,status,contentDetails");
+                        url.searchParams.set("id", batch.join(","));
+                        url.searchParams.set("key", ytKey);
+                        const response = await fetch(url.toString());
+                        if (!response.ok) {
+                            console.warn("[TermQ] Video metadata lookup failed:", response.status);
+                            return;
+                        }
+                        const data = await response.json();
+                        for (const video of (data.items || [])) {
+                            map[video.id] = {
+                                containsSyntheticMedia: Boolean(video.status && video.status.containsSyntheticMedia),
+                                channelId: video.snippet?.channelId || "",
+                                channelTitle: decodeHtmlEntities(video.snippet?.channelTitle || ""),
+                                title: decodeHtmlEntities(video.snippet?.title || ""),
+                                description: decodeHtmlEntities(video.snippet?.description || ""),
+                                tags: Array.isArray(video.snippet?.tags) ? video.snippet.tags : [],
+                                durationSec: parseIsoDurationToSec(video.contentDetails?.duration)
+                            };
+                        }
+                    } catch (error) {
+                        console.warn("[TermQ] Video metadata lookup error:", error);
                     }
-                    const data = await response.json();
-                    for (const video of (data.items || [])) {
-                        map[video.id] = {
-                            containsSyntheticMedia: Boolean(video.status && video.status.containsSyntheticMedia),
-                            channelId: video.snippet?.channelId || "",
-                            channelTitle: decodeHtmlEntities(video.snippet?.channelTitle || ""),
-                            title: decodeHtmlEntities(video.snippet?.title || ""),
-                            description: decodeHtmlEntities(video.snippet?.description || ""),
-                            tags: Array.isArray(video.snippet?.tags) ? video.snippet.tags : [],
-                            durationSec: parseIsoDurationToSec(video.contentDetails?.duration)
-                        };
-                    }
-                } catch (error) {
-                    console.warn("[TermQ] Video metadata lookup error:", error);
-                }
+                }));
             }
             return map;
         }
