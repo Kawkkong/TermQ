@@ -146,6 +146,46 @@
             background: var(--bg-mid);
         }
 
+        /* Dark theme: a separate neon aurora pattern, animated in normal mode */
+        :root[data-theme="dark"] .bg-backdrop::before {
+            content: "";
+            position: absolute;
+            inset: -30%;
+            background:
+                conic-gradient(from 25deg at 50% 50%, rgba(40,210,255,.20), rgba(120,70,255,.24), rgba(255,55,160,.22), rgba(20,220,190,.20), rgba(40,210,255,.20)),
+                radial-gradient(ellipse at 16% 30%, rgba(35,110,255,.38), transparent 44%),
+                radial-gradient(ellipse at 80% 24%, rgba(180,55,255,.34), transparent 43%),
+                radial-gradient(ellipse at 68% 82%, rgba(20,220,190,.28), transparent 45%);
+            background-size: 180% 180%, 150% 150%, 160% 160%, 165% 165%;
+            animation: rainbowBackdropFlow 37s ease-in-out infinite alternate, rainbowBackdropHue 58s linear infinite;
+            filter: saturate(1.35);
+            will-change: background-position, transform, filter;
+        }
+        :root[data-theme="dark"] .bg-blob {
+            position: absolute;
+            width: clamp(260px, 42vw, 620px);
+            aspect-ratio: 1;
+            border-radius: 48% 52% 38% 62% / 50% 42% 58% 50%;
+            filter: blur(58px) saturate(1.45);
+            opacity: .42;
+            mix-blend-mode: screen;
+            will-change: transform, border-radius;
+        }
+        :root[data-theme="dark"] .bg-blob-1 {
+            left: -12%; top: 2%;
+            background: radial-gradient(circle at 35% 35%, #286bff 0%, #8b5cf6 48%, transparent 74%);
+            animation: rainbowBlobTwo 31s ease-in-out infinite alternate;
+        }
+        :root[data-theme="dark"] .bg-blob-2 {
+            right: -14%; top: 12%;
+            background: radial-gradient(circle at 40% 40%, #e044c8 0%, #477dff 48%, transparent 74%);
+            animation: rainbowBlobThree 27s ease-in-out infinite alternate;
+        }
+        :root[data-theme="dark"] .bg-blob-3 {
+            left: 22%; bottom: -28%;
+            background: radial-gradient(circle at 45% 45%, #19c9bd 0%, #5368e8 48%, transparent 74%);
+            animation: rainbowBlobOne 29s ease-in-out infinite alternate;
+        }
         /* Vivid, continuously morphing rainbow background in light theme */
         :root:not([data-theme="dark"]) .bg-backdrop::before {
             content: "";
@@ -254,6 +294,21 @@
         :root[data-perf="battery"] .bg-music-aura {
             display: none;
             animation: none !important;
+        }
+
+        /* Battery mode restores the original plain theme background: no rainbow layers */
+        :root[data-perf="battery"] .bg-backdrop::before {
+            display: none !important;
+            animation: none !important;
+            background: none !important;
+        }
+        :root[data-perf="battery"] .bg-blob {
+            display: none !important;
+            animation: none !important;
+            background: none !important;
+        }
+        :root[data-perf="battery"] .bg-backdrop {
+            background: var(--bg-mid) !important;
         }
 
         .bg-blob {
@@ -3881,7 +3936,7 @@
 
             let url = `https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&videoEmbeddable=true&maxResults=${maxResults}&q=${encodeURIComponent(q)}&key=${encodeURIComponent(ytKey)}`;
             if (forAutoDj) {
-                url += `&videoCategoryId=10`;
+                // ไม่บังคับ videoCategoryId=10 เพราะมิวสิกวิดีโอจำนวนมากถูกจัดหมวดไม่ตรง
                 if (options.lang === "th") url += `&regionCode=TH`;
                 if (options.order) url += `&order=${encodeURIComponent(options.order)}`;
             }
@@ -3963,7 +4018,7 @@
                     const fresh = pool.filter((it) => {
                         if (!isAllowedAutoDjTrack(it) || recentIds.has(it.videoId)) return false;
                         const candidateProfile = detectTrackProfile(it.title, it.channel);
-                        return candidateProfile.lang === profile.lang && candidateProfile.genre === profile.genre;
+                        return candidateProfile.lang === profile.lang;
                     });
                     combinedFreshPool = combinedFreshPool.concat(fresh);
                     if (combinedFreshPool.length >= 8) break;
@@ -3972,7 +4027,14 @@
 
             // ตัดซ้ำอีกชั้นจากผลค้นหาหลายคำค้น
             const uniqueFresh = Array.from(new Map(combinedFreshPool.map((it) => [it.videoId, it])).values());
-            return uniqueFresh.length ? pickRandom(uniqueFresh) : null;
+            if (!uniqueFresh.length) return null;
+
+            // Prefer the detected genre when possible; if none remain, use any fresh song in the same language.
+            const sameGenre = uniqueFresh.filter((it) => {
+                const candidateProfile = detectTrackProfile(it.title, it.channel);
+                return candidateProfile.genre === profile.genre;
+            });
+            return pickRandom(sameGenre.length ? sameGenre : uniqueFresh);
         }
 
         function recordTrackHistory(track, knownDurationSec) {
