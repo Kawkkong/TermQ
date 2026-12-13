@@ -2490,7 +2490,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             }, 420);
         }
 
-        function performAdaptiveHardSeek(targetSec) {
+        function performAdaptiveHardSeek(targetSec, compensateLead = true) {
             if (!ytPlayer || !ytPlayerReady) return false;
             const nowPerf = performance.now();
             const track = state.nowPlaying;
@@ -2507,16 +2507,19 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 try { ytPlayer.setPlaybackRate(1); } catch { }
             }
 
-            const lead = track && track.isPlaying
+            // Forced/manual/foreground recovery seeks must land on the shared clock exactly.
+            // Lead compensation is reserved for routine adaptive corrections; applying it to
+            // a forced recovery makes the verification readout look permanently out of sync.
+            const lead = compensateLead && track && track.isPlaying
                 ? Math.min(0.72, Math.max(0.08, adaptiveSeekLeadSec)) : 0;
             const seekPos = Math.max(0, Number(targetSec) + lead);
-            pendingSeekCheck = {
+            pendingSeekCheck = lead > 0 ? {
                 issuedAtPerf: nowPerf,
                 leadUsedSec: lead,
                 instanceId: track ? track.instanceId : null
-            };
+            } : null;
             ytPlayer.seekTo(seekPos, true);
-            if (typeof ytPlayer.getPlayerState === "function"
+            if (pendingSeekCheck && typeof ytPlayer.getPlayerState === "function"
                 && ytPlayer.getPlayerState() === window.YT.PlayerState.PLAYING) {
                 scheduleAdaptiveSeekLearning();
             }
@@ -2699,7 +2702,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             const nowPerf = performance.now();
 
             if (forceSeek) {
-                performAdaptiveHardSeek(targetSec);
+                performAdaptiveHardSeek(targetSec, false);
                 updateSyncIndicator(absRawDrift);
                 return;
             }
@@ -2820,9 +2823,9 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     applyViewerSync(true);
                     scheduleNextSyncTick();
                 }
-                // iOS Chrome reports the pre-seek playhead briefly; wait for WebKit/YouTube
-                // to apply the seek before measuring and publishing a truthful result.
-                await new Promise(resolve => setTimeout(resolve, IS_IOS_DEVICE ? 1400 : 650));
+                // Allow the player to apply the exact shared-clock seek before measuring.
+                // iOS WebKit needs a longer settle window than desktop/Android.
+                await new Promise(resolve => setTimeout(resolve, IS_IOS_DEVICE ? 1700 : 900));
                 if (!state.nowPlaying || state.nowPlaying.instanceId !== trackInstance) {
                     showKbToast("เพลงเปลี่ยนระหว่างตรวจสอบ กรุณาลองอีกครั้ง");
                     return;
