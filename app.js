@@ -879,7 +879,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             }
         }
 
-        function setLyricsOpen(open) {
+        function setLyricsOpen(open, track = state.nowPlaying) {
             lyricsOpen = Boolean(open);
             const panel = document.getElementById("lyrics-panel");
             const button = document.getElementById("lyrics-toggle");
@@ -891,7 +891,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 button.title = lyricsOpen ? "ปิดเนื้อเพลง" : "เปิดเนื้อเพลง";
             }
             if (lyricsOpen) {
-                if (state.nowPlaying) fetchLyricsForTrack(state.nowPlaying);
+                if (track) fetchLyricsForTrack(track);
                 startLyricsTicker();
             } else stopLyricsTicker();
         }
@@ -912,10 +912,13 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             }
             const key = String(track.instanceId || track.videoId || "");
             if (key && key !== lyricsTrackKey) {
+                if (lyricsFetchController) lyricsFetchController.abort();
                 lyricsTrackKey = key;
                 lyricsFetchKey = "";
                 lyricsRows = [];
                 lyricsActiveIndex = -1;
+                const list = document.getElementById("lyrics-lines");
+                if (list) list.innerHTML = '<div class="lyrics-empty">กดไอคอนเพื่อค้นหาเนื้อเพลง</div>';
                 if (lyricsOpen) fetchLyricsForTrack(track);
             }
         }
@@ -3819,9 +3822,9 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
       `;
 
             const lyricsToggle = document.getElementById("lyrics-toggle");
-            lyricsToggle?.addEventListener("click", () => setLyricsOpen(!lyricsOpen));
-            setLyricsOpen(lyricsOpen);
+            lyricsToggle?.addEventListener("click", () => setLyricsOpen(!lyricsOpen, track));
             ensureLyricsTrack(track);
+            setLyricsOpen(lyricsOpen, track);
 
             const elVolMute = document.getElementById("volume-mute-btn");
             const elVolSlider = document.getElementById("volume-slider");
