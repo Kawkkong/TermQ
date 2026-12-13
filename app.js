@@ -309,6 +309,26 @@ import { createTermQVisuals } from "./visuals.js";
             return base + elapsed;
         }
 
+        let lastPlayerClockSampleSec = 0;
+        let lastPlayerClockSamplePerf = 0;
+        let audioOffsetMs = Math.max(-300, Math.min(300, Number(safeGetStorage("termq_audio_offset_ms") || 0)));
+        function getInterpolatedPlayerTime() {
+            if (!ytPlayer || !ytPlayerReady || typeof ytPlayer.getCurrentTime !== "function") return 0;
+            const now = performance.now(), raw = Number(ytPlayer.getCurrentTime());
+            if (!Number.isFinite(raw)) return Math.max(0, lastPlayerClockSampleSec);
+            if (!lastPlayerClockSamplePerf || Math.abs(raw - lastPlayerClockSampleSec) > 0.30) {
+                lastPlayerClockSampleSec = raw; lastPlayerClockSamplePerf = now; return raw;
+            }
+            const estimate = lastPlayerClockSampleSec + Math.max(0, now - lastPlayerClockSamplePerf) / 1000;
+            if (Math.abs(raw - estimate) > 0.45) {
+                lastPlayerClockSampleSec = raw; lastPlayerClockSamplePerf = now; return raw;
+            }
+            return Math.max(0, estimate);
+        }
+        function getAudioAdjustedTargetSec(track = state.nowPlaying) {
+            return Math.max(0, getTargetPlaybackSec(track) + audioOffsetMs / 1000);
+        }
+
         // Volume Control Helpers (Per-Device)
         function getVolumeIcon(vol, muted) {
             if (muted || vol <= 0) return '<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10v4h4l5 4V6l-5 4H3Z"/><path d="m16 9 5 6m0-6-5 6"/></svg>';
@@ -2417,12 +2437,12 @@ import { createTermQVisuals } from "./visuals.js";
                 const errorSec = observedSec - expectedSec;
                 if (Number.isFinite(errorSec) && Math.abs(errorSec) <= 2.5) {
                     // Behind the shared clock => increase the lead; ahead => reduce it.
-                    const learnedLead = Math.min(0.72, Math.max(0.08, pending.leadUsedSec - errorSec * 0.32));
-                    adaptiveSeekLeadSec = Math.min(0.72, Math.max(0.08,
+                    const learnedLead = Math.min(1.10, Math.max(0.10, pending.leadUsedSec - errorSec * 0.32));
+                    adaptiveSeekLeadSec = Math.min(1.10, Math.max(0.10,
                         adaptiveSeekLeadSec * 0.65 + learnedLead * 0.35));
                 }
                 pendingSeekCheck = null;
-            }, 420);
+            }, 100);
         }
 
         function performAdaptiveHardSeek(targetSec) {
@@ -2443,13 +2463,14 @@ import { createTermQVisuals } from "./visuals.js";
             }
 
             const lead = track && track.isPlaying
-                ? Math.min(0.72, Math.max(0.08, adaptiveSeekLeadSec)) : 0;
+                ? Math.min(1.10, Math.max(0.10, adaptiveSeekLeadSec)) : 0;
             const seekPos = Math.max(0, Number(targetSec) + lead);
             pendingSeekCheck = {
                 issuedAtPerf: nowPerf,
                 leadUsedSec: lead,
                 instanceId: track ? track.instanceId : null
             };
+            seekIssuedAtPerf = nowPerf;
             ytPlayer.seekTo(seekPos, true);
             if (typeof ytPlayer.getPlayerState === "function"
                 && ytPlayer.getPlayerState() === window.YT.PlayerState.PLAYING) {
@@ -2459,7 +2480,7 @@ import { createTermQVisuals } from "./visuals.js";
         }
 
         function triggerCalculatedMicroBurst(signedDriftSec) {
-            if (IS_IOS_DEVICE || !ytPlayer || !ytPlayerReady
+            if (!isDesktopDevice || !ytPlayer || !ytPlayerReady
                 || typeof ytPlayer.setPlaybackRate !== "function"
                 || typeof ytPlayer.getAvailablePlaybackRates !== "function") return false;
             const absDrift = Math.abs(signedDriftSec);
@@ -2470,7 +2491,7 @@ import { createTermQVisuals } from "./visuals.js";
                 || !availableRates.some(value => Math.abs(Number(value) - rate) < 0.001)) return false;
             const nowPerf = performance.now();
             if (nowPerf - lastMicroBurstAt < 1700 || burstActiveUntil > nowPerf) return false;
-            const burstMs = Math.min(620, Math.max(180, Math.round(absDrift * 520)));
+            const burstMs = Math.min(1200, Math.max(100, Math.round((absDrift / 0.25) * 1000)));
 
             lockedStreakCount = 0;
             lastMicroBurstAt = nowPerf;
@@ -2592,7 +2613,7 @@ import { createTermQVisuals } from "./visuals.js";
             const track = state.nowPlaying;
             if (isCurrentTrackOwner(track)) return;
 
-            const targetSec = getTargetPlaybackSec(track);
+            const targetSec = getAudioAdjustedTargetSec(track);
             const playerState = typeof ytPlayer.getPlayerState === "function" ? ytPlayer.getPlayerState() : -1;
             // Every newly joined device follows the room timeline silently by default.
             if (state.isMuted || state.volume <= 0) {
@@ -2613,7 +2634,7 @@ import { createTermQVisuals } from "./visuals.js";
                 updateSyncIndicator(Math.abs((Number(ytPlayer.getCurrentTime()) || 0) - targetSec));
                 return;
             }
-            const currentSec = typeof ytPlayer.getCurrentTime === "function" ? ytPlayer.getCurrentTime() : 0;
+            const currentSec = getInterpolatedPlayerTime();
             const rawDrift = currentSec - targetSec;
             const absRawDrift = Math.abs(rawDrift);
 
@@ -2654,7 +2675,7 @@ import { createTermQVisuals } from "./visuals.js";
 
             if (absRawDrift > SYNC_HARD_SEEK_SEC) {
                 if (nowPerf - lastHardSeekAt > HARD_SEEK_COOLDOWN_MS) performAdaptiveHardSeek(targetSec);
-            } else if (absRawDrift > SYNC_DEADBAND_SEC * 1.8
+            } else if (isDesktopDevice && absRawDrift >= 0.10 && absRawDrift <= 0.45
                 && triggerCalculatedMicroBurst(rawDrift)) {
                 // PC/Android: briefly adjust speed only when IFrame API reports that rate as available.
             } else if (absRawDrift >= SYNC_SOFT_SEEK_SEC
@@ -2698,12 +2719,9 @@ import { createTermQVisuals } from "./visuals.js";
                     return;
                 }
 
-                if (pendingSeekCheck && typeof ytPlayer.getPlayerState === "function"
-                    && ytPlayer.getPlayerState() === window.YT.PlayerState.PLAYING) {
-                    scheduleAdaptiveSeekLearning();
-                }
+                
                 if (typeof ytPlayer.getCurrentTime === "function") {
-                    const observed = Number(ytPlayer.getCurrentTime());
+                    const observed = getInterpolatedPlayerTime();
                     if (Number.isFinite(observed)) {
                         if (state.nowPlaying.isAutoDj) lastAutoDjObservedPosition = observed;
                         const seekSlider = document.getElementById("song-seek-slider");
@@ -2890,7 +2908,7 @@ import { createTermQVisuals } from "./visuals.js";
                 }
                 const loadOpts = {
                     videoId: track.videoId,
-                    startSeconds: Math.max(0,startSec+adaptiveSeekLeadSec)
+                    startSeconds: Math.max(0, startSec + adaptiveSeekLeadSec)
                 };
                 if (state.videoQuality && state.videoQuality !== "default") {
                     loadOpts.suggestedQuality = state.videoQuality;
@@ -3002,7 +3020,7 @@ import { createTermQVisuals } from "./visuals.js";
                                     }
                                 }
                             }
-                            scheduleAdaptiveSeekLearning();
+                            if (pendingSeekCheck && seekIssuedAtPerf) scheduleAdaptiveSeekLearning();
                             if (state.nowPlaying && !isCurrentTrackOwner(state.nowPlaying)
                                 && lastFollowerJoinSyncInstanceId !== state.nowPlaying.instanceId) {
                                 lastFollowerJoinSyncInstanceId = state.nowPlaying.instanceId;
@@ -3417,6 +3435,7 @@ import { createTermQVisuals } from "./visuals.js";
                 <input type="range" class="volume-slider" id="volume-slider" min="0" max="100" value="${effectiveVol}" style="--vol-pct:${effectiveVol}%" aria-label="ระดับเสียง">
                 <span class="volume-pct" id="volume-pct">${effectiveVol}%</span>
               </div>
+              <select class="audio-offset-select" id="audio-offset-select" aria-label="ชดเชยดีเลย์เสียง" title="ชดเชยดีเลย์เสียง"><option value="-300">เสียง -300ms</option><option value="-275">เสียง -275ms</option><option value="-250">เสียง -250ms</option><option value="-225">เสียง -225ms</option><option value="-200">เสียง -200ms</option><option value="-175">เสียง -175ms</option><option value="-150">เสียง -150ms</option><option value="-125">เสียง -125ms</option><option value="-100">เสียง -100ms</option><option value="-75">เสียง -75ms</option><option value="-50">เสียง -50ms</option><option value="-25">เสียง -25ms</option><option value="0">เสียง 0ms</option><option value="25">เสียง +25ms</option><option value="50">เสียง +50ms</option><option value="75">เสียง +75ms</option><option value="100">เสียง +100ms</option><option value="125">เสียง +125ms</option><option value="150">เสียง +150ms</option><option value="175">เสียง +175ms</option><option value="200">เสียง +200ms</option><option value="225">เสียง +225ms</option><option value="250">เสียง +250ms</option><option value="275">เสียง +275ms</option><option value="300">เสียง +300ms</option></select>
               <select class="quality-select" id="quality-select" aria-label="คุณภาพวิดีโอ" title="ปรับคุณภาพวิดีโอ">
                 <option value="default" ${state.videoQuality === "default" ? "selected" : ""}>อัตโนมัติ</option>
                 <option value="hd1080" ${state.videoQuality === "hd1080" ? "selected" : ""}>1080p</option>
@@ -3434,6 +3453,15 @@ import { createTermQVisuals } from "./visuals.js";
             const elVolMute = document.getElementById("volume-mute-btn");
             const elVolSlider = document.getElementById("volume-slider");
             const elQualitySelect = document.getElementById("quality-select");
+            const audioOffsetSelect = document.getElementById("audio-offset-select");
+            if (audioOffsetSelect) {
+                audioOffsetSelect.value = String(Math.round(audioOffsetMs / 25) * 25);
+                audioOffsetSelect.addEventListener("change", () => {
+                    audioOffsetMs = Math.max(-300, Math.min(300, Number(audioOffsetSelect.value) || 0));
+                    safeSetStorage("termq_audio_offset_ms", String(audioOffsetMs));
+                    if (state.nowPlaying && !isCurrentTrackOwner(state.nowPlaying)) applyViewerSync(true);
+                });
+            }
 
             updateVolumeUI();
             updateSeekTimeline();
@@ -4172,7 +4200,7 @@ import { createTermQVisuals } from "./visuals.js";
             if (track && ytPlayer && ytPlayerReady) {
                 lockedStreakCount = 0;
                 if (!isCurrentTrackOwner(track)) {
-                    const target=getTargetPlaybackSec(track),current=Number(ytPlayer.getCurrentTime())||0;
+                    const target=getAudioAdjustedTargetSec(track),current=getInterpolatedPlayerTime();
                     applyViewerSync(Math.abs(current-target)>SYNC_SOFT_SEEK_SEC);
                 } else if (track.isPlaying) {
                     const playerState = typeof ytPlayer.getPlayerState === "function" ? ytPlayer.getPlayerState() : -1;
@@ -4219,16 +4247,30 @@ import { createTermQVisuals } from "./visuals.js";
             const fbApp = initializeApp(cfg);
             db = getDatabase(fbApp);
 
-            onValue(ref(db, ".info/serverTimeOffset"), (snap) => {
-                updateServerClockOffset(snap.val());
+            async function calibrateServerClock() {
+                const offsets = [];
+                for (let i = 0; i < 5; i++) {
+                    try {
+                        const snap = await get(ref(db, ".info/serverTimeOffset"));
+                        const value = Number(snap.val());
+                        if (Number.isFinite(value)) offsets.push(value);
+                    } catch { }
+                    if (i < 4) await new Promise(resolve => setTimeout(resolve, 90));
+                }
+                if (!offsets.length) return;
+                offsets.sort((a, b) => a - b);
+                updateServerClockOffset(offsets[Math.floor(offsets.length / 2)]);
                 serverClockReady = true;
-                subscribeTodayChat();
                 if (state.nowPlaying && !isCurrentTrackOwner(state.nowPlaying)) {
                     lockedStreakCount = 0;
                     applyViewerSync(true);
                 }
                 scheduleNextSyncTick();
-            }, handleFirebaseListenerError(".info/serverTimeOffset"));
+            }
+            calibrateServerClock();
+            onValue(ref(db, ".info/connected"), snap => {
+                if (snap.val() === true) calibrateServerClock();
+            }, handleFirebaseListenerError(".info/connected"));
 
             subscribeTodayChat();
 
