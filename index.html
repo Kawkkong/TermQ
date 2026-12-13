@@ -5044,26 +5044,32 @@
 
         function normalizeAutoDjShuffleState(current, poolIds) {
             const poolSet = new Set(poolIds);
-            const previous = current && current.version === 1 ? current : {};
+            const hasSavedCycle = Boolean(current && current.version === 1
+                && Array.isArray(current.bag) && Array.isArray(current.cyclePlayedIds));
+            const previous = hasSavedCycle ? current : {};
             let cyclePlayedIds = Array.isArray(previous.cyclePlayedIds)
-                ? previous.cyclePlayedIds.filter((id) => poolSet.has(id)) : [];
-            cyclePlayedIds = [...new Set(cyclePlayedIds)];
+                ? [...new Set(previous.cyclePlayedIds.filter((id) => poolSet.has(id)))] : [];
             let bag = Array.isArray(previous.bag)
                 ? previous.bag.filter((id) => poolSet.has(id) && !cyclePlayedIds.includes(id)) : [];
-            const inBag = new Set(bag);
-            for (const id of poolIds) {
-                if (!cyclePlayedIds.includes(id) && !inBag.has(id)) {
-                    bag.push(id);
-                    inBag.add(id);
-                }
-            }
-            if (!bag.length && poolIds.length) {
+
+            if (!hasSavedCycle) {
+                // Fisher-Yates is applied to the very first cycle as well as each reset.
                 cyclePlayedIds = [];
                 bag = shuffleArrayFisherYates(poolIds);
-                if (bag.length > 1 && bag[0] === previous.lastVideoId) {
-                    const other = bag.findIndex((id) => id !== previous.lastVideoId);
-                    if (other > 0) [bag[0], bag[other]] = [bag[other], bag[0]];
+            } else {
+                const inBag = new Set(bag);
+                const newlyAddedIds = poolIds.filter((id) => !cyclePlayedIds.includes(id) && !inBag.has(id));
+                // A playlist can grow mid-cycle; randomize only its new additions.
+                bag.push(...shuffleArrayFisherYates(newlyAddedIds));
+                if (!bag.length && poolIds.length) {
+                    cyclePlayedIds = [];
+                    bag = shuffleArrayFisherYates(poolIds);
                 }
+            }
+
+            if (bag.length > 1 && bag[0] === previous.lastVideoId) {
+                const other = bag.findIndex((id) => id !== previous.lastVideoId);
+                if (other > 0) [bag[0], bag[other]] = [bag[other], bag[0]];
             }
             return {
                 version: 1, poolIds, bag, cyclePlayedIds,
@@ -5079,20 +5085,25 @@
             if (!poolIds.length) return { state: current, item: null };
             const next = normalizeAutoDjShuffleState(current, poolIds);
             const recentFresh = next.bag.filter((id) => !recentIds.has(id));
-            const availableIds = recentFresh.length ? recentFresh : next.bag;
+            const channelKey = (id) => String(byId.get(id)?.channel || "").trim().toLowerCase();
+            const differentChannelAll = next.bag.filter((id) => channelKey(id) !== next.lastChannel.trim().toLowerCase());
+            const differentChannelFresh = recentFresh.filter((id) => channelKey(id) !== next.lastChannel.trim().toLowerCase());
+
+            // A different channel takes priority even when it means choosing an older
+            // song in the current cycle; otherwise prefer a not-recent track.
+            let availableIds = differentChannelFresh.length ? differentChannelFresh
+                : differentChannelAll.length ? differentChannelAll
+                : recentFresh.length ? recentFresh : next.bag;
             const genreIds = availableIds.filter((id) =>
                 detectTrackProfile(byId.get(id).title, byId.get(id).channel).genre === preferredGenre
             );
             const preferredIds = genreIds.length ? genreIds : availableIds;
-            const differentChannel = preferredIds.filter((id) =>
-                String(byId.get(id).channel || "").trim().toLowerCase() !== next.lastChannel.trim().toLowerCase()
-            );
-            const chosenId = (differentChannel.length ? differentChannel : preferredIds)[0];
+            const chosenId = preferredIds[0];
             if (!chosenId) return { state: next, item: null };
             next.bag = next.bag.filter((id) => id !== chosenId);
             next.cyclePlayedIds.push(chosenId);
             next.lastVideoId = chosenId;
-            next.lastChannel = String(byId.get(chosenId).channel || "");
+            next.lastChannel = String(byId.get(chosenId).channel || "").trim().toLowerCase();
             next.updatedAt = getServerNow();
             return { state: next, item: byId.get(chosenId) };
         }
