@@ -143,68 +143,42 @@
             z-index: 0;
             pointer-events: none;
             overflow: hidden;
-            background:
-                radial-gradient(ellipse 80% 60% at 12% 8%, rgba(255, 214, 231, 0.65) 0%, transparent 62%),
-                radial-gradient(ellipse 75% 60% at 88% 22%, rgba(215, 236, 255, 0.68) 0%, transparent 64%),
-                radial-gradient(ellipse 90% 65% at 50% 98%, rgba(231, 219, 255, 0.62) 0%, transparent 68%),
-                linear-gradient(160deg, var(--bg-top) 0%, var(--bg-mid) 52%, var(--bg-bot) 100%);
-            transition: background 320ms ease;
+            background: #030306;
         }
 
-        :root[data-theme="dark"] .bg-backdrop {
-            background:
-                radial-gradient(ellipse 80% 60% at 12% 10%, rgba(255, 107, 157, 0.16) 0%, transparent 62%),
-                radial-gradient(ellipse 75% 60% at 88% 20%, rgba(96, 165, 250, 0.15) 0%, transparent 64%),
-                radial-gradient(ellipse 90% 65% at 50% 98%, rgba(139, 124, 255, 0.2) 0%, transparent 68%),
-                linear-gradient(160deg, var(--bg-top) 0%, var(--bg-mid) 52%, var(--bg-bot) 100%);
-        }
-
-        /* Reactive music aura: colorful, soft pulses behind the page in Normal mode */
         .bg-music-aura {
             position: absolute;
-            inset: -34%;
+            inset: -24%;
             pointer-events: none;
-            opacity: var(--music-aura-opacity, 0.96);
+            opacity: 0;
             background:
-                linear-gradient(115deg,
-                    rgba(255, 0, 92, 0.48) 0%,
-                    rgba(255, 128, 0, 0.42) 16%,
-                    rgba(255, 235, 0, 0.38) 30%,
-                    rgba(0, 220, 110, 0.42) 45%,
-                    rgba(0, 175, 255, 0.46) 60%,
-                    rgba(90, 55, 255, 0.46) 76%,
-                    rgba(220, 0, 255, 0.44) 90%,
-                    rgba(255, 0, 92, 0.48) 100%),
-                radial-gradient(ellipse 58% 48% at 12% 18%, rgba(255, 45, 125, 0.48) 0%, transparent 72%),
-                radial-gradient(ellipse 58% 52% at 88% 22%, rgba(0, 190, 255, 0.44) 0%, transparent 72%),
-                radial-gradient(ellipse 62% 54% at 50% 88%, rgba(150, 45, 255, 0.42) 0%, transparent 74%);
-            background-size: 260% 260%, 100% 100%, 100% 100%, 100% 100%;
-            filter: blur(42px) saturate(185%);
-            mix-blend-mode: multiply;
-            transform: scale(0.96);
-            transition: opacity 900ms ease;
-            will-change: transform, opacity, filter;
-        }
-
-        :root[data-theme="dark"] .bg-music-aura {
+                radial-gradient(ellipse 36% 30% at 14% 22%, rgba(255, 0, 105, 0.88) 0%, transparent 76%),
+                radial-gradient(ellipse 40% 34% at 82% 18%, rgba(0, 190, 255, 0.82) 0%, transparent 76%),
+                radial-gradient(ellipse 38% 34% at 76% 78%, rgba(150, 35, 255, 0.82) 0%, transparent 76%),
+                radial-gradient(ellipse 42% 36% at 22% 82%, rgba(0, 230, 135, 0.72) 0%, transparent 76%),
+                radial-gradient(ellipse 34% 30% at 52% 48%, rgba(255, 190, 0, 0.52) 0%, transparent 78%);
+            background-size: 100% 100%;
+            filter: blur(62px) saturate(175%);
             mix-blend-mode: screen;
-            filter: blur(42px) saturate(175%);
+            transform: scale(0.94);
+            will-change: transform, opacity, filter;
         }
 
         :root[data-perf="normal"] .bg-music-aura {
             animation:
-                musicAuraRainbow 12s linear infinite,
+                musicAuraHue 24s linear infinite,
                 musicAuraPulse var(--pulse-duration, 1.05s) ease-in-out infinite;
         }
 
-        @keyframes musicAuraRainbow {
-            0% { background-position: 0% 50%, center, center, center; filter: blur(54px) saturate(145%) hue-rotate(0deg); }
-            100% { background-position: 100% 50%, center, center, center; filter: blur(54px) saturate(155%) hue-rotate(360deg); }
+        @keyframes musicAuraHue {
+            from { filter: blur(62px) saturate(175%) hue-rotate(0deg); }
+            to { filter: blur(62px) saturate(175%) hue-rotate(360deg); }
         }
 
         @keyframes musicAuraPulse {
-            0%, 100% { transform: scale(0.97); }
-            50% { transform: scale(1.045); }
+            0%, 100% { opacity: 0.10; transform: scale(0.94); }
+            42% { opacity: 0.78; transform: scale(1.025); }
+            58% { opacity: 0.52; transform: scale(1.01); }
         }
 
         :root[data-perf="battery"] .bg-music-aura {
@@ -212,71 +186,10 @@
             animation: none !important;
         }
 
-        :root[data-theme="dark"] .bg-music-aura {
-            filter: saturate(125%);
-        }
-
         .bg-blob {
-            display: none;
-            position: absolute;
-            border-radius: 46% 54% 60% 40% / 48% 42% 58% 52%;
-            filter: blur(68px);
-            opacity: 0.55;
-            will-change: transform;
+            display: none !important;
         }
 
-        .bg-blob-1 {
-            width: 380px;
-            height: 380px;
-            top: -100px;
-            left: -80px;
-            background: #FFD6E7;
-        }
-
-        .bg-blob-2 {
-            width: 420px;
-            height: 420px;
-            top: 28%;
-            right: -120px;
-            background: #D7ECFF;
-        }
-
-        .bg-blob-3 {
-            width: 360px;
-            height: 360px;
-            bottom: -100px;
-            left: 26%;
-            background: #E7DBFF;
-        }
-
-        :root[data-theme="dark"] .bg-blob {
-            opacity: 0.22;
-        }
-
-        :root[data-theme="dark"] .bg-blob-1 {
-            background: #FF6B9D;
-        }
-
-        :root[data-theme="dark"] .bg-blob-2 {
-            background: #38BDF8;
-        }
-
-        :root[data-theme="dark"] .bg-blob-3 {
-            background: #8B7CFF;
-        }
-
-        :root[data-perf="normal"] .bg-blob {
-            display: block;
-            animation: bgBlobFloat 14s ease-in-out infinite alternate;
-        }
-
-        :root[data-perf="normal"] .bg-blob-2 {
-            animation-delay: -5s;
-        }
-
-        :root[data-perf="normal"] .bg-blob-3 {
-            animation-delay: -9s;
-        }
 
         @keyframes bgBlobFloat {
             0% {
@@ -2750,6 +2663,7 @@
         let isAdvancing = false;
         let consecutiveOverlengthSkips = 0;
         let isSeekingTimeline = false;
+        let lastAutoDjSeekPublishAt = 0;
 
         // Adaptive Sync Runtime State
         let syncTimerId = null;
@@ -3073,7 +2987,7 @@
             const root = document.documentElement;
             if (!track) {
                 if (wrap) wrap.classList.remove("is-pulsing");
-                root.style.setProperty("--music-aura-opacity", state.perfMode === "normal" ? "0.96" : "0");
+                root.style.setProperty("--music-aura-opacity", "0");
                 return;
             }
             const profile = detectTrackProfile(track.title, track.channel);
@@ -3089,8 +3003,8 @@
             root.style.setProperty("--music-aura-b", `hsla(${(hue + 115) % 360}, 92%, 64%, 0.28)`);
             root.style.setProperty("--music-aura-c", `hsla(${(hue + 225) % 360}, 95%, 68%, 0.25)`);
 
-            const active = state.perfMode === "normal";
-            root.style.setProperty("--music-aura-opacity", active ? "0.96" : "0");
+            const active = state.perfMode === "normal" && Boolean(track.isPlaying);
+            root.style.setProperty("--music-aura-opacity", active ? "1" : "0");
             if (wrap) wrap.classList.toggle("is-pulsing", active);
         }
 
@@ -4525,6 +4439,24 @@
 
                         if (!state.nowPlaying) return;
 
+                        // Native YouTube controls are open to everyone on Auto-DJ.
+                        // A seek causes BUFFERING and moves local currentTime away from the shared clock.
+                        if (event.data === window.YT.PlayerState.BUFFERING && state.nowPlaying.isAutoDj && db && ytPlayer && ytPlayerReady) {
+                            const localPosition = Number(ytPlayer.getCurrentTime());
+                            const sharedPosition = getTargetPlaybackSec(state.nowPlaying);
+                            const seekDelta = Math.abs(localPosition - sharedPosition);
+                            const now = Date.now();
+                            if (Number.isFinite(localPosition) && seekDelta > 1.6 && now - lastAutoDjSeekPublishAt > 1400) {
+                                lastAutoDjSeekPublishAt = now;
+                                set(ref(db, "room/nowPlaying"), {
+                                    ...state.nowPlaying,
+                                    basePosition: Math.max(0, localPosition),
+                                    updatedAt: getServerNow(),
+                                    seekById: termqClientId
+                                }).catch((err) => console.warn("[TermQ] Auto-DJ seek broadcast failed:", err));
+                            }
+                        }
+
                         if (event.data === window.YT.PlayerState.ENDED) {
                             stopSyncLoop();
                             advanceTrack(state.nowPlaying.instanceId);
@@ -4678,7 +4610,7 @@
           <div class="player-pulse-aura"></div>
           <div class="player-stage" id="player-stage">
             <div id="yt-player-host"></div>
-            <div class="viewer-shield" id="viewer-shield" aria-hidden="true" ${ownerMode ? "hidden" : ""}></div>
+            <div class="viewer-shield" id="viewer-shield" aria-hidden="true" ${(ownerMode || isAutoDj) ? "hidden" : ""}></div>
             <button type="button" class="fs-exit-btn" id="fs-exit-btn">✕ ออกจากเต็มจอ</button>
             <div class="tap-unmute-overlay" id="tap-unmute-overlay" hidden>
               <button type="button" class="btn btn-primary" id="tap-unmute-btn">🔊 แตะเพื่อเปิดเสียง</button>
@@ -4686,15 +4618,7 @@
           </div>
         </div>
 
-        <div class="song-seek-control" aria-label="แถบเลื่อนเวลาเพลง">
-          <div class="song-seek-times">
-            <span id="song-seek-current">0:00</span>
-            <span id="song-seek-shared-hint" class="song-seek-shared-hint" ${isAutoDj ? "" : "hidden"}>${isAutoDj ? "Auto-DJ • ทุกคนเลื่อนเวลาได้" : ""}</span>
-            <span id="song-seek-duration">--:--</span>
-          </div>
-          <input type="range" id="song-seek-slider" class="song-seek-slider" min="0" max="100" value="0" step="1" aria-label="เลือกช่วงเวลาเพลง">
-        </div>
-        <div class="np-meta-block">
+        <div class="np-meta-block">        <div class="np-meta-block">
           <div class="np-title-row">
             <h3 class="np-title" id="np-title">${escapeHtml(track.title)}</h3>
             <div class="np-channel-right">
@@ -4732,22 +4656,7 @@
             const elVolSlider = document.getElementById("volume-slider");
             const elQualitySelect = document.getElementById("quality-select");
 
-            const seekSlider = document.getElementById("song-seek-slider");
-            if (seekSlider) {
-                seekSlider.addEventListener("pointerdown", () => { isSeekingTimeline = true; });
-                seekSlider.addEventListener("input", (e) => {
-                    isSeekingTimeline = true;
-                    updateSeekTimeline(Number(e.target.value));
-                });
-                seekSlider.addEventListener("change", async (e) => {
-                    const target = Number(e.target.value);
-                    isSeekingTimeline = false;
-                    await commitSharedSeek(target);
-                });
-                seekSlider.addEventListener("pointerup", () => { isSeekingTimeline = false; });
-                seekSlider.addEventListener("pointercancel", () => { isSeekingTimeline = false; });
-            }
-            updateSeekTimeline();
+            updateSeekTimeline();            updateSeekTimeline();
 
             elVolMute.addEventListener("click", () => {
                 audioUnlocked = true;
@@ -5411,11 +5320,6 @@
             scheduleNextSyncTick();
         });
 
-        // Keep the shared song timeline responsive without rebuilding the player.
-        setInterval(() => {
-            if (!document.hidden && !isSeekingTimeline) updateSeekTimeline();
-        }, 500);
-
         // เช็ครีเซ็ตแชทเที่ยงคืนแบบเบา ๆ ทุก 30 วินาที
         setInterval(() => {
             if (document.hidden || !db || !currentChatDateKey) return;
@@ -5470,16 +5374,19 @@
                 state.nowPlaying = snap.val();
                 renderNowPlaying(false);
 
-                // Apply remote playback changes immediately instead of waiting for the next polling tick.
+                // Ignore routine updatedAt heartbeats. Hard-seek only for track/play-state changes
+                // or a deliberate remote seek that moved the shared position materially.
                 if (state.nowPlaying && !isCurrentTrackOwner(state.nowPlaying) && ytPlayer && ytPlayerReady) {
                     const instanceChanged = !previous || previous.instanceId !== state.nowPlaying.instanceId;
-                    const playbackChanged = instanceChanged
-                        || previous.isPlaying !== state.nowPlaying.isPlaying
-                        || previous.updatedAt !== state.nowPlaying.updatedAt
-                        || previous.basePosition !== state.nowPlaying.basePosition;
-                    if (playbackChanged) {
+                    const playStateChanged = previous && previous.isPlaying !== state.nowPlaying.isPlaying;
+                    const baseDelta = previous
+                        ? Math.abs(Number(state.nowPlaying.basePosition || 0) - Number(previous.basePosition || 0))
+                        : 0;
+                    const remoteSeek = previous
+                        && state.nowPlaying.seekById !== termqClientId
+                        && baseDelta > 1.6;
+                    if (instanceChanged || playStateChanged || remoteSeek) {
                         lockedStreakCount = 0;
-                        // A newly loaded video already receives startSeconds; only hard-seek updates to the same track.
                         if (!instanceChanged) applyViewerSync(true);
                     }
                 }
