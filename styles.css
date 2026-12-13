@@ -4588,10 +4588,10 @@
     :root[data-theme="dark"] .termq-liquid-fx { opacity: .36; }
 }
 @keyframes termqLiquidMarble {
-    0% { transform: translate3d(-3.2%, -2.1%, 0) rotate(-7deg) scale(1.10) skewX(-1.5deg); }
-    34% { transform: translate3d(2.4%, 1.8%, 0) rotate(5deg) scale(1.16) skewX(1.8deg); }
-    68% { transform: translate3d(-1.8%, 3.1%, 0) rotate(-3deg) scale(1.13) skewX(-1deg); }
-    100% { transform: translate3d(3%, -2.4%, 0) rotate(7deg) scale(1.18) skewX(1.2deg); }
+    0% { transform: translate3d(-3.2%, -2.1%, 0) rotate(-7deg) scale(1.364) skewX(-1.5deg); }
+    34% { transform: translate3d(2.4%, 1.8%, 0) rotate(5deg) scale(1.438) skewX(1.8deg); }
+    68% { transform: translate3d(-1.8%, 3.1%, 0) rotate(-3deg) scale(1.401) skewX(-1deg); }
+    100% { transform: translate3d(3%, -2.4%, 0) rotate(7deg) scale(1.463) skewX(1.2deg); }
 }
 @keyframes termqLiquidColorDrift {
     0% { background-position: 0% 45%, 8% 16%, 90% 82%, 42% 100%, 58% 38%; }
@@ -4874,18 +4874,24 @@
 }
 
 
-/* Stronger, consistent softness for the liquid-marble background on every device. */
+/* Soft-focus liquid ambience: remove warp distortion and diffuse the pattern. */
 .termq-liquid-fx {
-    filter: url(#termq-liquid-warp) blur(24px) saturate(1.04) contrast(1.0) !important;
+    filter: blur(72px) saturate(1.12) contrast(0.98) !important;
+    transform: scale(1.24);
+    opacity: .70 !important;
 }
 :root[data-theme="dark"] .termq-liquid-fx {
-    filter: url(#termq-liquid-warp) blur(24px) saturate(1.03) contrast(1.0) brightness(.90) !important;
+    filter: blur(72px) saturate(1.12) contrast(0.98) !important;
+    opacity: .70 !important;
 }
 @media (max-width: 900px), (hover: none) and (pointer: coarse) {
     .termq-liquid-fx {
-        filter: url(#termq-liquid-warp) blur(24px) saturate(1.04) contrast(1.0) !important;
+        filter: blur(56px) saturate(1.12) contrast(0.98) !important;
+        transform: scale(1.24);
+        opacity: .70 !important;
     }
     :root[data-theme="dark"] .termq-liquid-fx {
-        filter: url(#termq-liquid-warp) blur(24px) saturate(1.03) contrast(1.0) brightness(.90) !important;
+        filter: blur(56px) saturate(1.12) contrast(0.98) !important;
+        opacity: .70 !important;
     }
 }
