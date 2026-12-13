@@ -1020,8 +1020,11 @@
 
         /* Auto-DJ: block every iframe control except the thin native seek-bar strip. */
         .viewer-shield.is-seek-only {
-            -webkit-mask-image: linear-gradient(to bottom, #000 0, #000 calc(100% - 49px), transparent calc(100% - 49px), transparent calc(100% - 37px), #000 calc(100% - 37px), #000 100%);
-            mask-image: linear-gradient(to bottom, #000 0, #000 calc(100% - 49px), transparent calc(100% - 49px), transparent calc(100% - 37px), #000 calc(100% - 37px), #000 100%);
+            /* Leave a larger touch target around YouTube's native seek timeline. */
+            -webkit-mask-image: linear-gradient(to bottom, #000 0, #000 calc(100% - 82px), transparent calc(100% - 82px), transparent calc(100% - 42px), #000 calc(100% - 42px), #000 100%);
+            mask-image: linear-gradient(to bottom, #000 0, #000 calc(100% - 82px), transparent calc(100% - 82px), transparent calc(100% - 42px), #000 calc(100% - 42px), #000 100%);
+            -webkit-mask-size: 100% 100%;
+            mask-size: 100% 100%;
         }
 
         .tap-unmute-overlay {
