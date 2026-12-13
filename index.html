@@ -5597,30 +5597,7 @@
 
                         if (!state.nowPlaying) return;
 
-                        // Native YouTube controls are open to everyone on Auto-DJ.
-                        // A seek causes BUFFERING and moves local currentTime away from the shared clock.
-                        if (event.data === window.YT.PlayerState.BUFFERING && state.nowPlaying.isAutoDj
-                            && isCurrentTrackAdvancer(state.nowPlaying) && db && ytPlayer && ytPlayerReady) {
-                            const localPosition = Number(ytPlayer.getCurrentTime());
-                            const previousLocalPosition = lastAutoDjObservedPosition;
-                            const localJump = Number.isFinite(previousLocalPosition)
-                                ? Math.abs(localPosition - previousLocalPosition)
-                                : 0;
-                            const now = Date.now();
-                            if (Number.isFinite(localPosition)) lastAutoDjObservedPosition = localPosition;
-                            // Only treat a sudden local time jump as a user seek. Ignore remote sync seeks
-                            // and ordinary buffering, which should not write back into Firebase.
-                            if (now > ignoreAutoDjSeekUntil && localJump > 1.6 && now - lastAutoDjSeekPublishAt > 1400) {
-                                lastAutoDjSeekPublishAt = now;
-                                set(ref(db, "room/nowPlaying"), {
-                                    ...state.nowPlaying,
-                                    basePosition: Math.max(0, localPosition),
-                                    updatedAt: getServerNow(),
-                                    seekById: termqClientId
-                                }).catch((err) => console.warn("[TermQ] Auto-DJ seek broadcast failed:", err));
-                            }
-                        }
-
+                        // Auto-DJ position is read-only on clients; Firebase timeline is authoritative.
                         if (event.data === window.YT.PlayerState.ENDED) {
                             stopSyncLoop();
                             advanceTrack(state.nowPlaying.instanceId);
