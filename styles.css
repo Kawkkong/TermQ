@@ -4876,8 +4876,8 @@
 
 /* Slightly soften the liquid-marble detail without losing its flowing pattern. */
 .termq-liquid-fx {
-    filter: url(#termq-liquid-warp) blur(2.2px) saturate(1.24) contrast(1.08) !important;
+    filter: url(#termq-liquid-warp) blur(5px) saturate(1.18) contrast(1.04) !important;
 }
 :root[data-theme="dark"] .termq-liquid-fx {
-    filter: url(#termq-liquid-warp) blur(2.2px) saturate(1.2) contrast(1.12) brightness(.84) !important;
+    filter: url(#termq-liquid-warp) blur(5px) saturate(1.16) contrast(1.06) brightness(.86) !important;
 }
