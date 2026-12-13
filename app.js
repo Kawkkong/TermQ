@@ -780,12 +780,12 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         function renderLyricsRows() {
             const list = document.getElementById("lyrics-lines");
             const status = document.getElementById("lyrics-status");
-            if (!list || !status) return;
+            if (!list) return;
             if (!lyricsRows.length) return;
             list.innerHTML = lyricsRows.map((row, index) =>
                 `<p class="lyrics-line" data-lyrics-index="${index}">${escapeHtml(row.text)}</p>`
             ).join("");
-            status.textContent = lyricsSynced ? "เนื้อเพลงพร้อมซิงค์" : "เนื้อเพลงทั่วไป · ไม่มีเวลาไทม์สแตมป์";
+            if (status) status.textContent = lyricsSynced ? "เนื้อเพลงพร้อมซิงค์" : "เนื้อเพลงทั่วไป · ไม่มีเวลาไทม์สแตมป์";
             lyricsActiveIndex = -1;
             updateLyricsHighlight(true);
         }
@@ -3787,10 +3787,17 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             </div>
           </div>
           <div class="np-added-row">
-            <span class="added-by-chip ${isAutoDj ? "autodj" : ""}" id="np-added-chip">${addedChipText}</span>
-            <button type="button" class="lyrics-toggle" id="lyrics-toggle" aria-label="เปิดเนื้อเพลง" aria-expanded="false" title="เปิดเนื้อเพลง">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
-            </button>
+            <div class="np-added-left">
+              <span class="added-by-chip ${isAutoDj ? "autodj" : ""}" id="np-added-chip">${addedChipText}</span>
+              <div class="lyrics-inline" id="lyrics-inline">
+                <button type="button" class="lyrics-toggle" id="lyrics-toggle" aria-label="เปิดเนื้อเพลง" aria-expanded="false" title="เปิดเนื้อเพลง">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+                </button>
+                <section class="lyrics-panel" id="lyrics-panel" aria-label="เนื้อเพลง" hidden>
+                  <div class="lyrics-lines" id="lyrics-lines"><div class="lyrics-empty">กดไอคอนเพื่อค้นหาเนื้อเพลง</div></div>
+                </section>
+              </div>
+            </div>
             <div class="np-actions-right">
               <div class="volume-control-pill ${(state.isMuted || state.volume === 0) ? "is-muted" : ""}" title="ปรับระดับเสียงของเครื่องคุณ (+ / - / M)">
                 <button type="button" class="volume-mute-btn" id="volume-mute-btn" aria-label="ปิดหรือเปิดเสียง">${getVolumeSvg(state.volume, state.isMuted)}</button>
@@ -3809,19 +3816,10 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             </div>
           </div>
         </div>
-        <section class="lyrics-panel" id="lyrics-panel" aria-label="เนื้อเพลง" hidden>
-          <div class="lyrics-panel-head">
-            <div><strong>เนื้อเพลง</strong><span id="lyrics-status">กดเพื่อค้นหาเนื้อเพลง</span></div>
-            <button type="button" class="lyrics-close" id="lyrics-close" aria-label="ปิดเนื้อเพลง">✕</button>
-          </div>
-          <div class="lyrics-lines" id="lyrics-lines"><div class="lyrics-empty">กดไอคอนเพื่อค้นหาเนื้อเพลง</div></div>
-        </section>
       `;
 
             const lyricsToggle = document.getElementById("lyrics-toggle");
-            const lyricsClose = document.getElementById("lyrics-close");
             lyricsToggle?.addEventListener("click", () => setLyricsOpen(!lyricsOpen));
-            lyricsClose?.addEventListener("click", () => setLyricsOpen(false));
             setLyricsOpen(lyricsOpen);
             ensureLyricsTrack(track);
 
