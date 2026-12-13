@@ -1862,13 +1862,52 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             } catch (err) { console.warn("[TermQ] Pause for empty room failed:", err); }
         }
 
+        let lastCheckpointAt = 0;
+        function savePlaybackCheckpointIfPlaying() {
+            if (!db || !state.nowPlaying || !state.nowPlaying.isPlaying || onlinePresenceCount <= 0) return;
+            if (!ytPlayer || !ytPlayerReady || typeof ytPlayer.getPlayerState !== "function") return;
+            if (ytPlayer.getPlayerState() !== window.YT.PlayerState.PLAYING) return;
+            const nowPerf = performance.now();
+            if (nowPerf - lastCheckpointAt < 5000) return;
+            lastCheckpointAt = nowPerf;
+            const pos = Math.max(0, Number(ytPlayer.getCurrentTime()) || 0);
+            const nowServer = getServerNow();
+            const instanceId = state.nowPlaying.instanceId;
+            runTransaction(ref(db, "room/nowPlaying"), (cur) => {
+                if (!cur || cur.instanceId !== instanceId || !cur.isPlaying) return;
+                return { ...cur, lastActivePos: pos, lastActiveAt: nowServer };
+            }).catch(() => { });
+        }
+
         async function resumeRoomForListener() {
             const track = state.nowPlaying;
-            if (!db || !track || track.pausedReason !== "no-listeners") return;
+            if (!db || !track) return;
+            const now = getServerNow();
+            const isPausedForEmpty = track.pausedReason === "no-listeners";
+            const lastSeenAt = Number(track.lastActiveAt || track.updatedAt || 0);
+            const wasAbandoned = Boolean(track.isPlaying && lastSeenAt > 0 && (now - lastSeenAt) > 35000);
+            if (!isPausedForEmpty && !wasAbandoned) return;
             try {
                 await runTransaction(ref(db, "room/nowPlaying"), (cur) => {
-                    if (!cur || cur.instanceId !== track.instanceId || cur.pausedReason !== "no-listeners") return;
-                    return { ...cur, isPlaying: true, updatedAt: getServerNow(), pausedAt: null, pausedReason: null, startedAt: cur.startedAt || getServerNow() };
+                    if (!cur || cur.instanceId !== track.instanceId) return;
+                    const curPausedEmpty = cur.pausedReason === "no-listeners";
+                    const curLastAt = Number(cur.lastActiveAt || cur.updatedAt || 0);
+                    const curAbandoned = Boolean(cur.isPlaying && curLastAt > 0 && (now - curLastAt) > 35000);
+                    if (!curPausedEmpty && !curAbandoned) return;
+                    const resumePos = curPausedEmpty
+                        ? Math.max(0, Number(cur.basePosition || cur.lastActivePos || 0))
+                        : Math.max(0, Number(cur.lastActivePos ?? cur.basePosition ?? 0));
+                    return {
+                        ...cur,
+                        isPlaying: true,
+                        basePosition: resumePos,
+                        lastActivePos: resumePos,
+                        lastActiveAt: now,
+                        updatedAt: now,
+                        pausedAt: null,
+                        pausedReason: null,
+                        startedAt: cur.startedAt || now
+                    };
                 });
             } catch (err) { console.warn("[TermQ] Resume after listener returned failed:", err); }
         }
@@ -1878,9 +1917,12 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             const ownRef = ref(db, `room/presence/${termqPresenceId}`);
             try {
                 await onDisconnect(ownRef).remove();
-                const writePresence = () => set(ownRef, {
-                    clientId: termqPresenceId, userName: state.currentUser || "ผู้เข้าชม", lastSeen: getServerNow()
-                });
+                const writePresence = () => {
+                    savePlaybackCheckpointIfPlaying();
+                    return set(ownRef, {
+                        clientId: termqPresenceId, userName: state.currentUser || "ผู้เข้าชม", lastSeen: getServerNow()
+                    });
+                };
                 await writePresence();
                 if (presenceHeartbeatId !== null) clearInterval(presenceHeartbeatId);
                 presenceHeartbeatId = setInterval(() => {
@@ -1897,8 +1939,9 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     const previousCount = onlinePresenceCount;
                     onlinePresenceCount = activeCount;
                     presenceInitialized = true;
-                    if (activeCount > 0) {
-                        if (state.nowPlaying?.pausedReason === "no-listeners") resumeRoomForListener();
+                    if (activeCount >= 1) {
+                        // มีคนฟังอย่างน้อย 1 คน -> ห้ามหยุด และถ้าห้องเพิ่งว่างมาก่อน ให้เล่นต่อจากวินาทีล่าสุด
+                        resumeRoomForListener();
                     } else if (previousCount > 0) {
                         pauseRoomForNoListeners();
                     }
