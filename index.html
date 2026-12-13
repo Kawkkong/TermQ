@@ -5158,6 +5158,7 @@
 
             let finishedForRetry = null;
             let shouldRetryAutoDj = false;
+            let autoDjStarted = false;
             try {
                 const targetId = expectedInstanceId || state.nowPlaying.instanceId;
                 const finished = state.nowPlaying;
@@ -5237,14 +5238,17 @@
                             if (cur !== null) return;
                             return autoPayload;
                         });
-                        if (startTx.committed) recordTrackHistory(autoPayload, null);
+                        if (startTx.committed) {
+                            autoDjStarted = true;
+                            recordTrackHistory(autoPayload, null);
+                        }
                     } else {
                         shouldRetryAutoDj = true;
                         showKbToast("กำลังลองสุ่มเพลงใหม่อีกครั้ง...");
                     }
                 }
 
-                if (next || state.nowPlaying) {
+                if (next || autoDjStarted) {
                     autoDjRetryAttempts = 0;
                     if (autoDjRetryTimer !== null) clearTimeout(autoDjRetryTimer);
                     autoDjRetryTimer = null;
