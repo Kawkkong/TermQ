@@ -6396,6 +6396,7 @@
                     stopSyncLoop();
                     return;
                 }
+                registerRoomPresence();
                 if (state.nowPlaying && ytPlayer && ytPlayerReady) {
                     lockedStreakCount = 0;
                     if (!isCurrentTrackOwner(state.nowPlaying)) applyViewerSync(true);
@@ -6454,7 +6455,6 @@
                 evaluateQueueTriggeredCooldowns();
             }, handleFirebaseListenerError("room/users"));
 
-            registerRoomPresence();
             startPlaybackWatchdog();
             window.addEventListener("pagehide", () => {
                 if (presenceInitialized && onlinePresenceCount <= 1) pauseRoomForNoListeners();
