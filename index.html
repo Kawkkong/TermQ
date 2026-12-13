@@ -4456,7 +4456,16 @@
                 const url = `https://www.googleapis.com/youtube/v3/videos?part=contentDetails&id=${encodeURIComponent(ids)}&key=${encodeURIComponent(ytKey)}`;
                 const res = await fetch(url);
                 if (res.status === 403) {
-                    state.apiQuotaExhausted = true;
+                    const detail = await res.json().catch(() => ({}));
+                    const reason = detail?.error?.errors?.[0]?.reason || detail?.error?.status || "";
+                    const message = detail?.error?.message || "";
+                    // ปิด Auto-DJ เฉพาะเมื่อ quota หมดจริง; 403 จาก API restriction
+                    // ของ videos.list ไม่ควรขวาง search.list ที่ยังใช้งานได้
+                    if (/quota|dailyLimit/i.test(reason + " " + message)) {
+                        state.apiQuotaExhausted = true;
+                    } else {
+                        console.warn("[TermQ] Video duration lookup forbidden:", reason || "HTTP 403");
+                    }
                     return map;
                 }
                 if (!res.ok) return map;
@@ -4682,14 +4691,15 @@
             }
         }
 
-        // Auto-DJ: สุ่มเพลงภาษาและแนวเดียวกัน, ตัด Live/Short และห้ามเล่นซ้ำเพลงที่เคยอยู่ในประวัติห้อง
+        // Auto-DJ: ล็อกภาษา/แนวเพลง และกันซ้ำเฉพาะ 10 เพลงล่าสุดของห้อง
         async function pickAutoDjTrack(finishedTrack) {
             const profile = detectTrackProfile(finishedTrack.title, finishedTrack.channel);
-            const recentIds = new Set([
-                ...state.history.map((h) => h && h.videoId).filter(Boolean),
-                ...sessionPlayedIds,
-                finishedTrack.videoId
-            ]);
+            // state.history เรียงจากเก่าไปใหม่ตาม lastPlayedAt อยู่แล้ว
+            const lastTen = state.history.slice(-10).map((h) => h && h.videoId).filter(Boolean);
+            if (finishedTrack.videoId && !lastTen.includes(finishedTrack.videoId)) {
+                lastTen.push(finishedTrack.videoId);
+            }
+            const recentIds = new Set(lastTen.slice(-10));
             const pickRandom = (arr) => arr[Math.floor(Math.random() * arr.length)];
             // ล็อกภาษาให้ตรงกับเพลงที่เพิ่งจบ: เพลงไทยสุ่มไทย เพลงอังกฤษสุ่มอังกฤษ
             // คลังรวมเก็บหลายภาษาได้ แต่ห้ามสุ่มข้ามภาษา
@@ -4744,7 +4754,8 @@
                             callYouTubeSearchApi(queryStr, 20, {
                                 forAutoDj: true, lang: profile.lang, order
                             }),
-                            new Promise(resolve => setTimeout(() => resolve([]), 4500))
+                            // Search + videos.list เป็น 2 requests; เผื่อเวลาให้ YouTube API ตอบบนมือถือ
+                            new Promise(resolve => setTimeout(() => resolve([]), 10000))
                         ]);
                         if (Array.isArray(fetched) && fetched.length > 0) {
                             pool = fetched;
