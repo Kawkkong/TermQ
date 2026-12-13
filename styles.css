@@ -5205,3 +5205,113 @@
   filter: none !important;
   opacity: 0 !important;
 }
+
+
+/* Centered lyric composition */
+.lyrics-lines { text-align: center; align-items: center; }
+.lyrics-line { text-align: center; width: 100%; }
+
+/* Three independent GPU-driven artwork-color layers. */
+.termq-liquid-fx {
+    inset: -16%;
+    background:
+        radial-gradient(ellipse 52% 48% at 12% 20%, color-mix(in srgb, var(--artwork-color-a, #ff6a9d) 74%, transparent), transparent 72%),
+        radial-gradient(ellipse 50% 46% at 86% 18%, color-mix(in srgb, var(--artwork-color-b, #65b8ff) 70%, transparent), transparent 72%),
+        radial-gradient(ellipse 54% 50% at 82% 86%, color-mix(in srgb, var(--artwork-color-c, #a77aff) 70%, transparent), transparent 74%),
+        radial-gradient(ellipse 50% 48% at 16% 82%, color-mix(in srgb, var(--artwork-color-d, #ffc36b) 68%, transparent), transparent 74%);
+    filter: blur(42px) saturate(1.34) contrast(1.06);
+    opacity: .84;
+    transform: translate3d(0,0,0) scale(1.08);
+    animation: termqLiquidMain 14s ease-in-out infinite alternate;
+    will-change: transform, opacity;
+}
+.termq-liquid-fx::before, .termq-liquid-fx::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    will-change: transform, opacity;
+}
+.termq-liquid-fx::before {
+    background:
+        radial-gradient(ellipse 54% 48% at 82% 16%, color-mix(in srgb, var(--artwork-color-c, #a77aff) 68%, transparent), transparent 72%),
+        radial-gradient(ellipse 50% 48% at 16% 22%, color-mix(in srgb, var(--artwork-color-d, #ffc36b) 66%, transparent), transparent 74%),
+        radial-gradient(ellipse 56% 50% at 20% 84%, color-mix(in srgb, var(--artwork-color-b, #65b8ff) 64%, transparent), transparent 74%),
+        radial-gradient(ellipse 52% 48% at 86% 82%, color-mix(in srgb, var(--artwork-color-a, #ff6a9d) 66%, transparent), transparent 74%);
+    opacity: .62;
+    animation: termqLiquidCounter 19s ease-in-out infinite alternate;
+}
+.termq-liquid-fx::after {
+    background:
+        radial-gradient(ellipse 44% 42% at 50% 12%, color-mix(in srgb, var(--artwork-color-b, #65b8ff) 44%, transparent), transparent 74%),
+        radial-gradient(ellipse 48% 46% at 88% 54%, color-mix(in srgb, var(--artwork-color-d, #ffc36b) 46%, transparent), transparent 76%),
+        radial-gradient(ellipse 46% 44% at 12% 58%, color-mix(in srgb, var(--artwork-color-a, #ff6a9d) 44%, transparent), transparent 76%);
+    opacity: .48;
+    animation: termqLiquidCrossfade 25s ease-in-out infinite alternate;
+}
+@keyframes termqLiquidMain {
+    0% { transform: translate3d(-2.2%,1.4%,0) scale(1.06); opacity: .72; }
+    50% { transform: translate3d(1.6%,-1.2%,0) scale(1.12); opacity: .9; }
+    100% { transform: translate3d(2.4%,1.8%,0) scale(1.08); opacity: .78; }
+}
+@keyframes termqLiquidCounter {
+    0% { transform: translate3d(2.8%,-1.6%,0) scale(1.12); opacity: .34; }
+    50% { transform: translate3d(-1.8%,2.1%,0) scale(1.04); opacity: .72; }
+    100% { transform: translate3d(-2.6%,-1.2%,0) scale(1.14); opacity: .42; }
+}
+@keyframes termqLiquidCrossfade {
+    0% { transform: translate3d(-1.8%,-2%,0) scale(1.02); opacity: .22; }
+    50% { transform: translate3d(2.2%,1.4%,0) scale(1.12); opacity: .62; }
+    100% { transform: translate3d(-1.2%,2.2%,0) scale(1.06); opacity: .3; }
+}
+
+/* Premium desktop-only glass, directional blur transitions and spring feedback. */
+@media (hover: hover) and (pointer: fine) {
+  :root[data-perf="normal"] .glass {
+    backdrop-filter: blur(26px) saturate(175%);
+    -webkit-backdrop-filter: blur(26px) saturate(175%);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.48), 0 14px 40px rgba(24,18,52,.14);
+    transition: transform 320ms cubic-bezier(.22,1,.36,1), box-shadow 320ms ease;
+  }
+  :root[data-perf="normal"] .glass:hover {
+    transform: translate3d(0,-1.5px,0);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.56), 0 20px 48px rgba(24,18,52,.18);
+  }
+  :root[data-perf="normal"] :where(button:not(:disabled), a, [role="button"], .icon-btn, .status-pill, .toggle-pill, .chip) {
+    transition: transform 320ms cubic-bezier(.22,1,.36,1), box-shadow 320ms ease, filter 240ms ease;
+  }
+  :root[data-perf="normal"] :where(button:not(:disabled), a, [role="button"], .icon-btn, .status-pill, .toggle-pill, .chip):hover { transform: translate3d(0,-1.5px,0); }
+  :root[data-perf="normal"] :where(button:not(:disabled), a, [role="button"], .icon-btn, .status-pill, .toggle-pill, .chip):active { transform: scale(.96); }
+  :root[data-perf="normal"] #np-title, :root[data-perf="normal"] #np-channel { animation: termqMetaFocus 520ms cubic-bezier(.22,1,.36,1) both; }
+  :root[data-perf="normal"] #lyrics-panel:not([hidden]) { animation: termqPanelFocus 560ms cubic-bezier(.22,1,.36,1) both; }
+  :root[data-perf="normal"] .lyrics-line {
+    transition: opacity 360ms ease, transform 420ms cubic-bezier(.22,1,.36,1), filter 420ms ease, text-shadow 360ms ease;
+    filter: blur(1.5px);
+  }
+  :root[data-perf="normal"] .lyrics-line.is-active { transform: scale(1.035); filter: blur(0); }
+  :root[data-perf="normal"] .lyrics-line:not(.is-active) { filter: blur(.8px); }
+  :root[data-perf="normal"] :where(#autodj-pool-modal, .modal-sheet:not([hidden]), .modal-overlay:not([hidden])) { animation: termqPanelFocus 500ms cubic-bezier(.22,1,.36,1) both; }
+  :root[data-perf="normal"] .queue-item-enter, :root[data-perf="normal"] .chat-msg-enter { animation: termqDirectionalEnter 520ms cubic-bezier(.22,1,.36,1) both; }
+}
+@keyframes termqMetaFocus {
+  from { opacity: 0; transform: translate3d(0,8px,0) scale(.985); filter: blur(8px); }
+  to { opacity: 1; transform: translate3d(0,0,0) scale(1); filter: blur(0); }
+}
+@keyframes termqPanelFocus {
+  from { opacity: 0; transform: translate3d(0,12px,0) scale(.985); filter: blur(8px); }
+  to { opacity: 1; transform: translate3d(0,0,0) scale(1); filter: blur(0); }
+}
+@keyframes termqDirectionalEnter {
+  from { opacity: 0; transform: translate3d(0,10px,0) scale(.985); filter: blur(8px); }
+  to { opacity: 1; transform: translate3d(0,0,0) scale(1); filter: blur(0); }
+}
+@media (max-width: 1024px), (hover: none) and (pointer: coarse) {
+  .termq-liquid-fx, .termq-liquid-fx::before, .termq-liquid-fx::after { filter: none; }
+}
+:root[data-perf="battery"] .termq-liquid-fx,
+:root[data-perf="battery"] .termq-liquid-fx::before,
+:root[data-perf="battery"] .termq-liquid-fx::after {
+  display: none !important;
+  animation: none !important;
+}
