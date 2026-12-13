@@ -253,6 +253,54 @@
         }
         /* Background motion is controlled by TermQ performance mode, not OS motion preference. */
 
+        /* Mobile GPU-friendly motion: animate compositor transforms, avoid full-screen hue/filter repaints. */
+        @media (max-width: 700px) {
+            :root[data-perf="normal"] .bg-backdrop::before {
+                animation: mobileBackdropDrift 34s ease-in-out infinite alternate !important;
+                filter: saturate(1.25) !important;
+                will-change: transform;
+            }
+            :root[data-perf="normal"] .bg-blob {
+                filter: blur(28px) saturate(1.2) !important;
+                opacity: .34 !important;
+                mix-blend-mode: normal !important;
+                will-change: transform;
+            }
+            :root[data-perf="normal"] .bg-blob-1 {
+                animation: mobileBlobDriftOne 26s ease-in-out infinite alternate !important;
+            }
+            :root[data-perf="normal"] .bg-blob-2 {
+                animation: mobileBlobDriftTwo 31s ease-in-out infinite alternate !important;
+            }
+            :root[data-perf="normal"] .bg-blob-3 {
+                animation: mobileBlobDriftThree 29s ease-in-out infinite alternate !important;
+            }
+            :root[data-perf="normal"] .bg-music-aura {
+                filter: blur(34px) saturate(125%) !important;
+                animation: musicAuraPulse var(--pulse-duration, 1.05s) ease-in-out infinite !important;
+            }
+            :root[data-perf="normal"] .glass {
+                backdrop-filter: blur(8px) saturate(120%);
+                -webkit-backdrop-filter: blur(8px) saturate(120%);
+            }
+        }
+        @keyframes mobileBackdropDrift {
+            from { transform: translate3d(-2%, -1%, 0) scale(1); }
+            to { transform: translate3d(2%, 1%, 0) scale(1.06); }
+        }
+        @keyframes mobileBlobDriftOne {
+            from { transform: translate3d(-2vw, 0, 0) scale(.94); }
+            to { transform: translate3d(8vw, 9vh, 0) scale(1.08); }
+        }
+        @keyframes mobileBlobDriftTwo {
+            from { transform: translate3d(2vw, -2vh, 0) scale(1); }
+            to { transform: translate3d(-8vw, 8vh, 0) scale(1.08); }
+        }
+        @keyframes mobileBlobDriftThree {
+            from { transform: translate3d(0, 2vh, 0) scale(.96); }
+            to { transform: translate3d(6vw, -7vh, 0) scale(1.08); }
+        }
+
         .bg-music-aura {
             position: absolute;
             inset: -24%;
