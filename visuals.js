@@ -19,8 +19,9 @@
         for (let i = 0; i < key.length; i++) hue = (hue * 31 + key.charCodeAt(i)) % 360;
         return [
             `hsl(${hue} 88% 60%)`,
-            `hsl(${(hue + 135) % 360} 85% 58%)`,
-            `hsl(${(hue + 240) % 360} 86% 62%)`
+            `hsl(${(hue + 92) % 360} 85% 58%)`,
+            `hsl(${(hue + 190) % 360} 86% 62%)`,
+            `hsl(${(hue + 278) % 360} 88% 60%)`
         ];
     }
 
@@ -94,10 +95,10 @@
                         const color = [item.r / item.count, item.g / item.count, item.b / item.count];
                         const distinct = selected.every((c) => Math.hypot(c[0] - color[0], c[1] - color[1], c[2] - color[2]) > 58);
                         if (distinct) selected.push(color);
-                        if (selected.length === 3) break;
+                        if (selected.length === 4) break;
                     }
                     if (!selected.length) throw new Error("No vivid thumbnail colors");
-                    while (selected.length < 3) selected.push(selected[selected.length - 1]);
+                    while (selected.length < 4) selected.push(selected[selected.length - 1]);
                     resolve(selected.map(([r, g, b]) => `rgb(${Math.round(r)} ${Math.round(g)} ${Math.round(b)})`));
                 } catch {
                     resolve(fallbackArtworkPalette(track));
@@ -127,6 +128,7 @@
             root.style.setProperty("--artwork-color-a", colors[0]);
             root.style.setProperty("--artwork-color-b", colors[1]);
             root.style.setProperty("--artwork-color-c", colors[2]);
+            root.style.setProperty("--artwork-color-d", colors[3] || colors[0]);
             root.style.setProperty("--ambient-tint-a", colors[0]);
             root.style.setProperty("--ambient-tint-b", colors[1]);
             root.style.setProperty("--ambient-tint-c", colors[2]);
