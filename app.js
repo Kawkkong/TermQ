@@ -729,6 +729,27 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         let lyricsTicker = null;
         let lyricsActiveIndex = -1;
         let lyricsSynced = true;
+        let lyricsUserScrollUntil = 0;
+        let lyricsProgrammaticScrollUntil = 0;
+        let lyricsScrollGuardBound = false;
+
+        function getLyricsTrackKey(track) {
+            return track ? `${String(track.videoId || "")}:\u0000${String(track.instanceId || "")}` : "";
+        }
+
+        function bindLyricsManualScrollGuard() {
+            if (lyricsScrollGuardBound) return;
+            const container = document.getElementById("lyrics-lines");
+            if (!container) return;
+            const pauseAutoScroll = () => { lyricsUserScrollUntil = performance.now() + 4000; };
+            container.addEventListener("wheel", pauseAutoScroll, { passive: true });
+            container.addEventListener("touchstart", pauseAutoScroll, { passive: true });
+            container.addEventListener("pointerdown", pauseAutoScroll, { passive: true });
+            container.addEventListener("scroll", () => {
+                if (performance.now() > lyricsProgrammaticScrollUntil) pauseAutoScroll();
+            }, { passive: true });
+            lyricsScrollGuardBound = true;
+        }
 
         function parseLrcLyrics(lrc) {
             const rows = [];
@@ -814,16 +835,23 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             }
             if (current === lyricsActiveIndex && !forceScroll) return;
             lyricsActiveIndex = current;
-            const list = document.getElementById("lyrics-lines");
-            if (!list) return;
-            list.querySelectorAll(".lyrics-line").forEach((line, index) => {
+            const container = document.getElementById("lyrics-lines");
+            if (!container) return;
+            container.querySelectorAll(".lyrics-line").forEach((line, index) => {
                 line.classList.toggle("is-active", index === current);
                 line.classList.toggle("is-past", index < current);
             });
-            if (current >= 0) {
-                const active = list.querySelector(`[data-lyrics-index="${current}"]`);
-                active?.scrollIntoView({ behavior: forceScroll ? "auto" : "smooth", block: "center" });
-            }
+            if (current < 0 || performance.now() < lyricsUserScrollUntil) return;
+            const active = container.querySelector(`[data-lyrics-index="${current}"]`);
+            if (!active) return;
+            const activeRect = active.getBoundingClientRect();
+            const containerRect = container.getBoundingClientRect();
+            const targetTop = container.scrollTop + activeRect.top - containerRect.top
+                - (container.clientHeight / 2) + (active.clientHeight / 2);
+            const nextTop = Math.max(0, Math.min(container.scrollHeight - container.clientHeight, targetTop));
+            if (Math.abs(container.scrollTop - nextTop) < 3) return;
+            lyricsProgrammaticScrollUntil = performance.now() + 900;
+            container.scrollTo({ top: nextTop, behavior: forceScroll ? "auto" : "smooth" });
         }
 
         function stopLyricsTicker() {
@@ -956,17 +984,22 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         }
 
         async function fetchLyricsForTrack(track) {
-            const key = String(track?.instanceId || track?.videoId || "");
+            const key = getLyricsTrackKey(track);
+            const targetVideoId = String(track?.videoId || "");
             if (!key || lyricsFetchKey === key) return;
+            if (lyricsFetchController) lyricsFetchController.abort();
             lyricsFetchKey = key;
             lyricsTrackKey = key;
             lyricsRows = [];
             lyricsSynced = true;
             lyricsActiveIndex = -1;
-            if (lyricsFetchController) lyricsFetchController.abort();
             lyricsFetchController = new AbortController();
             const signal = lyricsFetchController.signal;
             const requestId = ++lyricsRequestId;
+            const isCurrentRequest = () => !signal.aborted
+                && requestId === lyricsRequestId
+                && lyricsTrackKey === key
+                && String(state.nowPlaying?.videoId || "") === targetVideoId;
             const status = document.getElementById("lyrics-status");
             const list = document.getElementById("lyrics-lines");
             if (status) status.textContent = "กำลังค้นหาเนื้อเพลงจาก LiriQo…";
@@ -988,7 +1021,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                         if (timedResponse.ok) {
                             const timedData = await timedResponse.json();
                             const timedRows = extractLiriqoTimedRows(timedData);
-                            if (timedRows.length && !signal.aborted && lyricsTrackKey === key && lyricsRequestId === requestId) {
+                            if (timedRows.length && isCurrentRequest()) {
                                 lyricsRows = timedRows;
                                 lyricsSynced = true;
                                 renderLyricsRows();
@@ -1011,7 +1044,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                             const lrc = await lrcResponse.text();
                             const syncedRows = parseLrcLyrics(lrc);
                             if (syncedRows.length) {
-                                if (signal.aborted || lyricsTrackKey !== key || lyricsRequestId !== requestId) return;
+                                if (!isCurrentRequest()) return;
                                 lyricsRows = syncedRows;
                                 lyricsSynced = true;
                                 renderLyricsRows();
@@ -1027,7 +1060,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 // Third choice: LRCLIB synced LRC, only after LiriQo's exact-video LRC failed.
                 const lrclibRows = await fetchLrclibSyncedRows(search.title, search.artist, track?.duration, signal);
                 if (lrclibRows.length) {
-                    if (signal.aborted || lyricsTrackKey !== key || lyricsRequestId !== requestId) return;
+                    if (!isCurrentRequest()) return;
                     lyricsRows = lrclibRows;
                     lyricsSynced = true;
                     renderLyricsRows();
@@ -1054,7 +1087,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                         console.warn("[TermQ] LiriQo plain endpoint failed; trying lyrics search:", plainError);
                     }
                     if (plainRows.length) {
-                        if (signal.aborted || lyricsTrackKey !== key || lyricsRequestId !== requestId) return;
+                        if (!isCurrentRequest()) return;
                         lyricsRows = plainRows;
                         lyricsSynced = false;
                         renderLyricsRows();
@@ -1089,7 +1122,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 }
 
                 for (const lyricsUrl of lookupUrls) {
-                    if (signal.aborted || lyricsTrackKey !== key || lyricsRequestId !== requestId) return;
+                    if (!isCurrentRequest()) return;
                     try {
                         const lyricsResponse = await fetch(lyricsUrl, { signal });
                         if (!lyricsResponse.ok) continue;
@@ -1104,7 +1137,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     }
                 }
 
-                if (signal.aborted || lyricsTrackKey !== key || lyricsRequestId !== requestId) return;
+                if (!isCurrentRequest()) return;
                 if (plainRows.length) {
                     lyricsRows = plainRows;
                     lyricsSynced = false;
@@ -1118,7 +1151,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     list.classList.add("is-empty");
                 }
             } catch (error) {
-                if (error.name === "AbortError" || lyricsTrackKey !== key || lyricsRequestId !== requestId) return;
+                if (error.name === "AbortError" || !isCurrentRequest()) return;
                 console.warn("[TermQ] LiriQo lyrics lookup failed:", error);
                 if (status) status.textContent = "ไม่มีเนื้อเพลง";
                 if (list) {
@@ -1130,9 +1163,25 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
 
                 function setLyricsOpen(open, track = state.nowPlaying) {
             lyricsOpen = Boolean(open);
+            bindLyricsManualScrollGuard();
             const panel = document.getElementById("lyrics-panel");
             const button = document.getElementById("lyrics-toggle");
             if (panel) panel.hidden = !lyricsOpen;
+            const playerMetaRow = document.querySelector(".np-added-row");
+            const playerActions = playerMetaRow?.querySelector(".np-actions-right");
+            playerMetaRow?.classList.toggle("is-lyrics-expanded", lyricsOpen);
+            if (playerActions) {
+                playerActions.style.setProperty("--lyrics-control-shift", "0px");
+                if (lyricsOpen) {
+                    requestAnimationFrame(() => {
+                        if (!playerMetaRow.isConnected || !playerMetaRow.classList.contains("is-lyrics-expanded")) return;
+                        const rowRect = playerMetaRow.getBoundingClientRect();
+                        const actionRect = playerActions.getBoundingClientRect();
+                        const shift = rowRect.left + rowRect.width / 2 - (actionRect.left + actionRect.width / 2);
+                        playerActions.style.setProperty("--lyrics-control-shift", `${Math.round(shift)}px`);
+                    });
+                }
+            }
             if (button) {
                 button.classList.toggle("is-open", lyricsOpen);
                 button.setAttribute("aria-expanded", String(lyricsOpen));
@@ -1140,7 +1189,17 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 button.title = lyricsOpen ? "ปิดเนื้อเพลง" : "เปิดเนื้อเพลง";
             }
             if (lyricsOpen) {
-                if (track) fetchLyricsForTrack(track);
+                if (track) {
+                    const currentKey = getLyricsTrackKey(track);
+                    if (lyricsTrackKey !== currentKey) ensureLyricsTrack(track);
+                    if (lyricsTrackKey !== currentKey) {
+                        lyricsRows = [];
+                        lyricsFetchKey = "";
+                        const list = document.getElementById("lyrics-lines");
+                        if (list) list.replaceChildren();
+                    }
+                    fetchLyricsForTrack(track);
+                }
                 startLyricsTicker();
             } else stopLyricsTicker();
         }
@@ -1153,6 +1212,9 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 lyricsRows = [];
                 lyricsActiveIndex = -1;
                 if (lyricsFetchController) lyricsFetchController.abort();
+                lyricsFetchController = null;
+                const emptyList = document.getElementById("lyrics-lines");
+                if (emptyList) emptyList.replaceChildren();
                 stopLyricsTicker();
                 const panel = document.getElementById("lyrics-panel");
                 const button = document.getElementById("lyrics-toggle");
@@ -1160,16 +1222,20 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 if (button) button.hidden = true;
                 return;
             }
-            const key = String(track.instanceId || track.videoId || "");
+            const key = getLyricsTrackKey(track);
             if (key && key !== lyricsTrackKey) {
                 if (lyricsFetchController) lyricsFetchController.abort();
+                lyricsFetchController = null;
                 lyricsTrackKey = key;
                 lyricsFetchKey = "";
                 lyricsRequestId++;
                 lyricsRows = [];
+                lyricsSynced = true;
                 lyricsActiveIndex = -1;
                 const list = document.getElementById("lyrics-lines");
-                if (list) { list.innerHTML = '<div class="lyrics-empty">กดไอคอนเพื่อค้นหาเนื้อเพลง</div>'; list.classList.add("is-empty"); }
+                const status = document.getElementById("lyrics-status");
+                if (list) { list.replaceChildren(); list.classList.add("is-empty"); }
+                if (status) status.textContent = "";
                 if (lyricsOpen) fetchLyricsForTrack(track);
             }
         }
@@ -3746,8 +3812,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         const elAutoDjPoolList = document.getElementById("autodj-pool-list");
         const elAutoDjPoolCount = document.getElementById("autodj-pool-count");
         const elAutoDjPoolSummary = document.getElementById("autodj-pool-summary");
-        const elAutoDjPoolLanguage = document.getElementById("autodj-pool-language");
-        const elAutoDjPoolGenre = document.getElementById("autodj-pool-genre");
+        const elAutoDjPoolSearch = document.getElementById("autodj-pool-search");
         let autoDjPoolItems = [];
 
         const elAutoDjPoolQuota = document.getElementById("autodj-pool-quota");
@@ -3819,16 +3884,15 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         function renderAutoDjPoolList() {
             if (!elAutoDjPoolList) return;
             refreshAutoDjPoolQuotaControls(); renderAutoDjCustomPlaylistList();
-            const language = elAutoDjPoolLanguage ? elAutoDjPoolLanguage.value : "all";
-            const genre = elAutoDjPoolGenre ? elAutoDjPoolGenre.value : "all";
+            const query = String(elAutoDjPoolSearch?.value || "").trim().toLocaleLowerCase("th");
             const recentIds = new Set([
                 ...state.history.slice(-30).map((item) => item && item.videoId).filter(Boolean),
                 ...sessionPlayedIds.slice(-30)
             ]);
             const visible = autoDjPoolItems.filter((item) => {
-                const profile = detectTrackProfile(item.title, item.channel);
-                return (language === "all" || profile.lang === language)
-                    && (genre === "all" || profile.genre === genre);
+                if (!query) return true;
+                const searchable = `${item.title || ""} ${item.channel || ""} ${item.artist || ""}`.toLocaleLowerCase("th");
+                return searchable.includes(query);
             });
             elAutoDjPoolList.replaceChildren();
             if (elAutoDjPoolCount) elAutoDjPoolCount.textContent = `${autoDjPoolItems.length.toLocaleString("th-TH")} เพลงในคลัง`;
@@ -3836,7 +3900,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             if (!visible.length) {
                 const empty = document.createElement("div");
                 empty.className = "autodj-pool-loading";
-                empty.textContent = autoDjPoolItems.length ? "ไม่พบเพลงตามตัวกรองนี้" : "ยังไม่มีเพลงในคลัง";
+                empty.textContent = autoDjPoolItems.length ? "ไม่พบเพลงที่ตรงกับคำค้นหา" : "ยังไม่มีเพลงในคลัง";
                 elAutoDjPoolList.appendChild(empty);
                 return;
             }
@@ -3872,18 +3936,19 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 });
                 const remove = document.createElement("button");
                 remove.type = "button";
-                remove.className = "btn btn-queue-sm autodj-pool-remove";
-                remove.textContent = "ลบออกจากคลัง";
-                remove.setAttribute("aria-label", "นำเพลงนี้ออกจากคลังสุ่มสำหรับทุกคน");
+                remove.className = "autodj-pool-remove";
+                remove.textContent = "×";
+                remove.setAttribute("aria-label", "ลบออกจากคลัง");
+                remove.title = "ลบออกจากคลัง";
                 remove.addEventListener("click", async () => {
                     remove.disabled = true;
-                    remove.textContent = "กำลังลบ…";
+                    remove.textContent = "…";
                     try {
                         await excludeAutoDjSong(item.videoId);
                         showKbToast("นำเพลงออกจากคลังสุ่มของทุกคนแล้ว");
                     } catch (error) {
                         remove.disabled = false;
-                        remove.textContent = "ลบออกจากคลัง";
+                        remove.textContent = "×";
                         showKbToast("ลบเพลงไม่สำเร็จ ลองอีกครั้ง");
                         console.warn("[TermQ] Auto-DJ song exclusion failed:", error);
                     }
@@ -4864,8 +4929,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         elAutoDjPoolModal?.addEventListener("click", (event) => {
             if (event.target === elAutoDjPoolModal) closeAutoDjPoolModal();
         });
-        elAutoDjPoolLanguage?.addEventListener("change", renderAutoDjPoolList);
-        elAutoDjPoolGenre?.addEventListener("change", renderAutoDjPoolList);
+        elAutoDjPoolSearch?.addEventListener("input", renderAutoDjPoolList);
         document.addEventListener("keydown", (event) => {
             if (event.key === "Escape" && elAutoDjPoolModal && !elAutoDjPoolModal.hidden) closeAutoDjPoolModal();
         });
