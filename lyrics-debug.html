@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TermQ · Lyrics Diagnostics</title>
+<style>
+:root{color-scheme:dark;font-family:system-ui,-apple-system,sans-serif;background:#0b1220;color:#e5edf7}
+*{box-sizing:border-box}body{margin:0;padding:24px;max-width:900px;margin-inline:auto}
+h1{font-size:22px;margin:0 0 6px}.muted{color:#91a1b8;font-size:13px}
+form{display:grid;grid-template-columns:1fr 1fr auto;gap:10px;margin:22px 0}
+input,button{border:1px solid #33445e;border-radius:12px;padding:12px;background:#111d30;color:inherit;font:inherit}
+button{background:#286b58;border:0;font-weight:700;cursor:pointer;padding-inline:20px}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#101b2d;border:1px solid #273951;border-radius:14px;padding:16px;min-height:120px;font-size:12px;line-height:1.6}
+.status{padding:12px 14px;border-radius:12px;background:#17263a;margin:14px 0}
+@media(max-width:600px){body{padding:16px}form{grid-template-columns:1fr}button{min-height:46px}}
+</style>
+</head>
+<body>
+<h1>TermQ · ตรวจสอบระบบค้นหาเนื้อเพลง</h1>
+<div class="muted">หน้าทดสอบชั่วคราว — แสดงคำค้น, HTTP status และผลตอบกลับจากผู้ให้บริการโดยตรง</div>
+<form id="form">
+<input id="title" value="ซมซาน" placeholder="ชื่อเพลง" required>
+<input id="artist" value="LOSO" placeholder="ศิลปิน (ถ้าทราบ)">
+<button>ทดสอบค้นหา</button>
+</form>
+<div id="status" class="status">พร้อมทดสอบ</div>
+<pre id="output">ผลการตรวจสอบจะแสดงที่นี่</pre>
+<script>
+const form=document.getElementById('form'),statusBox=document.getElementById('status'),output=document.getElementById('output');
+form.addEventListener('submit',async e=>{
+ e.preventDefault();statusBox.textContent='กำลังเรียก backend…';output.textContent='';
+ const params=new URLSearchParams({title:document.getElementById('title').value,artist:document.getElementById('artist').value});
+ try{const r=await fetch('/api/lyrics-debug?'+params);const data=await r.json();statusBox.textContent='HTTP '+r.status+' · '+(data.hasMatch?'พบผลลัพธ์':'ไม่พบผลลัพธ์');output.textContent=JSON.stringify(data,null,2)}
+ catch(err){statusBox.textContent='เรียก backend ไม่สำเร็จ';output.textContent=String(err)}
+});
+</script>
+</body></html>
