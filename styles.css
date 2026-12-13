@@ -2982,8 +2982,7 @@
         }
 
         /* Shared touch profile for iOS Chrome/WKWebView, iPad and Android Chrome. */
-        @media (max-width: 1024px),
-        (pointer: coarse) {
+        @media (hover: none) and (pointer: coarse) {
             :root {
                 --glass-blur: 10px;
                 --termq-interaction-transition:
@@ -3519,8 +3518,7 @@
             }
         }
 
-        @media (max-width:1024px),
-        (pointer:coarse) {
+        @media (hover: none) and (pointer: coarse) {
             .termq-genre-fx {
                 display: none !important;
             }
@@ -3846,8 +3844,7 @@
             filter: hue-rotate(-34deg) saturate(1.04);
         }
 
-        @media (max-width:1024px),
-        (pointer:coarse) {
+        @media (hover: none) and (pointer: coarse) {
             .termq-ambient-canvas {
                 display: none !important;
             }
@@ -3867,8 +3864,7 @@
             }
         }
 
-        @media (max-width:1024px),
-        (pointer:coarse) {
+        @media (hover: none) and (pointer: coarse) {
             .autodj-pool-backdrop {
                 -webkit-backdrop-filter: blur(6px);
                 backdrop-filter: blur(6px);
@@ -3916,8 +3912,8 @@
         }
 
 /* =========================================================
-   TermQ v11 Clean Overrides (Preserves Frosted/Liquid Glass,
-   Rounded Player Corners, Fullscreen & PC Visual Effects)
+   TermQ v11.1 Clean Overrides (PC Motion Blur + Gaussian Blur
+   + Vivid PC Genre Effects + Clean Volume & Aurora)
    ========================================================= */
 
 /* 1. Hide mini-EQ and bouncy player edge border cleanly */
@@ -3946,7 +3942,13 @@
     }
 }
 
-/* 3. PC Genre Canvas Effects: visible, layered above backdrop blobs */
+/* 3. PC Gaussian Blur (Frosted/Liquid Glass) + Motion Blur Transitions */
+:root[data-perf="normal"] .glass {
+    -webkit-backdrop-filter: blur(20px) saturate(155%) !important;
+    backdrop-filter: blur(20px) saturate(155%) !important;
+}
+
+/* 4. PC Genre Canvas Effects: visible, layered above backdrop blobs */
 .termq-ambient-canvas {
     position: absolute;
     inset: 0;
@@ -3957,7 +3959,7 @@
     opacity: 0.72 !important;
 }
 
-/* 4. Volume control: crisp Apple-style SVG + truly hidden slider when muted */
+/* 5. Volume control: crisp Apple-style SVG + truly hidden slider when muted */
 .volume-mute-btn svg {
     width: 15px;
     height: 15px;
