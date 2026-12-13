@@ -252,8 +252,8 @@
             100% { transform: translate3d(-14vw,-8vh,0) rotate(330deg) scale(1.02); border-radius: 62% 38% 48% 52% / 65% 35% 55% 45%; }
         }
         @media (prefers-reduced-motion: reduce) {
-            :root:not([data-theme="dark"]) .bg-backdrop::before,
-            :root:not([data-theme="dark"]) .bg-blob { animation: none !important; }
+            .bg-backdrop::before,
+            .bg-blob { animation: none !important; }
         }
 
         .bg-music-aura {
@@ -3987,8 +3987,10 @@
             const startIdx = Math.floor(Math.random() * queries.length);
             const orders = ["relevance", "viewCount", "date"];
             let combinedFreshPool = [];
+            let sameLanguagePool = [];
+            let anyLanguagePool = [];
 
-            // ค้นจากหลาย query เพื่อเพิ่มตัวเลือก แต่กรองภาษา/แนว/Live ก่อนสุ่มทุกครั้ง
+            // ค้นจากหลาย query แล้วคัดเพลงที่เล่นได้และไม่ซ้ำ ก่อนสุ่มตามความใกล้เคียง
             for (let step = 0; step < Math.min(3, queries.length); step++) {
                 const qIdx = (startIdx + step) % queries.length;
                 const queryStr = queries[qIdx];
@@ -4015,26 +4017,29 @@
                 }
 
                 if (pool && pool.length > 0) {
-                    const fresh = pool.filter((it) => {
-                        if (!isAllowedAutoDjTrack(it) || recentIds.has(it.videoId)) return false;
-                        const candidateProfile = detectTrackProfile(it.title, it.channel);
-                        return candidateProfile.lang === profile.lang;
-                    });
-                    combinedFreshPool = combinedFreshPool.concat(fresh);
+                    const fresh = pool.filter((it) => isAllowedAutoDjTrack(it) && !recentIds.has(it.videoId));
+                    const sameLanguage = fresh.filter((it) =>
+                        detectTrackProfile(it.title, it.channel).lang === profile.lang
+                    );
+                    anyLanguagePool = anyLanguagePool.concat(fresh);
+                    sameLanguagePool = sameLanguagePool.concat(sameLanguage);
+                    const sameGenre = sameLanguage.filter((it) =>
+                        detectTrackProfile(it.title, it.channel).genre === profile.genre
+                    );
+                    combinedFreshPool = combinedFreshPool.concat(sameGenre);
                     if (combinedFreshPool.length >= 8) break;
                 }
             }
 
             // ตัดซ้ำอีกชั้นจากผลค้นหาหลายคำค้น
-            const uniqueFresh = Array.from(new Map(combinedFreshPool.map((it) => [it.videoId, it])).values());
-            if (!uniqueFresh.length) return null;
+            const uniqueById = (items) => Array.from(new Map(items.map((it) => [it.videoId, it])).values());
+            const preferred = uniqueById(combinedFreshPool);
+            const sameLanguage = uniqueById(sameLanguagePool);
+            const anyLanguage = uniqueById(anyLanguagePool);
 
-            // Prefer the detected genre when possible; if none remain, use any fresh song in the same language.
-            const sameGenre = uniqueFresh.filter((it) => {
-                const candidateProfile = detectTrackProfile(it.title, it.channel);
-                return candidateProfile.genre === profile.genre;
-            });
-            return pickRandom(sameGenre.length ? sameGenre : uniqueFresh);
+            // ลำดับการสุ่ม: ภาษา+แนวเดียวกัน → ภาษาเดียวกัน → เพลงใหม่ภาษาอื่น
+            const candidates = preferred.length ? preferred : (sameLanguage.length ? sameLanguage : anyLanguage);
+            return candidates.length ? pickRandom(candidates) : null;
         }
 
         function recordTrackHistory(track, knownDurationSec) {
