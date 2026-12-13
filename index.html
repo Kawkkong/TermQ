@@ -4242,6 +4242,8 @@
                 if (state.nowPlaying.isAutoDj && typeof ytPlayer.getCurrentTime === "function") {
                     const observed = Number(ytPlayer.getCurrentTime());
                     if (Number.isFinite(observed)) lastAutoDjObservedPosition = observed;
+                    const seekSlider = document.getElementById("song-seek-slider");
+                    if (seekSlider && document.activeElement !== seekSlider) updateSeekTimeline(observed);
                 }
 
                 if (isCurrentTrackOwner(state.nowPlaying)) {
