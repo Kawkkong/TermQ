@@ -3912,43 +3912,98 @@
         }
 
 /* =========================================================
-   TermQ v11.1 Clean Overrides (PC Motion Blur + Gaussian Blur
-   + Vivid PC Genre Effects + Clean Volume & Aurora)
+   TermQ v12 Clean Aesthetic Overrides
+   - Refined Pastel / Velvet Color Palette (No oversaturated neon)
+   - No circular blobs, no mini-EQ, no bouncy border, no tap-unmute overlay
+   - Smooth Aurora/Liquid Flow consistent across Normal & Battery modes
+   - Apple-style Thin Custom Scrollbars everywhere
+   - Mobile hides keyboard hint bar cleanly
    ========================================================= */
 
-/* 1. Hide mini-EQ and bouncy player edge border cleanly */
+/* 1. Refined Color Palette */
+:root {
+    --bg-top: #FAF7FC;
+    --bg-mid: #F4F1FA;
+    --bg-bot: #EEF5FC;
+    --ink: #241E38;
+    --muted: #6E658A;
+    --pink: #E85D90;
+    --pink-soft: #FCE7F0;
+    --lavender: #7C6FF0;
+    --lavender-soft: #ECE9FE;
+    --card-bg: rgba(255, 255, 255, 0.78);
+    --card-bg-strong: rgba(255, 255, 255, 0.94);
+    --card-border: rgba(255, 255, 255, 0.86);
+    --card-stroke: rgba(130, 115, 185, 0.14);
+}
+
+:root[data-theme="dark"] {
+    --bg-top: #0D0B16;
+    --bg-mid: #121020;
+    --bg-bot: #0E1424;
+    --ink: #F2EFFB;
+    --muted: #9D95B8;
+    --pink: #F06D9D;
+    --pink-soft: rgba(240, 109, 157, 0.16);
+    --lavender: #9488F5;
+    --lavender-soft: rgba(148, 136, 245, 0.16);
+    --card-bg: rgba(24, 21, 38, 0.80);
+    --card-bg-strong: rgba(30, 26, 48, 0.94);
+    --card-border: rgba(255, 255, 255, 0.09);
+    --card-stroke: rgba(175, 160, 235, 0.15);
+}
+
+/* 2. Remove circular blobs, mini-EQ, bouncy border, and tap-unmute overlay */
+.bg-blob,
 .np-mini-eq,
 .player-pulse-aura,
-.player-stage-wrap::after {
+.player-stage-wrap::after,
+.tap-unmute-overlay {
     display: none !important;
     animation: none !important;
 }
 
-/* 2. Smooth Aurora / Liquid Mesh Flow instead of rapid 0.52s pulse */
+/* 3. Soft, consistent backdrop across Normal & Battery modes (no harsh color jump) */
+:root:not([data-theme="dark"]) .bg-backdrop::before {
+    opacity: 0.34 !important;
+    filter: saturate(1.05) !important;
+}
+
+:root[data-theme="dark"] .bg-backdrop::before {
+    opacity: 0.42 !important;
+    filter: saturate(1.05) !important;
+}
+
+:root[data-perf="battery"] .bg-backdrop::before {
+    opacity: 0.38 !important;
+}
+
+/* Smooth Aurora / Liquid Mesh Flow */
 :root[data-perf="normal"] .bg-music-aura.is-active {
+    filter: blur(70px) saturate(118%) !important;
     animation:
-        musicAuraHue 28s linear infinite,
-        termqAuroraBreath 9s ease-in-out infinite !important;
+        musicAuraHue 34s linear infinite,
+        termqAuroraBreath 10s ease-in-out infinite !important;
 }
 
 @keyframes termqAuroraBreath {
     0%, 100% {
-        opacity: 0.30;
+        opacity: 0.22;
         transform: translate3d(-1.5%, -1%, 0) scale(0.97);
     }
     50% {
-        opacity: 0.62;
+        opacity: 0.46;
         transform: translate3d(1.5%, 1%, 0) scale(1.03);
     }
 }
 
-/* 3. PC Gaussian Blur (Frosted/Liquid Glass) + Motion Blur Transitions */
+/* 4. PC Gaussian Blur (Frosted/Liquid Glass) */
 :root[data-perf="normal"] .glass {
-    -webkit-backdrop-filter: blur(20px) saturate(155%) !important;
-    backdrop-filter: blur(20px) saturate(155%) !important;
+    -webkit-backdrop-filter: blur(20px) saturate(145%) !important;
+    backdrop-filter: blur(20px) saturate(145%) !important;
 }
 
-/* 4. PC Genre Canvas Effects: visible, layered above backdrop blobs */
+/* 5. PC Genre Canvas Effects */
 .termq-ambient-canvas {
     position: absolute;
     inset: 0;
@@ -3956,10 +4011,10 @@
     width: 100%;
     height: 100%;
     pointer-events: none;
-    opacity: 0.72 !important;
+    opacity: 0.68 !important;
 }
 
-/* 5. Volume control: crisp Apple-style SVG + truly hidden slider when muted */
+/* 6. Volume control: Apple-style SVG + hidden slider when muted */
 .volume-mute-btn svg {
     width: 15px;
     height: 15px;
@@ -3975,4 +4030,47 @@
     opacity: 0 !important;
     visibility: hidden !important;
     pointer-events: none !important;
+}
+
+/* 7. Hide keyboard hints on mobile/tablet */
+@media (max-width: 1024px), (hover: none) and (pointer: coarse) {
+    .kb-bar {
+        display: none !important;
+    }
+}
+
+/* 8. Sleek Minimalist Custom Scrollbars (Chat, Queue, Pool, Search, Page) */
+* {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(139, 124, 255, 0.32) transparent;
+}
+
+:root[data-theme="dark"] * {
+    scrollbar-color: rgba(167, 158, 196, 0.28) transparent;
+}
+
+::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+}
+
+::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+    background: rgba(139, 124, 255, 0.28);
+    border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+    background: rgba(232, 93, 144, 0.52);
+}
+
+:root[data-theme="dark"] ::-webkit-scrollbar-thumb {
+    background: rgba(180, 168, 230, 0.24);
+}
+
+:root[data-theme="dark"] ::-webkit-scrollbar-thumb:hover {
+    background: rgba(240, 109, 157, 0.55);
 }
