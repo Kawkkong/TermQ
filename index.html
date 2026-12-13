@@ -562,6 +562,37 @@
             }
         }
 
+        /* Phone normal mode: retain fluid visuals while avoiding expensive full-screen filter repaints. */
+        @media (max-width: 700px), (pointer: coarse) {
+            :root[data-perf="normal"] .bg-backdrop::before {
+                animation: mobileBackdropDrift 42s ease-in-out infinite alternate !important;
+                filter: none !important;
+                will-change: transform;
+            }
+            :root[data-perf="normal"] .bg-blob {
+                filter: blur(20px) saturate(1.08) !important;
+                opacity: .24 !important;
+                mix-blend-mode: normal !important;
+                will-change: transform;
+            }
+            :root[data-perf="normal"] .bg-blob-1 {
+                animation: mobileBlobDriftOne 38s ease-in-out infinite alternate !important;
+            }
+            :root[data-perf="normal"] .bg-blob-2,
+            :root[data-perf="normal"] .bg-blob-3 {
+                animation: none !important;
+                will-change: auto !important;
+            }
+            :root[data-perf="normal"] .bg-music-aura {
+                filter: blur(22px) saturate(115%) !important;
+                mix-blend-mode: normal !important;
+                will-change: transform, opacity;
+            }
+            :root[data-perf="normal"] .bg-music-aura.is-active {
+                animation: musicAuraPulse var(--pulse-duration, 1.4s) ease-in-out infinite !important;
+            }
+        }
+
         /* Header */
         .yt-header {
             position: relative;
@@ -4434,12 +4465,17 @@
                 matches.push({ videoId: item.videoId, title: item.title, channel: item.channel, durationSec: item.durationSec });
             };
 
-            state.history.forEach(addIfMatch);
-            const map = readAllLocalCacheMap();
-            Object.values(map).forEach((entry) => {
-                if (entry && Array.isArray(entry.items)) entry.items.forEach(addIfMatch);
-            });
-            return matches.slice(0, 6);
+            // แสดงเพลงที่เล่นล่าสุดก่อน โดยประวัติห้องเรียงจากเก่าไปใหม่
+            state.history.slice(-30).reverse().forEach(addIfMatch);
+            // เติมผลค้นหาจาก cache เฉพาะกรณีที่ประวัติการเล่นมีไม่ครบ 30 รายการ
+            if (matches.length < 30) {
+                const map = readAllLocalCacheMap();
+                Object.values(map).forEach((entry) => {
+                    if (matches.length >= 30) return;
+                    if (entry && Array.isArray(entry.items)) entry.items.forEach(addIfMatch);
+                });
+            }
+            return matches.slice(0, 30);
         }
         async function readSharedSearchCache(queryKey, ttlMs = SHARED_CACHE_TTL_MS) {
             if (!db) return null;
@@ -4763,11 +4799,11 @@
         async function pickAutoDjTrack(finishedTrack) {
             const profile = detectTrackProfile(finishedTrack.title, finishedTrack.channel);
             // state.history เรียงจากเก่าไปใหม่ตาม lastPlayedAt อยู่แล้ว
-            const lastFifteen = state.history.slice(-15).map((h) => h && h.videoId).filter(Boolean);
-            if (finishedTrack.videoId && !lastFifteen.includes(finishedTrack.videoId)) {
-                lastFifteen.push(finishedTrack.videoId);
+            const lastThirty = state.history.slice(-30).map((h) => h && h.videoId).filter(Boolean);
+            if (finishedTrack.videoId && !lastThirty.includes(finishedTrack.videoId)) {
+                lastThirty.push(finishedTrack.videoId);
             }
-            const recentIds = new Set(lastFifteen.slice(-15));
+            const recentIds = new Set(lastThirty.slice(-30));
             const pickRandom = (arr) => arr[Math.floor(Math.random() * arr.length)];
             // ล็อกภาษาให้ตรงกับเพลงที่เพิ่งจบ: เพลงไทยสุ่มไทย เพลงอังกฤษสุ่มอังกฤษ
             // คลังรวมเก็บหลายภาษาได้ แต่ห้ามสุ่มข้ามภาษา
@@ -6321,7 +6357,7 @@
             if (!q) {
                 const recentHits = searchLocalSuggestions("");
                 elCatalogLabel.textContent = recentHits.length
-                    ? "เพลงที่เคยเล่น/ค้นหาในห้อง"
+                    ? "เพลงที่เล่นล่าสุดในห้อง"
                     : "พิมพ์ชื่อเพลงเพื่อค้นหา";
                 elCacheBadge.hidden = recentHits.length === 0;
                 renderSearchItems(recentHits, check.ok);
@@ -6339,7 +6375,7 @@
 
             const freeHits = searchLocalSuggestions(q);
             if (freeHits.length > 0) {
-                elCatalogLabel.textContent = "เพลงที่เคยค้นหา/เปิดในห้อง";
+                elCatalogLabel.textContent = "เพลงที่เคยเล่น/ค้นหาในห้อง";
                 elCacheBadge.hidden = false;
                 renderSearchItems(freeHits, check.ok);
             } else {
