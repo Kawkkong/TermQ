@@ -2847,12 +2847,84 @@
             100% { transform: scale(1); }
         }
 
+    
+        .np-heading-row { min-width:0; }
+        .np-heading-actions { display:inline-flex; align-items:center; gap:10px; }
+        .sr-only { position:absolute!important; width:1px!important; height:1px!important; padding:0!important; margin:-1px!important; overflow:hidden!important; clip:rect(0,0,0,0)!important; white-space:nowrap!important; border:0!important; }
+        .sync-indicator-btn { width:28px; height:28px; display:inline-flex; align-items:center; justify-content:center; border:0; border-radius:50%; padding:0; background:transparent; cursor:pointer; touch-action:manipulation; }
+        .sync-dot { display:inline-block; width:11px; height:11px; border-radius:50%; background:#22c55e; box-shadow:0 0 0 3px rgba(34,197,94,.12); animation:termqSyncPulse 2.2s ease-in-out infinite; }
+        .sync-dot.nudging, .sync-dot.checking { background:#f5b942; box-shadow:0 0 0 3px rgba(245,185,66,.13); }
+        .sync-dot.drifting, .sync-dot.offline { background:#ef5350; box-shadow:0 0 0 3px rgba(239,83,80,.13); }
+        .sync-dot.paused { background:#94a3b8; box-shadow:0 0 0 3px rgba(148,163,184,.12); animation:none; }
+        @keyframes termqSyncPulse { 0%,100% { transform:scale(.92); opacity:.84; } 50% { transform:scale(1.08); opacity:1; } }
+
+        .volume-control-pill { overflow:hidden; gap:7px; transition:padding 260ms cubic-bezier(.2,.8,.2,1), background-color 220ms ease; }
+        .volume-control-pill.is-muted { padding-right:6px; gap:0; }
+        .volume-slider, .volume-pct { transition:max-width 280ms cubic-bezier(.2,.8,.2,1), opacity 200ms ease, transform 280ms cubic-bezier(.2,.8,.2,1); transform-origin:left center; max-width:100px; }
+        .volume-control-pill.is-muted .volume-slider { width:82px; max-width:0; min-width:0; opacity:0; transform:scaleX(.65); margin:0; pointer-events:none; }
+        .volume-control-pill.is-muted .volume-pct { width:32px; min-width:0; max-width:0; opacity:0; transform:translateX(-4px); overflow:hidden; }
+
+        .np-title-row { justify-content:flex-start; }
+        .np-mini-eq { display:inline-flex; align-items:end; justify-content:center; gap:2px; width:20px; height:17px; flex:0 0 auto; opacity:.28; margin-left:-5px; }
+        .np-mini-eq i { display:block; width:3px; height:100%; border-radius:4px; background:linear-gradient(180deg,var(--artwork-color-a,#ff3d91),var(--artwork-color-b,#3c9dff)); transform:scaleY(.22); transform-origin:center bottom; }
+        .np-mini-eq.is-active { opacity:1; }
+        .np-mini-eq.is-active i { animation:termqMiniEq .72s ease-in-out infinite alternate; }
+        .np-mini-eq.is-active i:nth-child(2) { animation-delay:-.22s; }
+        .np-mini-eq.is-active i:nth-child(3) { animation-delay:-.46s; }
+        .np-mini-eq.is-active i:nth-child(4) { animation-delay:-.12s; }
+        .np-mini-eq.is-active i:nth-child(5) { animation-delay:-.35s; }
+        @keyframes termqMiniEq { from { transform:scaleY(.18); } to { transform:scaleY(.92); } }
+
+        .player-stage-wrap::after { content:""; position:absolute; z-index:0; pointer-events:none; inset:-5px; border:1px solid color-mix(in srgb,var(--artwork-color-a,#ff3d91) 34%,transparent); border-radius:23px; box-shadow:0 0 22px color-mix(in srgb,var(--artwork-color-b,#3c9dff) 16%,transparent); opacity:0; transform:scale(.985); }
+        .player-stage-wrap.is-pulsing::after { animation:termqPlayerEdgePulse var(--pulse-duration,1.05s) ease-in-out infinite; }
+        @keyframes termqPlayerEdgePulse { 0%,100% { opacity:.24; transform:scale(.99); } 48% { opacity:.86; transform:scale(1.008); } }
+
+        .termq-genre-fx { position:absolute; inset:-8%; pointer-events:none; opacity:0; transform:translate3d(0,0,0) scale(1); background:radial-gradient(ellipse at 18% 28%,color-mix(in srgb,var(--artwork-color-a,#ff3d91) 19%,transparent),transparent 48%),radial-gradient(ellipse at 82% 66%,color-mix(in srgb,var(--artwork-color-b,#3c9dff) 18%,transparent),transparent 52%); }
+        .termq-genre-fx::before, .termq-genre-fx::after { content:""; position:absolute; inset:0; opacity:0; pointer-events:none; transform:translate3d(0,0,0) scale(1); }
+        .ambient-fx-active .termq-genre-fx { opacity:.34; animation:termqFxDrift 28s ease-in-out infinite alternate; }
+        .ambient-fx-active .termq-genre-fx::before { opacity:.52; animation:termqFxFloat 18s ease-in-out infinite alternate; }
+        .ambient-fx-active .termq-genre-fx::after { opacity:.32; animation:termqFxFloat 24s ease-in-out infinite alternate-reverse; }
+        .ambient-fx-pop .termq-genre-fx { background:radial-gradient(ellipse at 18% 28%,rgba(255,105,170,.20),transparent 50%),radial-gradient(ellipse at 80% 62%,rgba(96,165,250,.20),transparent 50%),radial-gradient(ellipse at 48% 90%,rgba(167,139,250,.14),transparent 55%); }
+        .ambient-fx-pop .termq-genre-fx::before { background:radial-gradient(ellipse at 50% 50%,rgba(255,255,255,.11),transparent 66%); }
+        .ambient-fx-rock .termq-genre-fx { background:radial-gradient(ellipse at 48% 100%,rgba(249,115,22,.28),transparent 58%),radial-gradient(ellipse at 12% 68%,rgba(239,68,68,.16),transparent 46%); }
+        .ambient-fx-rock .termq-genre-fx::before { background:radial-gradient(circle at 18% 82%,rgba(251,146,60,.72) 0 2px,transparent 4px),radial-gradient(circle at 34% 94%,rgba(253,186,116,.65) 0 2px,transparent 5px),radial-gradient(circle at 62% 88%,rgba(249,115,22,.7) 0 2px,transparent 5px),radial-gradient(circle at 82% 96%,rgba(248,113,113,.65) 0 2px,transparent 5px),radial-gradient(circle at 91% 76%,rgba(251,191,36,.6) 0 2px,transparent 5px); }
+        .ambient-fx-rock .termq-genre-fx::after { background:radial-gradient(ellipse at 50% 100%,rgba(251,146,60,.20),transparent 60%); }
+        .ambient-fx-rain .termq-genre-fx { background:repeating-linear-gradient(108deg,transparent 0 32px,rgba(147,197,253,.11) 33px 34px,transparent 35px 68px),radial-gradient(ellipse at 46% 20%,rgba(129,140,248,.20),transparent 58%),radial-gradient(ellipse at 78% 85%,rgba(96,165,250,.17),transparent 52%); }
+        .ambient-fx-rain .termq-genre-fx::before { background:repeating-linear-gradient(108deg,transparent 0 58px,rgba(191,219,254,.12) 59px 60px,transparent 61px 116px); }
+        .ambient-fx-dance .termq-genre-fx { background:repeating-radial-gradient(ellipse at 52% 54%,transparent 0 34px,rgba(56,189,248,.13) 36px 38px,transparent 40px 70px),radial-gradient(ellipse at 24% 30%,rgba(217,70,239,.22),transparent 52%),radial-gradient(ellipse at 80% 70%,rgba(45,212,191,.18),transparent 52%); }
+        .ambient-fx-dance .termq-genre-fx::before { background:radial-gradient(ellipse at 50% 50%,rgba(236,72,153,.15),transparent 62%); }
+        .ambient-fx-bokeh .termq-genre-fx { background:radial-gradient(circle at 16% 24%,rgba(251,191,36,.21) 0 8px,transparent 18px),radial-gradient(circle at 76% 16%,rgba(253,224,71,.18) 0 6px,transparent 17px),radial-gradient(circle at 62% 78%,rgba(251,146,60,.19) 0 10px,transparent 24px),radial-gradient(circle at 88% 62%,rgba(245,158,11,.16) 0 7px,transparent 19px),radial-gradient(circle at 28% 82%,rgba(253,186,116,.17) 0 6px,transparent 18px); }
+        .ambient-fx-bokeh .termq-genre-fx::before { background:radial-gradient(circle at 38% 22%,rgba(254,215,170,.16) 0 5px,transparent 15px),radial-gradient(circle at 90% 88%,rgba(251,191,36,.14) 0 9px,transparent 21px); }
+        @keyframes termqFxDrift { from { transform:translate3d(-1.2%,0,0) scale(1); opacity:.24; } to { transform:translate3d(1.2%,-1%,0) scale(1.035); opacity:.42; } }
+        @keyframes termqFxFloat { from { transform:translate3d(0,2%,0) scale(.98); } to { transform:translate3d(0,-2%,0) scale(1.025); } }
+
+        @media (min-width:1025px) and (pointer:fine) {
+            .ambient-mode-select { max-width:116px; border:1px solid var(--card-stroke); border-radius:var(--radius-pill); padding:5px 8px; color:var(--muted); background:var(--surface-input); font:700 11px var(--font); }
+            .watch-shell { max-width:1400px; }
+            .yt-header-inner { max-width:1360px; }
+            .chat-messages { min-height:300px; max-height:520px; }
+            .player-stage { isolation:isolate; overflow:hidden; -webkit-mask-image:-webkit-radial-gradient(white,black); }
+            #yt-player-host iframe { inset:-1px !important; width:calc(100% + 2px) !important; height:calc(100% + 2px) !important; max-width:none !important; max-height:none !important; }
+        }
+        @media (max-width:1024px), (pointer:coarse) {
+            .ambient-mode-select, .termq-genre-fx { display:none !important; }
+            .np-heading-actions { gap:6px; }
+            .player-stage { isolation:isolate; overflow:hidden; -webkit-mask-image:-webkit-radial-gradient(white,black); }
+            #yt-player-host { position:absolute !important; inset:0 !important; width:100% !important; height:100% !important; overflow:hidden !important; }
+            #yt-player-host iframe { position:absolute !important; inset:-1px !important; width:calc(100% + 2px) !important; height:calc(100% + 2px) !important; max-width:none !important; max-height:none !important; border:0 !important; }
+            .chat-messages { min-height:230px; max-height:min(360px,48vh); }
+            .np-actions-right { width:100%; max-width:100%; min-width:0; flex-wrap:wrap; }
+            :root[data-perf="normal"] :where(button,a,input,select,textarea,[role="button"],.queue-item,.search-row,.glass) { transition:transform 300ms var(--liquid-ease), opacity 220ms ease !important; }
+            :root[data-perf="normal"] .queue-item-enter, :root[data-perf="normal"] .chat-msg-enter { filter:none !important; }
+        }
+
     </style>
 </head>
 
 <body>
     <div class="bg-backdrop" aria-hidden="true">
         <div class="bg-music-aura"></div>
+        <div class="termq-genre-fx" id="termq-genre-fx"></div>
         <div class="bg-blob bg-blob-1"></div>
         <div class="bg-blob bg-blob-2"></div>
         <div class="bg-blob bg-blob-3"></div>
@@ -2940,8 +3012,12 @@
         <div class="main-column">
             <section>
                 <div class="now-playing-card glass" id="now-playing-card">
-                    <div class="section-header-row" style="margin-bottom:0;">
+                    <div class="section-header-row np-heading-row" style="margin-bottom:0;">
                         <h2 class="section-header">กำลังเล่นอยู่</h2>
+                        <div class="np-heading-actions">
+                            <select class="ambient-mode-select" id="ambient-mode-select" aria-label="รูปแบบแสงพื้นหลัง"><option value="auto" selected>อัตโนมัติ</option><option value="pop">Pop</option><option value="rock">Rock</option><option value="chill">Chill</option><option value="dance">Dance</option><option value="lukthung">ลูกทุ่ง</option></select>
+                            <button type="button" class="sync-indicator-btn" id="manual-sync-btn" title="กำลังตรวจสอบการซิงก์" aria-label="กำลังตรวจสอบการซิงก์"><span class="sync-dot checking" id="sync-dot" aria-hidden="true"></span><span class="sr-only" id="sync-status">กำลังตรวจสอบ</span></button>
+                        </div>
                     </div>
                     <div class="player-stage-wrap">
                         <div class="player-pulse-aura"></div>
@@ -2950,12 +3026,6 @@
                                 <span style="font-size:32px;">🎵</span>
                                 <span style="font-size:13px;font-weight:700;">ยังไม่มีเพลงกำลังเล่น</span>
                             </div>
-                        </div>
-                    </div>
-                    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
-                        <div>
-                            <p style="margin:0;font-weight:800;">เริ่มเปิดเพลงแรกของห้องกันเลย</p>
-                            <p style="margin:2px 0 0;font-size:12px;color:var(--muted);">ค้นหาชื่อเพลง หรือวางลิงก์ YouTube ในช่องค้นหาด้านบน</p>
                         </div>
                     </div>
                 </div>
@@ -3265,6 +3335,9 @@
             : (isDesktopDevice ? "normal" : "battery");
         const savedQuality = safeGetStorage("termq_quality") || "default";
 
+        let selectedAmbientFxMode = safeGetStorage("termq_ambient_fx") || "auto";
+        if (!["auto", "pop", "rock", "chill", "dance", "lukthung"].includes(selectedAmbientFxMode)) selectedAmbientFxMode = "auto";
+
         const state = {
             currentUser: safeGetStorage("termq_nickname"),
             users: {},
@@ -3469,14 +3542,24 @@
             const muteBtn = document.getElementById("volume-mute-btn");
             const slider = document.getElementById("volume-slider");
             const pctLabel = document.getElementById("volume-pct");
-            const effectiveVol = state.isMuted ? 0 : state.volume;
-
-            if (muteBtn) muteBtn.textContent = getVolumeIcon(state.volume, state.isMuted);
+            const pill = document.querySelector(".volume-control-pill");
+            const muted = Boolean(state.isMuted || state.volume === 0);
+            const effectiveVol = muted ? 0 : state.volume;
+            if (muteBtn) {
+                muteBtn.textContent = getVolumeIcon(state.volume, muted);
+                muteBtn.setAttribute("aria-expanded", muted ? "false" : "true");
+            }
+            if (pill) pill.classList.toggle("is-muted", muted);
             if (slider) {
                 slider.value = String(effectiveVol);
                 slider.style.setProperty("--vol-pct", `${effectiveVol}%`);
+                slider.tabIndex = muted ? -1 : 0;
+                slider.setAttribute("aria-hidden", muted ? "true" : "false");
             }
-            if (pctLabel) pctLabel.textContent = `${effectiveVol}%`;
+            if (pctLabel) {
+                pctLabel.textContent = `${effectiveVol}%`;
+                pctLabel.setAttribute("aria-hidden", muted ? "true" : "false");
+            }
         }
 
         function setDeviceVolume(newVol, mutedFlag) {
@@ -3789,6 +3872,55 @@
             });
         }
 
+        function playerHeadingMarkup() {
+            return `<div class="section-header-row np-heading-row" style="margin-bottom:0;">
+                <h2 class="section-header">กำลังเล่นอยู่</h2>
+                <div class="np-heading-actions">
+                    <select class="ambient-mode-select" id="ambient-mode-select" aria-label="รูปแบบแสงพื้นหลัง">
+                        <option value="auto" ${selectedAmbientFxMode === "auto" ? "selected" : ""}>อัตโนมัติ</option>
+                        <option value="pop" ${selectedAmbientFxMode === "pop" ? "selected" : ""}>Pop</option>
+                        <option value="rock" ${selectedAmbientFxMode === "rock" ? "selected" : ""}>Rock</option>
+                        <option value="chill" ${selectedAmbientFxMode === "chill" ? "selected" : ""}>Chill</option>
+                        <option value="dance" ${selectedAmbientFxMode === "dance" ? "selected" : ""}>Dance</option>
+                        <option value="lukthung" ${selectedAmbientFxMode === "lukthung" ? "selected" : ""}>ลูกทุ่ง</option>
+                    </select>
+                    <button type="button" class="sync-indicator-btn" id="manual-sync-btn" title="กำลังตรวจสอบการซิงก์" aria-label="กำลังตรวจสอบการซิงก์">
+                        <span class="sync-dot checking" id="sync-dot" aria-hidden="true"></span><span class="sr-only" id="sync-status">กำลังตรวจสอบ</span>
+                    </button>
+                </div>
+            </div>`;
+        }
+
+        function updateAmbientFxMode(track, profile) {
+            const root = document.documentElement;
+            const active = Boolean(isDesktopDevice && state.perfMode === "normal" && track && track.isPlaying);
+            root.classList.toggle("ambient-fx-active", active);
+            root.classList.remove("ambient-fx-pop", "ambient-fx-rock", "ambient-fx-rain", "ambient-fx-dance", "ambient-fx-bokeh");
+            if (active) {
+                const chosen = selectedAmbientFxMode === "auto"
+                    ? ((profile && profile.genre === "rock") ? "rock"
+                        : (profile && profile.genre === "chill") ? "chill"
+                        : (profile && (profile.genre === "dance" || profile.genre === "hiphop")) ? "dance"
+                        : (profile && profile.genre === "lukthung") ? "lukthung" : "pop")
+                    : selectedAmbientFxMode;
+                const modeClass = chosen === "rock" ? "ambient-fx-rock"
+                    : chosen === "chill" ? "ambient-fx-rain"
+                    : chosen === "dance" ? "ambient-fx-dance"
+                    : chosen === "lukthung" ? "ambient-fx-bokeh" : "ambient-fx-pop";
+                root.classList.add(modeClass);
+            }
+            const selector = document.getElementById("ambient-mode-select");
+            if (selector && selector.value !== selectedAmbientFxMode) selector.value = selectedAmbientFxMode;
+            const eq = document.getElementById("np-mini-eq");
+            if (eq) eq.classList.toggle("is-active", Boolean(track && track.isPlaying && state.perfMode === "normal"));
+        }
+
+        function setAmbientFxMode(mode) {
+            selectedAmbientFxMode = ["auto", "pop", "rock", "chill", "dance", "lukthung"].includes(mode) ? mode : "auto";
+            safeSetStorage("termq_ambient_fx", selectedAmbientFxMode);
+            updatePulseState();
+        }
+
         function updatePulseState() {
             const wrap = document.getElementById("player-stage-wrap");
             const track = state.nowPlaying;
@@ -3799,9 +3931,11 @@
                 if (aura) aura.classList.remove("is-active");
                 root.classList.remove("music-playing");
                 root.style.setProperty("--music-aura-opacity", "0");
+                updateAmbientFxMode(null, null);
                 return;
             }
             const profile = detectTrackProfile(track.title, track.channel);
+            updateAmbientFxMode(track, profile);
             root.style.setProperty("--pulse-duration", profile.pulseSec);
             root.style.setProperty("--pulse-c1", profile.pulseColors[0]);
             root.style.setProperty("--pulse-c2", profile.pulseColors[1]);
@@ -5486,12 +5620,16 @@
                     syncDot.classList.toggle("nudging", mode === "nudging");
                     syncDot.classList.toggle("checking", mode === "checking");
                     syncDot.classList.toggle("paused", mode === "paused");
+                    syncDot.classList.toggle("offline", mode === "offline");
                 }
             }
             const statusEl = document.getElementById("sync-status");
             if (statusEl && statusEl.textContent !== label) statusEl.textContent = label;
             const syncBtn = document.getElementById("manual-sync-btn");
-            if (syncBtn && syncBtn.title !== detail) syncBtn.title = detail;
+            if (syncBtn) {
+                if (syncBtn.title !== detail) syncBtn.title = detail;
+                syncBtn.setAttribute("aria-label", label + ": " + detail);
+            }
         }
 
         function scheduleAdaptiveSeekLearning() {
@@ -6367,9 +6505,7 @@
                 }
                 updatePulseState();
                 elNowPlaying.innerHTML = `
-          <div class="section-header-row" style="margin-bottom:0;">
-            <h2 class="section-header">กำลังเล่นอยู่</h2>
-          </div>
+          ${playerHeadingMarkup()}
           <div class="player-stage-wrap" id="player-stage-wrap">
             <div class="player-pulse-aura"></div>
             <div class="player-stage" id="player-stage">
@@ -6377,12 +6513,6 @@
                 <span style="font-size: 32px;">🎵</span>
                 <span style="font-size: 13px; font-weight: 700;">ยังไม่มีเพลงกำลังเล่น</span>
               </div>
-            </div>
-          </div>
-          <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap;">
-            <div>
-              <p style="margin:0; font-weight:800;">เริ่มเปิดเพลงแรกของห้องกันเลย</p>
-              <p style="margin:2px 0 0; font-size:12px; color:var(--muted);">ค้นหาชื่อเพลง หรือวางลิงก์ YouTube ในช่องค้นหาด้านบน</p>
             </div>
           </div>
         `;
@@ -6442,9 +6572,7 @@
             const effectiveVol = state.isMuted ? 0 : state.volume;
 
             elNowPlaying.innerHTML = `
-        <div class="section-header-row" style="margin-bottom:0;">
-          <h2 class="section-header">กำลังเล่นอยู่</h2>
-        </div>
+        ${playerHeadingMarkup()}
         <div class="player-stage-wrap" id="player-stage-wrap">
           <div class="player-pulse-aura"></div>
           <div class="player-stage" id="player-stage">
@@ -6467,6 +6595,7 @@
         <div class="np-meta-block">
           <div class="np-title-row">
             <h3 class="np-title" id="np-title">${escapeHtml(track.title)}</h3>
+            <span class="np-mini-eq" id="np-mini-eq" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
             <div class="np-channel-right">
               <span class="channel-avatar" id="np-channel-avatar">${escapeHtml(initial)}</span>
               <p class="np-channel" id="np-channel">${escapeHtml(track.channel)}</p>
@@ -6475,7 +6604,7 @@
           <div class="np-added-row">
             <span class="added-by-chip ${isAutoDj ? "autodj" : ""}" id="np-added-chip">${addedChipText}</span>
             <div class="np-actions-right">
-              <div class="volume-control-pill" title="ปรับระดับเสียงของเครื่องคุณ (+ / - / M)">
+              <div class="volume-control-pill ${(state.isMuted || state.volume === 0) ? "is-muted" : ""}" title="ปรับระดับเสียงของเครื่องคุณ (+ / - / M)">
                 <button type="button" class="volume-mute-btn" id="volume-mute-btn" aria-label="ปิดหรือเปิดเสียง">${getVolumeIcon(state.volume, state.isMuted)}</button>
                 <input type="range" class="volume-slider" id="volume-slider" min="0" max="100" value="${effectiveVol}" style="--vol-pct:${effectiveVol}%" aria-label="ระดับเสียง">
                 <span class="volume-pct" id="volume-pct">${effectiveVol}%</span>
@@ -6488,10 +6617,6 @@
                 <option value="medium" ${state.videoQuality === "medium" ? "selected" : ""}>360p</option>
               </select>
               <button type="button" class="btn btn-sync-sm" id="fullscreen-btn" title="เข้าโหมดเต็มจอ (F)">⛶ เต็มจอ</button>
-              <button type="button" class="btn btn-sync-sm" id="manual-sync-btn" title="กด ← หรือคลิกเพื่อซิงก์เสียงให้ตรงกัน">
-                <span class="sync-dot" id="sync-dot"></span>
-                <span id="sync-status">กำลังตรวจสอบ</span>
-              </button>
               <span id="np-skip-slot">${skipBtnHtml}</span>
             </div>
           </div>
@@ -6502,6 +6627,7 @@
             const elVolSlider = document.getElementById("volume-slider");
             const elQualitySelect = document.getElementById("quality-select");
 
+            updateVolumeUI();
             updateSeekTimeline();
             const sharedSeekSlider = document.getElementById("song-seek-slider");
             if (sharedSeekSlider) {
@@ -7203,6 +7329,9 @@
         });
         elAutoDjPoolLanguage?.addEventListener("change", renderAutoDjPoolList);
         elAutoDjPoolGenre?.addEventListener("change", renderAutoDjPoolList);
+        document.addEventListener("change", (event) => {
+            if (event.target && event.target.id === "ambient-mode-select") setAmbientFxMode(event.target.value);
+        });
         document.addEventListener("keydown", (event) => {
             if (event.key === "Escape" && elAutoDjPoolModal && !elAutoDjPoolModal.hidden) closeAutoDjPoolModal();
         });
