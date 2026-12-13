@@ -2662,8 +2662,9 @@
         let ownerInitialSyncedInstance = null;
         let isAdvancing = false;
         let consecutiveOverlengthSkips = 0;
-        let isSeekingTimeline = false;
         let lastAutoDjSeekPublishAt = 0;
+        let lastAutoDjObservedPosition = null;
+        let ignoreAutoDjSeekUntil = 0;
 
         // Adaptive Sync Runtime State
         let syncTimerId = null;
@@ -4223,6 +4224,11 @@
                     return;
                 }
 
+                if (state.nowPlaying.isAutoDj && typeof ytPlayer.getCurrentTime === "function") {
+                    const observed = Number(ytPlayer.getCurrentTime());
+                    if (Number.isFinite(observed)) lastAutoDjObservedPosition = observed;
+                }
+
                 if (isCurrentTrackOwner(state.nowPlaying)) {
                     if (performance.now() - lastOwnerWriteAt > 450 && typeof ytPlayer.getCurrentTime === "function") {
                         const curSec = Number(ytPlayer.getCurrentTime());
@@ -4393,6 +4399,9 @@
                             if (tapOverlay) tapOverlay.hidden = true;
                             applyVideoQuality(state.videoQuality);
                             updatePulseState();
+                            if (state.nowPlaying && state.nowPlaying.isAutoDj && typeof ytPlayer.getCurrentTime === "function") {
+                                lastAutoDjObservedPosition = Number(ytPlayer.getCurrentTime());
+                            }
 
                             if (state.nowPlaying && typeof ytPlayer.getDuration === "function") {
                                 const dur = ytPlayer.getDuration();
@@ -4446,10 +4455,15 @@
                         // A seek causes BUFFERING and moves local currentTime away from the shared clock.
                         if (event.data === window.YT.PlayerState.BUFFERING && state.nowPlaying.isAutoDj && db && ytPlayer && ytPlayerReady) {
                             const localPosition = Number(ytPlayer.getCurrentTime());
-                            const sharedPosition = getTargetPlaybackSec(state.nowPlaying);
-                            const seekDelta = Math.abs(localPosition - sharedPosition);
+                            const previousLocalPosition = lastAutoDjObservedPosition;
+                            const localJump = Number.isFinite(previousLocalPosition)
+                                ? Math.abs(localPosition - previousLocalPosition)
+                                : 0;
                             const now = Date.now();
-                            if (Number.isFinite(localPosition) && seekDelta > 1.6 && now - lastAutoDjSeekPublishAt > 1400) {
+                            if (Number.isFinite(localPosition)) lastAutoDjObservedPosition = localPosition;
+                            // Only treat a sudden local time jump as a user seek. Ignore remote sync seeks
+                            // and ordinary buffering, which should not write back into Firebase.
+                            if (now > ignoreAutoDjSeekUntil && localJump > 1.6 && now - lastAutoDjSeekPublishAt > 1400) {
                                 lastAutoDjSeekPublishAt = now;
                                 set(ref(db, "room/nowPlaying"), {
                                     ...state.nowPlaying,
@@ -4582,10 +4596,6 @@
                 const elSkipSlot = document.getElementById("np-skip-slot");
                 const elSeekHint = document.getElementById("song-seek-shared-hint");
 
-                if (elSeekHint) {
-                    elSeekHint.textContent = isAutoDj ? "Auto-DJ • ทุกคนเลื่อนเวลาได้" : "";
-                    elSeekHint.hidden = !isAutoDj;
-                }
                 if (elTitle) elTitle.textContent = track.title || "";
                 if (elChannel) elChannel.textContent = track.channel || "YouTube";
                 if (elAvatar) elAvatar.textContent = initial;
@@ -4593,7 +4603,7 @@
                     elChip.textContent = addedChipText;
                     elChip.className = `added-by-chip ${isAutoDj ? "autodj" : ""}`;
                 }
-                if (elShield) elShield.hidden = ownerMode;
+                if (elShield) elShield.hidden = ownerMode || isAutoDj;
                 if (elSkipSlot) {
                     elSkipSlot.innerHTML = skipBtnHtml;
                     if (canSkip) {
@@ -5375,6 +5385,11 @@
             onValue(ref(db, "room/nowPlaying"), (snap) => {
                 const previous = state.nowPlaying;
                 state.nowPlaying = snap.val();
+                if (previous && state.nowPlaying && state.nowPlaying.isAutoDj
+                    && state.nowPlaying.seekById !== termqClientId
+                    && Math.abs(Number(state.nowPlaying.basePosition || 0) - Number(previous.basePosition || 0)) > 1.6) {
+                    ignoreAutoDjSeekUntil = Date.now() + 1600;
+                }
                 renderNowPlaying(false);
 
                 // Ignore routine updatedAt heartbeats. Hard-seek only for track/play-state changes
