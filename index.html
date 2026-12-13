@@ -4506,8 +4506,16 @@
 
         // Popular Playlist Song Pool: ใช้ playlistItems.list แทน search.list ตอนเพลงจบ
         const POPULAR_AUTODJ_PLAYLISTS = [
+            "PL0QplP0lB_uAel6VpdX9ZPFhbyO86i1V0", // เพลงเศร้าไทย / อินดี้
             "PLFgquLnL59alCl_2TQvOiD5Vgm1hCaGSI", // Popular Music Videos
             "PL4fGSI1pDJn5kI81J1fYWK5eZRl1zJ5kM"  // Top 100 Music Videos Global
+        ];
+        // ค้นหาเพลย์ลิสต์ไทยแยกตามแนว เพื่อให้คลังมีเพลงไทยหลากหลายขึ้น
+        const THAI_AUTODJ_GENRE_QUERIES = [
+            "เพลงฮิปฮอปไทย Thai hip hop",
+            "เพลงเศร้าไทย Thai sad songs",
+            "เพลงอินดี้ไทย Thai indie",
+            "เพลงร็อคไทย Thai rock"
         ];
         const POPULAR_AUTODJ_POOL_KEY = "termq_popular_autodj_pool_v1";
         const POPULAR_AUTODJ_POOL_TTL_MS = 24 * 60 * 60 * 1000;
@@ -4549,7 +4557,34 @@
                     return localPool.filter(isAllowedAutoDjTrack);
                 }
                 const merged = new Map();
-                for (const playlistId of POPULAR_AUTODJ_PLAYLISTS) {
+                const playlistIds = [...POPULAR_AUTODJ_PLAYLISTS];
+                // ค้นหา playlist ไทย 2 รายการต่อแนว เฉพาะตอนสร้างคลังใหม่ (แคช 24 ชม.)
+                for (const query of THAI_AUTODJ_GENRE_QUERIES) {
+                    const searchUrl = new URL("https://www.googleapis.com/youtube/v3/search");
+                    searchUrl.searchParams.set("part", "snippet");
+                    searchUrl.searchParams.set("type", "playlist");
+                    searchUrl.searchParams.set("q", query);
+                    searchUrl.searchParams.set("maxResults", "2");
+                    searchUrl.searchParams.set("regionCode", "TH");
+                    searchUrl.searchParams.set("relevanceLanguage", "th");
+                    searchUrl.searchParams.set("key", ytKey);
+                    try {
+                        const searchResponse = await fetch(searchUrl.toString());
+                        if (!searchResponse.ok) {
+                            const detail = await searchResponse.json().catch(() => ({}));
+                            console.warn("[TermQ] Thai playlist discovery failed:", searchResponse.status, detail?.error?.errors?.[0]?.reason || "");
+                            continue;
+                        }
+                        const searchData = await searchResponse.json();
+                        for (const entry of (searchData.items || [])) {
+                            const playlistId = entry.id?.playlistId;
+                            if (playlistId && !playlistIds.includes(playlistId)) playlistIds.unshift(playlistId);
+                        }
+                    } catch (error) {
+                        console.warn("[TermQ] Thai playlist discovery network error:", error);
+                    }
+                }
+                for (const playlistId of playlistIds) {
                     let pageToken = "";
                     for (let page = 0; page < 4 && merged.size < POPULAR_AUTODJ_POOL_LIMIT; page++) {
                         const url = new URL("https://www.googleapis.com/youtube/v3/playlistItems");
