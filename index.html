@@ -1277,6 +1277,7 @@
             height: 100%;
             border: 0;
             display: block;
+            pointer-events: none !important;
         }
 
         .viewer-shield {
@@ -5124,11 +5125,13 @@
                     return;
                 }
 
-                if (state.nowPlaying.isAutoDj && typeof ytPlayer.getCurrentTime === "function") {
+                if (typeof ytPlayer.getCurrentTime === "function") {
                     const observed = Number(ytPlayer.getCurrentTime());
-                    if (Number.isFinite(observed)) lastAutoDjObservedPosition = observed;
-                    const seekSlider = document.getElementById("song-seek-slider");
-                    if (seekSlider && document.activeElement !== seekSlider) updateSeekTimeline(observed);
+                    if (Number.isFinite(observed)) {
+                        if (state.nowPlaying.isAutoDj) lastAutoDjObservedPosition = observed;
+                        const seekSlider = document.getElementById("song-seek-slider");
+                        if (seekSlider && document.activeElement !== seekSlider) updateSeekTimeline(observed);
+                    }
                 }
 
                 if (isCurrentTrackOwner(state.nowPlaying)) {
@@ -5254,7 +5257,7 @@
 
             const playerVars = {
                 autoplay: track.isPlaying ? 1 : 0,
-                controls: 1, // เปิด controls ไว้บน iframe เดียว (ผู้ฟังถูกกันด้วย viewer-shield จึงไม่รบกวนซิงก์)
+                controls: 0, // ซ่อน YouTube controls ใช้แถบควบคุมของ TermQ เท่านั้น
                 disablekb: 1, // ปิดคีย์ลัดใน iframe เพื่อไม่ให้ชนกับคีย์ลัดไร้เมาส์ของเว็บ
                 start: Math.floor(startSec),
                 rel: 0,
@@ -5279,6 +5282,7 @@
                         ytPlayerReady = true;
                         applyVolumeToPlayer();
                         applyVideoQuality(state.videoQuality);
+                        updateSeekTimeline();
 
                         const latest = state.nowPlaying;
                         if (latest && latest.videoId !== track.videoId) {
@@ -5301,6 +5305,7 @@
                             audioUnlocked = true;
                             if (tapOverlay) tapOverlay.hidden = true;
                             applyVideoQuality(state.videoQuality);
+                            updateSeekTimeline();
                             updatePulseState();
                             if (state.nowPlaying && state.nowPlaying.isAutoDj && typeof ytPlayer.getCurrentTime === "function") {
                                 lastAutoDjObservedPosition = Number(ytPlayer.getCurrentTime());
