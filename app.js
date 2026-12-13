@@ -4179,17 +4179,15 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             </div>
           </div>
           <div class="np-added-row">
-            <div class="np-added-left">
+            <div class="np-added-top-row">
               <span class="added-by-chip ${isAutoDj ? "autodj" : ""}" id="np-added-chip">${addedChipText}</span>
-              <div class="lyrics-inline" id="lyrics-inline">
-                <button type="button" class="lyrics-toggle" id="lyrics-toggle" aria-label="เปิดเนื้อเพลง" aria-expanded="false" title="เปิดเนื้อเพลง">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
-                </button>
-                <section class="lyrics-panel" id="lyrics-panel" aria-label="เนื้อเพลง" hidden>
-                  <div class="lyrics-lines" id="lyrics-lines"><div class="lyrics-empty">กดไอคอนเพื่อค้นหาเนื้อเพลง</div></div>
-                </section>
-              </div>
+              <button type="button" class="lyrics-toggle" id="lyrics-toggle" aria-label="เปิดเนื้อเพลง" aria-expanded="false" title="เปิดเนื้อเพลง">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+              </button>
             </div>
+            <section class="lyrics-panel" id="lyrics-panel" aria-label="เนื้อเพลง" hidden>
+              <div class="lyrics-lines" id="lyrics-lines"><div class="lyrics-empty">กดไอคอนเพื่อค้นหาเนื้อเพลง</div></div>
+            </section>
             <div class="np-actions-right">
               <div class="volume-control-pill ${(state.isMuted || state.volume === 0) ? "is-muted" : ""}" title="ปรับระดับเสียงของเครื่องคุณ (+ / - / M)">
                 <button type="button" class="volume-mute-btn" id="volume-mute-btn" aria-label="ปิดหรือเปิดเสียง">${getVolumeSvg(state.volume, state.isMuted)}</button>
