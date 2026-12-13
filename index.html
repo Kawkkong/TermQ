@@ -162,20 +162,38 @@
         /* Reactive music aura: colorful, soft pulses behind the page in Normal mode */
         .bg-music-aura {
             position: absolute;
-            inset: -18%;
+            inset: -28%;
             pointer-events: none;
             opacity: 0;
             background:
-                radial-gradient(ellipse 38% 34% at 18% 24%, var(--music-aura-a, hsla(330, 95%, 66%, 0.34)) 0%, transparent 72%),
-                radial-gradient(ellipse 42% 38% at 82% 30%, var(--music-aura-b, hsla(205, 92%, 64%, 0.28)) 0%, transparent 72%),
-                radial-gradient(ellipse 46% 40% at 52% 82%, var(--music-aura-c, hsla(265, 95%, 68%, 0.25)) 0%, transparent 74%);
+                linear-gradient(115deg,
+                    rgba(255, 55, 115, 0.25) 0%,
+                    rgba(255, 157, 48, 0.22) 16%,
+                    rgba(255, 225, 70, 0.2) 30%,
+                    rgba(54, 220, 135, 0.22) 45%,
+                    rgba(40, 190, 255, 0.24) 60%,
+                    rgba(105, 95, 255, 0.24) 76%,
+                    rgba(220, 70, 255, 0.24) 90%,
+                    rgba(255, 55, 115, 0.25) 100%),
+                radial-gradient(ellipse 42% 38% at 18% 22%, var(--music-aura-a, hsla(330, 95%, 66%, 0.3)) 0%, transparent 72%),
+                radial-gradient(ellipse 44% 40% at 82% 32%, var(--music-aura-b, hsla(205, 92%, 64%, 0.26)) 0%, transparent 72%),
+                radial-gradient(ellipse 48% 42% at 52% 82%, var(--music-aura-c, hsla(265, 95%, 68%, 0.24)) 0%, transparent 74%);
+            background-size: 220% 220%, 100% 100%, 100% 100%, 100% 100%;
+            filter: blur(54px) saturate(145%);
             transform: scale(0.96);
-            transition: opacity 700ms ease, background 900ms ease;
-            will-change: transform, opacity;
+            transition: opacity 900ms ease;
+            will-change: transform, opacity, filter;
         }
 
         :root[data-perf="normal"] .bg-music-aura {
-            animation: musicAuraPulse var(--pulse-duration, 1.05s) ease-in-out infinite;
+            animation:
+                musicAuraRainbow 18s linear infinite,
+                musicAuraPulse var(--pulse-duration, 1.05s) ease-in-out infinite;
+        }
+
+        @keyframes musicAuraRainbow {
+            0% { background-position: 0% 50%, center, center, center; filter: blur(54px) saturate(145%) hue-rotate(0deg); }
+            100% { background-position: 100% 50%, center, center, center; filter: blur(54px) saturate(155%) hue-rotate(360deg); }
         }
 
         @keyframes musicAuraPulse {
