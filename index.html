@@ -3922,57 +3922,86 @@
                 showKbToast("⚠️ " + check.reason);
                 return false;
             }
-
-            const userKey = safeUserKey(state.currentUser);
-            const userRef = ref(db, `room/users/${userKey}`);
-            const txResult = await runTransaction(userRef, (cur) => {
-                const data = cur || { usedInCycle: 0, playedInCycle: 0, cooldownUntil: null };
-                if (data.cooldownUntil && getServerNow() >= data.cooldownUntil) {
-                    data.usedInCycle = 0;
-                    data.playedInCycle = 0;
-                    data.cooldownUntil = null;
-                }
-                if (data.cooldownUntil && getServerNow() < data.cooldownUntil) return;
-                if ((data.usedInCycle || 0) >= MAX_QUOTA) return;
-                data.usedInCycle = (data.usedInCycle || 0) + 1;
-                return data;
-            });
-
-            if (!txResult.committed) {
-                showKbToast("⚠️ โควตาเพลงของคุณเต็มแล้ว");
+            if (!trackInfo || !trackInfo.videoId) {
+                showKbToast("⚠️ ไม่พบข้อมูลเพลง กรุณาลองใหม่");
                 return false;
             }
 
-            const now = getServerNow();
-            const payload = {
-                videoId: trackInfo.videoId,
-                title: trackInfo.title,
-                channel: trackInfo.channel || "YouTube",
-                addedBy: state.currentUser,
-                addedById: termqClientId,
-                addedAt: now,
-                isAutoDj: false
-            };
-
-            recordTrackHistory(payload, trackInfo.durationSec);
-            consecutiveOverlengthSkips = 0;
-
-            const isFirst = !state.nowPlaying || Boolean(state.nowPlaying.isAutoDj);
-            if (isFirst) {
-                await set(ref(db, "room/nowPlaying"), {
-                    ...payload,
-                    instanceId: makeInstanceId(),
-                    isPlaying: true,
-                    basePosition: 0,
-                    updatedAt: now
+            const userKey = safeUserKey(state.currentUser);
+            const userRef = ref(db, `room/users/${userKey}`);
+            let quotaReserved = false;
+            try {
+                const txResult = await runTransaction(userRef, (cur) => {
+                    const data = cur || { usedInCycle: 0, playedInCycle: 0, cooldownUntil: null };
+                    if (data.cooldownUntil && getServerNow() >= data.cooldownUntil) {
+                        data.usedInCycle = 0;
+                        data.playedInCycle = 0;
+                        data.cooldownUntil = null;
+                    }
+                    if (data.cooldownUntil && getServerNow() < data.cooldownUntil) return;
+                    if ((data.usedInCycle || 0) >= MAX_QUOTA) return;
+                    data.usedInCycle = (data.usedInCycle || 0) + 1;
+                    return data;
                 });
-            } else {
-                const newRef = push(ref(db, "room/queue"));
-                await set(newRef, payload);
-            }
 
-            showKbToast(`🎵 เพิ่ม "${trackInfo.title.slice(0, 28)}" เข้าคิวแล้ว`);
-            return true;
+                if (!txResult.committed) {
+                    showKbToast("⚠️ โควตาเพลงของคุณเต็มแล้ว");
+                    return false;
+                }
+                quotaReserved = true;
+                if (txResult.snapshot && txResult.snapshot.exists()) {
+                    state.users[userKey] = txResult.snapshot.val();
+                    updateStatusUI();
+                }
+
+                const now = getServerNow();
+                const payload = {
+                    videoId: trackInfo.videoId,
+                    title: trackInfo.title,
+                    channel: trackInfo.channel || "YouTube",
+                    addedBy: state.currentUser,
+                    addedById: termqClientId,
+                    addedAt: now,
+                    isAutoDj: false
+                };
+
+                const isFirst = !state.nowPlaying || Boolean(state.nowPlaying.isAutoDj);
+                if (isFirst) {
+                    await set(ref(db, "room/nowPlaying"), {
+                        ...payload,
+                        instanceId: makeInstanceId(),
+                        isPlaying: true,
+                        basePosition: 0,
+                        updatedAt: now
+                    });
+                } else {
+                    const newRef = push(ref(db, "room/queue"));
+                    await set(newRef, payload);
+                }
+
+                recordTrackHistory(payload, trackInfo.durationSec);
+                consecutiveOverlengthSkips = 0;
+                updateStatusUI();
+                showKbToast(`🎵 เพิ่ม "${String(trackInfo.title || "เพลง").slice(0, 28)}" เข้าคิวแล้ว`);
+                return true;
+            } catch (err) {
+                if (quotaReserved) {
+                    try {
+                        const rollback = await runTransaction(userRef, (cur) => {
+                            if (!cur) return cur;
+                            cur.usedInCycle = Math.max(0, (cur.usedInCycle || 0) - 1);
+                            return cur;
+                        });
+                        if (rollback.snapshot && rollback.snapshot.exists()) {
+                            state.users[userKey] = rollback.snapshot.val();
+                        }
+                    } catch { }
+                }
+                updateStatusUI();
+                showKbToast("⚠️ เพิ่มเพลงไม่สำเร็จ กรุณาลองอีกครั้ง");
+                console.error("TermQ enqueueTrack:", err);
+                return false;
+            }
         }
 
         async function advanceTrack(expectedInstanceId) {
@@ -4560,6 +4589,22 @@
             }
             elQuotaIndicator.classList.toggle("cooldown", isCooldown);
             ensureCooldownTimer(isCooldown);
+            refreshSearchQuotaControls();
+        }
+
+        function refreshSearchQuotaControls() {
+            const check = canUserAddSong();
+            elSearchResults.querySelectorAll(".btn-queue-sm").forEach((btn) => {
+                btn.disabled = !check.ok;
+                btn.title = check.ok ? "" : check.reason;
+            });
+            elSearchQuotaError.hidden = check.ok || !elSearchInput.value.trim();
+            elSearchQuotaError.textContent = check.ok ? "" : check.reason;
+            if (elModal.classList.contains("open")) {
+                elSubmitBtn.disabled = !check.ok || !state.pendingCustomTrack;
+                elFormError.hidden = check.ok;
+                elFormError.textContent = check.ok ? "" : check.reason;
+            }
         }
 
         function renderNowPlaying(forceRebuild) {
@@ -4810,15 +4855,31 @@
                 if (isOwner) {
                     const delBtn = li.querySelector(".queue-remove");
                     delBtn.addEventListener("click", async () => {
+                        if (delBtn.disabled) return;
                         delBtn.disabled = true;
-                        if (!db) return;
-                        await remove(ref(db, `room/queue/${track.key}`));
-                        const ownerKey = safeUserKey(track.addedBy);
-                        await runTransaction(ref(db, `room/users/${ownerKey}`), (cur) => {
-                            if (!cur) return cur;
-                            cur.usedInCycle = Math.max(0, (cur.usedInCycle || 1) - 1);
-                            return cur;
-                        });
+                        if (!db) {
+                            delBtn.disabled = false;
+                            showKbToast("⚠️ ยังไม่ได้เชื่อมต่อระบบ");
+                            return;
+                        }
+                        try {
+                            await remove(ref(db, `room/queue/${track.key}`));
+                            const ownerKey = safeUserKey(track.addedBy);
+                            const quotaTx = await runTransaction(ref(db, `room/users/${ownerKey}`), (cur) => {
+                                if (!cur) return cur;
+                                cur.usedInCycle = Math.max(0, (cur.usedInCycle || 0) - 1);
+                                return cur;
+                            });
+                            if (track.addedBy === state.currentUser && quotaTx.snapshot && quotaTx.snapshot.exists()) {
+                                state.users[ownerKey] = quotaTx.snapshot.val();
+                                updateStatusUI();
+                            }
+                            showKbToast("ลบเพลงออกจากคิวแล้ว คืนโควตาให้เรียบร้อย");
+                        } catch (err) {
+                            delBtn.disabled = false;
+                            showKbToast("⚠️ ลบเพลงไม่สำเร็จ กรุณาลองอีกครั้ง");
+                            console.error("TermQ remove queued track:", err);
+                        }
                     });
                 }
                 frag.appendChild(li);
