@@ -529,10 +529,23 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             state.currentUser = name;
             safeSetStorage("termq_nickname", name);
             closeNameModal();
+            const normalizedName = name.normalize("NFC").trim().toLocaleLowerCase();
+            const isPimName = normalizedName === "pim" || normalizedName === "พิม";
+            if (isPimName && safeGetStorage("termq_pim_card_shown") !== "1") {
+                safeSetStorage("termq_pim_card_shown", "1");
+                const card = document.getElementById("pim-love-card");
+                if (card) card.hidden = false;
+            }
             updateStatusUI();
             renderNowPlaying(false);
             renderQueue();
             renderChat();
+        });
+
+        const pimLoveClose = document.getElementById("pim-love-close");
+        pimLoveClose?.addEventListener("click", () => {
+            const card = document.getElementById("pim-love-card");
+            if (card) card.hidden = true;
         });
 
         // Theme, Performance Mode, Quality, Genre Pulse & Fullscreen Helpers
