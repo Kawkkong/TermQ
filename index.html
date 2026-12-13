@@ -2720,6 +2720,76 @@
             }
         }
 
+
+        /* Search is a single floating pill: never paint a bar/card behind it. */
+        .yt-search-sticky,
+        .yt-search-sticky-inner,
+        .yt-search-area {
+            background: transparent !important;
+            border: 0 !important;
+            box-shadow: none !important;
+            -webkit-backdrop-filter: none !important;
+            backdrop-filter: none !important;
+        }
+        .yt-search-sticky {
+            padding: 0 !important;
+            isolation: auto;
+        }
+        .yt-search-box {
+            background: rgba(255,255,255,.76) !important;
+            border: 1px solid rgba(255,255,255,.82) !important;
+            box-shadow: 0 9px 30px rgba(42,32,78,.13),
+                inset 0 1px 0 rgba(255,255,255,.9),
+                inset 0 -1px 0 rgba(160,145,205,.10) !important;
+            -webkit-backdrop-filter: blur(22px) saturate(165%) !important;
+            backdrop-filter: blur(22px) saturate(165%) !important;
+        }
+        :root[data-theme="dark"] .yt-search-box {
+            background: rgba(24,20,42,.76) !important;
+            border-color: rgba(205,190,255,.20) !important;
+            box-shadow: 0 10px 32px rgba(0,0,0,.30),
+                inset 0 1px 0 rgba(255,255,255,.10) !important;
+        }
+        /* Search results: visibly frosted, layered glass rather than see-through rows. */
+        .search-popover {
+            background: rgba(250,248,255,.86) !important;
+            border: 1px solid rgba(255,255,255,.88) !important;
+            box-shadow: 0 18px 48px rgba(44,32,82,.20),
+                inset 0 1px 0 rgba(255,255,255,.92) !important;
+            -webkit-backdrop-filter: blur(26px) saturate(170%) !important;
+            backdrop-filter: blur(26px) saturate(170%) !important;
+        }
+        :root[data-theme="dark"] .search-popover {
+            background: rgba(23,19,39,.91) !important;
+            border-color: rgba(210,195,255,.17) !important;
+            box-shadow: 0 18px 48px rgba(0,0,0,.38),
+                inset 0 1px 0 rgba(255,255,255,.09) !important;
+        }
+        .search-row {
+            background: transparent;
+            border-bottom-color: color-mix(in srgb, var(--card-stroke) 72%, transparent);
+        }
+        @media (pointer: coarse), (max-width: 900px) {
+            /* Keep the pill standalone and reduce compositing cost on iPad/phones. */
+            .yt-search-box {
+                -webkit-backdrop-filter: blur(16px) saturate(145%) !important;
+                backdrop-filter: blur(16px) saturate(145%) !important;
+            }
+            .search-popover {
+                -webkit-backdrop-filter: blur(18px) saturate(148%) !important;
+                backdrop-filter: blur(18px) saturate(148%) !important;
+                background: rgba(250,248,255,.91) !important;
+            }
+            :root[data-theme="dark"] .search-popover {
+                background: rgba(23,19,39,.94) !important;
+            }
+            .yt-search-sticky,
+            .yt-search-sticky-inner {
+                transform: translateZ(0);
+                will-change: auto;
+            }
+        }
+
 </style>
 </head>
 
