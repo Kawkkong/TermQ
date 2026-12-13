@@ -4809,3 +4809,66 @@
 @media (prefers-reduced-motion: reduce) {
     .bg-backdrop::before { animation: none !important; }
 }
+
+
+/* Liquid-marble artwork: visible flowing contours, with softness confined to the perimeter. */
+.termq-liquid-fx {
+    display: block;
+    inset: -10%;
+    z-index: 2;
+    opacity: .56 !important;
+    background:
+        repeating-radial-gradient(ellipse 72% 58% at 42% 48%,
+            transparent 0 13px,
+            color-mix(in srgb, var(--artwork-color-a, #ff6a20) 88%, white) 14px 16px,
+            color-mix(in srgb, var(--artwork-color-b, #e52d16) 62%, transparent) 17px 20px,
+            transparent 21px 31px),
+        repeating-conic-gradient(from 12deg at 52% 48%,
+            color-mix(in srgb, var(--artwork-color-a, #ff6a20) 72%, transparent) 0deg 9deg,
+            color-mix(in srgb, var(--artwork-color-b, #e52d16) 66%, transparent) 10deg 18deg,
+            color-mix(in srgb, var(--artwork-color-c, #8d36bb) 62%, transparent) 19deg 27deg,
+            color-mix(in srgb, var(--artwork-color-d, #ffc04a) 70%, transparent) 28deg 36deg,
+            transparent 37deg 45deg),
+        radial-gradient(ellipse 58% 48% at 22% 28%,
+            color-mix(in srgb, var(--artwork-color-a, #ff6a20) 86%, white), transparent 72%),
+        radial-gradient(ellipse 62% 54% at 78% 70%,
+            color-mix(in srgb, var(--artwork-color-b, #e52d16) 82%, white), transparent 74%),
+        radial-gradient(ellipse 54% 50% at 55% 12%,
+            color-mix(in srgb, var(--artwork-color-d, #ffc04a) 78%, white), transparent 72%);
+    background-size: 175% 165%, 190% 190%, 145% 145%, 155% 155%, 145% 145%;
+    background-position: 48% 50%, 50% 50%, 10% 18%, 88% 76%, 55% 10%;
+    filter: url(#termq-liquid-warp) saturate(1.3) contrast(1.12) !important;
+    mix-blend-mode: multiply;
+    -webkit-mask-image: radial-gradient(ellipse 82% 78% at 50% 50%, #000 42%, rgba(0,0,0,.94) 62%, transparent 100%);
+    mask-image: radial-gradient(ellipse 82% 78% at 50% 50%, #000 42%, rgba(0,0,0,.94) 62%, transparent 100%);
+    will-change: transform, background-position;
+}
+:root[data-theme="dark"] .termq-liquid-fx {
+    opacity: .48 !important;
+    mix-blend-mode: screen;
+    filter: url(#termq-liquid-warp) saturate(1.25) contrast(1.18) brightness(.82) !important;
+}
+:root:not([data-theme="dark"]) .termq-liquid-fx {
+    opacity: .62 !important;
+}
+:root[data-perf="normal"] .termq-liquid-fx {
+    animation: termqLiquidMarble 26s ease-in-out infinite alternate,
+               termqLiquidColorDrift 34s ease-in-out infinite alternate !important;
+}
+:root[data-perf="battery"] .termq-liquid-fx {
+    animation: none !important;
+    opacity: .34 !important;
+}
+@media (max-width: 900px), (hover: none) and (pointer: coarse) {
+    .termq-liquid-fx {
+        display: block !important;
+        inset: -8%;
+        opacity: .30 !important;
+        filter: saturate(1.18) contrast(1.08) !important;
+        animation: none !important;
+    }
+    :root[data-theme="dark"] .termq-liquid-fx { opacity: .25 !important; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .termq-liquid-fx { animation: none !important; }
+}
