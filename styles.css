@@ -4921,3 +4921,19 @@
 .np-added-row.is-lyrics-expanded .np-added-top-row { align-self:flex-start; }
 .np-added-row.is-lyrics-expanded .np-actions-right { transform:none !important; width:100%; justify-content:center; will-change:auto; }
 .np-added-row:not(.is-lyrics-expanded) .np-actions-right { margin-left:auto; }
+
+/* Keep the radial field moving only through compositor-friendly transforms. */
+@keyframes termqSoftLiquidDrift {
+  0% { transform: translate3d(-1.2%, .8%, 0) scale(1.24); }
+  100% { transform: translate3d(1.2%, -.8%, 0) scale(1.28); }
+}
+:root[data-perf="normal"] .termq-liquid-fx {
+  animation: termqSoftLiquidDrift 42s ease-in-out infinite alternate !important;
+}
+:root[data-perf="battery"] .termq-liquid-fx { animation:none !important; }
+:root.artwork-monochrome .termq-liquid-fx { filter:blur(95px) saturate(1.15) grayscale(1) !important; }
+:root[data-theme="dark"].artwork-monochrome .termq-liquid-fx { filter:blur(95px) saturate(1.15) brightness(.82) grayscale(1) !important; }
+@media(max-width:900px),(hover:none) and (pointer:coarse) {
+ :root.artwork-monochrome .termq-liquid-fx { filter:blur(68px) saturate(1.10) grayscale(1) !important; }
+ :root[data-theme="dark"].artwork-monochrome .termq-liquid-fx { filter:blur(68px) saturate(1.10) brightness(.82) grayscale(1) !important; }
+}
