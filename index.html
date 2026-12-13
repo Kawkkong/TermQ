@@ -5097,6 +5097,54 @@
             }
         }
 
+        function scheduleAutoDjRetry(finishedTrack) {
+            if (!finishedTrack || autoDjRetryAttempts >= 5 || autoDjRetryTimer !== null) return;
+            autoDjRetryAttempts++;
+            const attempt = autoDjRetryAttempts;
+            autoDjRetryTimer = setTimeout(async () => {
+                autoDjRetryTimer = null;
+                if (!db || (presenceInitialized && onlinePresenceCount <= 0)) return;
+                try {
+                    const candidate = await pickAutoDjTrack(finishedTrack);
+                    if (!candidate) {
+                        scheduleAutoDjRetry(finishedTrack);
+                        return;
+                    }
+                    const payload = {
+                        instanceId: makeInstanceId(),
+                        videoId: candidate.videoId,
+                        title: candidate.title,
+                        channel: candidate.channel || "YouTube",
+                        addedBy: "Auto-DJ",
+                        isAutoDj: true,
+                        isCentralClock: true,
+                        playbackOwnerId: finishedTrack.playbackOwnerId || finishedTrack.addedById || "",
+                        isPlaying: true,
+                        basePosition: 0,
+                        startedAt: getServerNow(),
+                        playStartedAt: null,
+                        updatedAt: getServerNow()
+                    };
+                    const tx = await runTransaction(ref(db, "room/nowPlaying"), (cur) => {
+                        if (cur !== null) return;
+                        return payload;
+                    });
+                    if (tx.committed) {
+                        recordTrackHistory(payload, null);
+                        autoDjRetryAttempts = 0;
+                        if (autoDjRetryTimer !== null) clearTimeout(autoDjRetryTimer);
+                        autoDjRetryTimer = null;
+                    } else {
+                        // Someone may have added or started another song while Auto-DJ searched.
+                        autoDjRetryAttempts = 0;
+                    }
+                } catch (err) {
+                    console.warn("[TermQ] Auto-DJ retry failed:", err);
+                    scheduleAutoDjRetry(finishedTrack);
+                }
+            }, Math.min(12000, 2500 * attempt));
+        }
+
         async function advanceTrack(expectedInstanceId) {
             if (!db || !state.nowPlaying || isAdvancing) return;
             if (!isCurrentTrackAdvancer(state.nowPlaying)) return;
@@ -5108,9 +5156,12 @@
             const skipBtn = document.getElementById("owner-skip-btn");
             if (skipBtn) skipBtn.disabled = true;
 
+            let finishedForRetry = null;
+            let shouldRetryAutoDj = false;
             try {
                 const targetId = expectedInstanceId || state.nowPlaying.instanceId;
                 const finished = state.nowPlaying;
+                finishedForRetry = finished;
                 const next = state.queue.length > 0 ? state.queue[0] : null;
                 const now = getServerNow();
                 const makeAutoPayload = (item) => ({
@@ -5188,16 +5239,21 @@
                         });
                         if (startTx.committed) recordTrackHistory(autoPayload, null);
                     } else {
-                        showKbToast("ยังสุ่มเพลงใหม่ไม่ได้ ตอนนี้ห้องว่างแล้ว");
+                        shouldRetryAutoDj = true;
+                        showKbToast("กำลังลองสุ่มเพลงใหม่อีกครั้ง...");
                     }
                 }
 
-                autoDjRetryAttempts = 0;
-                if (autoDjRetryTimer !== null) clearTimeout(autoDjRetryTimer);
-                autoDjRetryTimer = null;
+                if (next || state.nowPlaying) {
+                    autoDjRetryAttempts = 0;
+                    if (autoDjRetryTimer !== null) clearTimeout(autoDjRetryTimer);
+                    autoDjRetryTimer = null;
+                }
+                if (shouldRetryAutoDj) scheduleAutoDjRetry(finishedForRetry);
             } catch (err) {
                 console.error("[TermQ] Advance track failed:", err);
-                showKbToast("เปลี่ยนเพลงไม่สำเร็จ ลองอีกครั้ง");
+                showKbToast("เปลี่ยนเพลงไม่สำเร็จ กำลังลองใหม่...");
+                if (finishedForRetry) scheduleAutoDjRetry(finishedForRetry);
             } finally {
                 isAdvancing = false;
                 const btn = document.getElementById("owner-skip-btn");
