@@ -2979,7 +2979,8 @@
                 await set(ref(db, "room/nowPlaying"), {
                     ...track,
                     basePosition: target,
-                    updatedAt: getServerNow()
+                    updatedAt: getServerNow(),
+                    seekById: termqClientId
                 });
                 showKbToast(`⏩ ข้ามไปที่ ${formatTime(target)} แล้ว`);
             } catch (err) {
@@ -4617,6 +4618,9 @@
                 const elShield = document.getElementById("viewer-shield");
                 const elSkipSlot = document.getElementById("np-skip-slot");
                 const elSeekHint = document.getElementById("song-seek-shared-hint");
+                const elSharedSeek = document.getElementById("song-seek-control");
+
+                if (elSharedSeek) elSharedSeek.hidden = !isAutoDj;
 
                 if (elTitle) elTitle.textContent = track.title || "";
                 if (elChannel) elChannel.textContent = track.channel || "YouTube";
@@ -4654,6 +4658,13 @@
               <button type="button" class="btn btn-primary" id="tap-unmute-btn">🔊 แตะเพื่อเปิดเสียง</button>
             </div>
           </div>
+        </div>
+        <div class="song-seek-control" id="song-seek-control" ${isAutoDj ? "" : "hidden"}>
+          <div class="song-seek-times">
+            <span id="song-seek-current">0:00</span>
+            <span id="song-seek-duration">--:--</span>
+          </div>
+          <input type="range" class="song-seek-slider" id="song-seek-slider" min="0" max="100" step="1" value="0" aria-label="เลื่อนเวลาเพลง Auto-DJ">
         </div>
 
         <div class="np-meta-block">
@@ -4694,7 +4705,18 @@
             const elVolSlider = document.getElementById("volume-slider");
             const elQualitySelect = document.getElementById("quality-select");
 
-            updateSeekTimeline();            updateSeekTimeline();
+            updateSeekTimeline();
+            const sharedSeekSlider = document.getElementById("song-seek-slider");
+            if (sharedSeekSlider) {
+                sharedSeekSlider.addEventListener("input", () => {
+                    updateSeekTimeline(Number(sharedSeekSlider.value));
+                });
+                sharedSeekSlider.addEventListener("change", () => {
+                    if (state.nowPlaying && state.nowPlaying.isAutoDj) {
+                        commitSharedSeek(Number(sharedSeekSlider.value));
+                    }
+                });
+            }
 
             elVolMute.addEventListener("click", () => {
                 audioUnlocked = true;
