@@ -181,7 +181,7 @@
         const seed = () => ({
             x: Math.random() * window.innerWidth,
             y: Math.random() * window.innerHeight,
-            vx: mode === "rain" ? -42 : mode === "leaves" ? (Math.random() - 0.3) * 30 : mode === "aurora" ? (Math.random() - 0.5) * 10 : (Math.random() - 0.5) * 22;
+            vx: mode === "rain" ? -42 : mode === "leaves" ? (Math.random() - 0.3) * 30 : mode === "aurora" ? (Math.random() - 0.5) * 10 : (Math.random() - 0.5) * 22,
             vy: mode === "rain" ? 270 + Math.random() * 170 : mode === "leaves" ? 32 + Math.random() * 42 : mode === "fire" ? -(42 + Math.random() * 78) : mode === "aurora" ? (Math.random() - 0.5) * 8 : -(12 + Math.random() * 22),
             size: mode === "leaves" ? 7 + Math.random() * 7 : mode === "aurora" ? 2.5 + Math.random() * 4.5 : mode === "fire" ? 2 + Math.random() * 3.5 : 2 + Math.random() * 3,
             rot: Math.random() * 6.28,
