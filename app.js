@@ -968,9 +968,14 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 try {
                     const url = new URL("https://lrclib.net/api/search");
                     url.searchParams.set("q", queryText);
-                    const response = await fetch(url, { signal });
-                    if (!response.ok) { if (response.status >= 500 || response.status === 429) hadError = true; continue; }
-                    const results = await response.json();
+                    const requestController = new AbortController();
+                    const timer = setTimeout(() => requestController.abort(), 9000);
+                    let response, results;
+                    try {
+                        response = await fetch(url, { signal: requestController.signal });
+                        if (!response.ok) { if (response.status >= 500 || response.status === 429) hadError = true; continue; }
+                        results = await response.json();
+                    } finally { clearTimeout(timer); }
                     if (Array.isArray(results)) allResults.push(...results);
                 } catch (error) {
                     hadError = true;
@@ -1147,31 +1152,42 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 if (track) {
                     const currentKey = getLyricsTrackKey(track);
                     if (lyricsTrackKey !== currentKey) ensureLyricsTrack(track);
-                    if (lyricsTrackKey !== currentKey) {
-                        lyricsRows = [];
-                        lyricsFetchKey = "";
-                        const list = document.getElementById("lyrics-lines");
-                        if (list) list.replaceChildren();
-                    }
                     const cached = lyricsCache.get(String(track.videoId || ""));
                     if (cached) {
-                        lyricsRows = cached.rows; lyricsSynced = cached.synced;
+                        lyricsRows = cached.rows || [];
+                        lyricsSynced = Boolean(cached.synced);
                         if (cached.found) renderLyricsRows();
-                        else { const list = document.getElementById("lyrics-lines"); if (list) list.innerHTML = '<div class="lyrics-empty">ไม่มีเนื้อเพลง</div>'; }
+                        else {
+                            const list = document.getElementById("lyrics-lines");
+                            const status = document.getElementById("lyrics-status");
+                            if (status) status.textContent = "ไม่มีเนื้อเพลง";
+                            if (list) { list.innerHTML = '<div class="lyrics-empty">ไม่มีเนื้อเพลง</div>'; list.classList.add("is-empty"); }
+                        }
                     } else {
-                        preloadLyricsForTrack(track).then((result) => {
+                        const list = document.getElementById("lyrics-lines");
+                        const status = document.getElementById("lyrics-status");
+                        if (status) status.textContent = "กำลังค้นหาเนื้อเพลง…";
+                        if (list && !list.textContent.trim()) {
+                            list.innerHTML = '<div class="lyrics-empty">กำลังค้นหาเนื้อเพลง…</div>';
+                            list.classList.remove("is-empty");
+                        }
+                        preloadLyricsForTrack(track).then(result => {
                             if (state.nowPlaying?.videoId !== track.videoId || lyricsTrackKey !== currentKey) return;
-                            lyricsRows = result.rows; lyricsSynced = result.synced;
+                            lyricsRows = result.rows || [];
+                            lyricsSynced = Boolean(result.synced);
                             if (result.found) renderLyricsRows();
-                            else { const list = document.getElementById("lyrics-lines"); if (list) list.innerHTML = '<div class="lyrics-empty">ไม่มีเนื้อเพลง</div>'; }
-                        });
+                            else {
+                                if (status) status.textContent = "ไม่มีเนื้อเพลง";
+                                if (list) { list.innerHTML = '<div class="lyrics-empty">ไม่มีเนื้อเพลง</div>'; list.classList.add("is-empty"); }
+                            }
+                        }).catch(error => console.warn("[TermQ] Lyrics panel preload failed:", error));
                     }
                 }
                 startLyricsTicker();
             } else stopLyricsTicker();
         }
 
-        function ensureLyricsTrack(track) {
+                function ensureLyricsTrack(track) {
             if (!track) {
                 lyricsFetchKey = "";
                 lyricsTrackKey = "";
@@ -1190,31 +1206,38 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 return;
             }
             const key = getLyricsTrackKey(track);
-            if (key && key !== lyricsTrackKey) {
-                if (lyricsFetchController) lyricsFetchController.abort();
-                lyricsFetchController = null;
-                lyricsTrackKey = key;
-                lyricsFetchKey = "";
-                lyricsRequestId++;
-                lyricsRows = [];
-                lyricsSynced = true;
-                lyricsActiveIndex = -1;
-                const list = document.getElementById("lyrics-lines");
-                const status = document.getElementById("lyrics-status");
-                if (list) { list.replaceChildren(); list.classList.add("is-empty"); }
-                if (status) status.textContent = "";
-                const cached = lyricsCache.get(String(track.videoId || ""));
-                const applyResult = (result) => {
-                    if (state.nowPlaying?.videoId !== track.videoId || lyricsTrackKey !== key) return;
-                    lyricsRows = result.rows; lyricsSynced = result.synced;
-                    if (result.found) renderLyricsRows();
-                    else { if (status) status.textContent = "ไม่มีเนื้อเพลง"; if (list) { list.innerHTML = '<div class="lyrics-empty">ไม่มีเนื้อเพลง</div>'; list.classList.add("is-empty"); } }
-                };
-                if (cached) applyResult(cached); else preloadLyricsForTrack(track).then(applyResult);
-            }
+            if (!key || key === lyricsTrackKey) return;
+            if (lyricsFetchController) lyricsFetchController.abort();
+            lyricsFetchController = null;
+            lyricsTrackKey = key;
+            lyricsFetchKey = key;
+            lyricsRequestId++;
+            lyricsRows = [];
+            lyricsSynced = true;
+            lyricsActiveIndex = -1;
+            const list = document.getElementById("lyrics-lines");
+            const status = document.getElementById("lyrics-status");
+            if (list) { list.innerHTML = '<div class="lyrics-empty">กำลังค้นหาเนื้อเพลง…</div>'; list.classList.remove("is-empty"); }
+            if (status) status.textContent = "กำลังค้นหาเนื้อเพลง…";
+            const cached = lyricsCache.get(String(track.videoId || ""));
+            const applyResult = result => {
+                if (state.nowPlaying?.videoId !== track.videoId || lyricsTrackKey !== key) return;
+                lyricsRows = result.rows || [];
+                lyricsSynced = Boolean(result.synced);
+                if (result.found) renderLyricsRows();
+                else {
+                    if (status) status.textContent = "ไม่มีเนื้อเพลง";
+                    if (list) { list.innerHTML = '<div class="lyrics-empty">ไม่มีเนื้อเพลง</div>'; list.classList.add("is-empty"); }
+                }
+            };
+            if (cached) applyResult(cached);
+            else preloadLyricsForTrack(track).then(applyResult).catch(error => {
+                console.warn("[TermQ] Lyrics preload failed:", error);
+                if (status && lyricsTrackKey === key) status.textContent = "ค้นหาเนื้อเพลงไม่สำเร็จ";
+            });
         }
 
-        function formatClockTime(ts) {
+                function formatClockTime(ts) {
             const d = new Date(ts || Date.now());
             const hh = String(d.getHours()).padStart(2, "0");
             const mm = String(d.getMinutes()).padStart(2, "0");
@@ -2735,7 +2758,9 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     };
                     const loading = document.getElementById("player-transition-loading");
                     if (loading) { loading.hidden = false; loading.textContent = "กำลังเตรียมเพลงและเนื้อเพลง…"; }
-                    await preloadLyricsForTrack(firstPayload, 2800);
+                    const p = preloadLyricsForTrack(firstPayload);
+                    p.then(result => applyPreloadedLyricsToCurrentTrack(firstPayload, result)).catch(error => console.warn("[TermQ] Background lyrics preload failed:", error));
+                    await Promise.race([p, new Promise(r => setTimeout(r, 2500))]);
                     await set(ref(db, "room/nowPlaying"), firstPayload);
                     // อัปเดตอุปกรณ์ผู้เพิ่มทันที ไม่ต้องรอรอบ listener ถัดไป
                     state.nowPlaying = firstPayload;
@@ -2876,7 +2901,9 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     };
                     const loading = document.getElementById("player-transition-loading");
                     if (loading) { loading.hidden = false; loading.textContent = "กำลังเตรียมเพลงและเนื้อเพลง…"; }
-                    await preloadLyricsForTrack(nextPayload, 2800);
+                    const p = preloadLyricsForTrack(nextPayload);
+                    p.then(result => applyPreloadedLyricsToCurrentTrack(nextPayload, result)).catch(error => console.warn("[TermQ] Background lyrics preload failed:", error));
+                    await Promise.race([p, new Promise(r => setTimeout(r, 2500))]);
                     const tx = await runTransaction(ref(db, "room/nowPlaying"), (cur) => {
                         if (!cur || cur.instanceId !== targetId) return;
                         return nextPayload;
@@ -2915,7 +2942,9 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                         const autoPayload = makeAutoPayload(autoTrack);
                         const loading = document.getElementById("player-transition-loading");
                         if (loading) { loading.hidden = false; loading.textContent = "กำลังเตรียมเพลงและเนื้อเพลง…"; }
-                        await preloadLyricsForTrack(autoPayload, 2800);
+                        const p = preloadLyricsForTrack(autoPayload);
+                        p.then(result => applyPreloadedLyricsToCurrentTrack(autoPayload, result)).catch(error => console.warn("[TermQ] Background lyrics preload failed:", error));
+                        await Promise.race([p, new Promise(r => setTimeout(r, 2500))]);
                         const startTx = await runTransaction(ref(db, "room/nowPlaying"), (cur) => {
                             if (cur !== null) return;
                             return autoPayload;
