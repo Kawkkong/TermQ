@@ -2790,6 +2790,40 @@
             }
         }
 
+
+        /* Hard-reset the full-width search wrapper: only the input pill is visible glass. */
+        #search-sticky,
+        #search-sticky::before,
+        #search-sticky::after,
+        #search-sticky > .yt-search-sticky-inner,
+        #search-sticky .yt-search-area {
+            background: transparent !important;
+            background-color: transparent !important;
+            border: 0 !important;
+            outline: 0 !important;
+            box-shadow: none !important;
+            -webkit-backdrop-filter: none !important;
+            backdrop-filter: none !important;
+            filter: none !important;
+        }
+        #search-sticky {
+            width: 100%;
+            isolation: auto !important;
+        }
+        #search-sticky > .yt-search-sticky-inner {
+            padding-top: 8px;
+            padding-bottom: 8px;
+        }
+        /* The capsule itself remains the sole frosted surface beside the results panel. */
+        #search-sticky .yt-search-box {
+            background: rgba(255,255,255,.76) !important;
+            -webkit-backdrop-filter: blur(22px) saturate(165%) !important;
+            backdrop-filter: blur(22px) saturate(165%) !important;
+        }
+        :root[data-theme="dark"] #search-sticky .yt-search-box {
+            background: rgba(24,20,42,.78) !important;
+        }
+
 </style>
 </head>
 
