@@ -989,9 +989,9 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         }
 
 
-        const HAN_CHAR_RE = /[\\u3400-\\u4DBF\\u4E00-\\u9FFF\\uF900-\\uFAFF]/;
-        const THAI_CHAR_RE = /[\\u0E00-\\u0E7F]/;
-        const HAN_RUN_RE = /[\\u3400-\\u4DBF\\u4E00-\\u9FFF\\uF900-\\uFAFF\\u3000-\\u303F\\uFF00-\\uFFEF]+/g;
+        const HAN_CHAR_RE = /[\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF]/;
+        const THAI_CHAR_RE = /[\u0E00-\u0E7F]/;
+        const HAN_RUN_RE = /[\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF\u3000-\u303F\uFF00-\uFFEF]+/g;
 
         function isThaiTrack(track) {
             const title = String(track?.title || "");
@@ -1010,9 +1010,12 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             const thaiRatio = thaiLines / source.length;
             if (hanRatio > 0.40 && thaiRatio < 0.10) return [];
             return source
-                .filter(row => !HAN_CHAR_RE.test(row.text))
-                .map(row => ({ ...row, text: row.text.replace(HAN_RUN_RE, "").trim() }))
-                .filter(row => row.text.length > 0);
+                .map(row => {
+                    if (!HAN_CHAR_RE.test(row.text)) return row;
+                    if (!THAI_CHAR_RE.test(row.text)) return null;
+                    return { ...row, text: row.text.replace(HAN_RUN_RE, "").trim() };
+                })
+                .filter(row => row && row.text.length > 0);
         }
 
         async function preloadLyricsForTrack(track, timeoutMs = 2800) {
@@ -1040,7 +1043,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                         } catch (e) { if (signal.aborted) throw e; }
                         try {
                             const u = new URL("https://api.liriqo-alfarrizi.my.id/v1/lrc"); u.searchParams.set("v", videoId);
-                            const r = await fetch(u, { signal }); if (r.ok) { const rows = parseLrcLyrics(await r.text()); if (rows.length) return save(rows, true); }
+                            const r = await fetch(u, { signal }); if (r.ok) { const rows = sanitizeLyricsRowsForTrack(parseLrcLyrics(await r.text()), track); if (rows.length) return save(rows, true); }
                         } catch (e) { if (signal.aborted) throw e; }
                     }
                     const synced = await fetchLrclibSyncedRows(search.title, search.artist, track?.duration || track?.durationSec, signal);
