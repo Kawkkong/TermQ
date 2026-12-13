@@ -3462,6 +3462,12 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             burstActiveUntil = 0;
             try { ytPlayer.setPlaybackRate?.(1); } catch { }
 
+            if (!listenerPlaybackEnabled) {
+                const target = Math.max(0, getTargetPlaybackSec(state.nowPlaying));
+                try { ytPlayer.seekTo(target, true); } catch { }
+                updateSyncIndicator(0);
+                return true;
+            }
             if (!state.nowPlaying.isPlaying) {
                 const target = Math.max(0, getTargetPlaybackSec(state.nowPlaying));
                 try { ytPlayer.seekTo(target, true); ytPlayer.pauseVideo(); } catch { }
@@ -3525,7 +3531,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             }
             try { ytPlayer.setPlaybackRate?.(1); } catch { }
             updateSyncIndicator(finalDrift);
-            if (!silent) showKbToast(finalDrift <= SYNC_DEADBAND_SEC ? "ซิงก์ตรงแล้ว" : \`ปรับเวลาแล้ว คลาดเหลือ \${finalDrift.toFixed(2)} วินาที\`);
+            if (!silent) showKbToast(finalDrift <= SYNC_DEADBAND_SEC ? "ซิงก์ตรงแล้ว" : `ปรับเวลาแล้ว คลาดเหลือ ${finalDrift.toFixed(2)} วินาที`);
             return finalDrift <= SYNC_DEADBAND_SEC;
         }
 
