@@ -44,14 +44,14 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         // เครื่องที่เพิ่มเพลงเป็น Master; เครื่องอื่นตรวจเวลาเป็นช่วง ๆ และแก้เฉพาะเมื่อคลาดมาก
         const IS_IOS_DEVICE = /iPad|iPhone|iPod/i.test(navigator.userAgent || "")
             || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-        const SYNC_FAST_MS = IS_IOS_DEVICE ? 1000 : (isAndroidDevice ? 800 : 700);
-        const SYNC_LOCKED_BATTERY_MS = 1500;
-        const SYNC_LOCKED_NORMAL_MS = 1500;
+        const SYNC_FAST_MS = IS_IOS_DEVICE ? 1200 : (isAndroidDevice ? 950 : 850);
+        const SYNC_LOCKED_BATTERY_MS = 2200;
+        const SYNC_LOCKED_NORMAL_MS = 1800;
         const SYNC_OWNER_MS = 850;
-        const SYNC_DEADBAND_SEC = (IS_IOS_DEVICE || isAndroidDevice) ? 0.15 : 0.10;
-        const SYNC_HARD_SEEK_SEC = (IS_IOS_DEVICE || isAndroidDevice) ? 0.85 : 0.65;
-        const SYNC_SOFT_SEEK_SEC = (IS_IOS_DEVICE || isAndroidDevice) ? 0.35 : 0.45;
-        const HARD_SEEK_COOLDOWN_MS = 2200;
+        const SYNC_DEADBAND_SEC = (IS_IOS_DEVICE || isAndroidDevice) ? 0.22 : 0.18;
+        const SYNC_HARD_SEEK_SEC = (IS_IOS_DEVICE || isAndroidDevice) ? 1.20 : 1.10;
+        const SYNC_SOFT_SEEK_SEC = (IS_IOS_DEVICE || isAndroidDevice) ? 0.65 : 0.55;
+        const HARD_SEEK_COOLDOWN_MS = (IS_IOS_DEVICE || isAndroidDevice) ? 4000 : 3500;
         const BURST_SETTLE_MS = 260;
         const OWNER_DRIFT_BROADCAST_SEC = 0.35;
 
@@ -151,61 +151,13 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         let currentSearchItems = [];
         let selectedSearchIndex = -1;
 
-        // Per-Device Audio Offset (-300ms to +300ms, step 25ms)
-        const AUDIO_OFFSET_STORAGE_KEY = "termq_audio_offset_ms";
-        let audioOffsetMs = (() => {
-            const raw = Number(safeGetStorage(AUDIO_OFFSET_STORAGE_KEY));
-            return Number.isFinite(raw) ? Math.max(-300, Math.min(300, Math.round(raw / 25) * 25)) : 0;
-        })();
-
-        function setAudioOffsetMs(nextMs) {
-            audioOffsetMs = Math.max(-300, Math.min(300, Math.round(Number(nextMs || 0) / 25) * 25));
-            safeSetStorage(AUDIO_OFFSET_STORAGE_KEY, String(audioOffsetMs));
-            const label = document.getElementById("audio-offset-val");
-            if (label) label.textContent = `${audioOffsetMs >= 0 ? "+" : ""}${audioOffsetMs}ms`;
-            if (state.nowPlaying && !isCurrentTrackOwner(state.nowPlaying) && ytPlayer && ytPlayerReady) {
-                lockedStreakCount = 0;
-                applyViewerSync(true);
-            }
-        }
-
-        // Monotonic Server Clock with 5-Sample Median Calibration
+        // Monotonic Server Clock
         let clockAnchorServerMs = Date.now();
         let clockAnchorPerfMs = performance.now();
-        let serverOffsetSamples = [];
 
         function updateServerClockOffset(offsetMs) {
-            const val = Number(offsetMs || 0);
-            serverOffsetSamples.push(val);
-            if (serverOffsetSamples.length > 5) serverOffsetSamples.shift();
-            const sorted = [...serverOffsetSamples].sort((a, b) => a - b);
-            const medianOffset = sorted[Math.floor(sorted.length / 2)];
-            clockAnchorServerMs = Date.now() + medianOffset;
+            clockAnchorServerMs = Date.now() + Number(offsetMs || 0);
             clockAnchorPerfMs = performance.now();
-        }
-
-        // Interpolated Playback Clock
-        let lastObservedYtTime = -1;
-        let lastObservedYtPerf = 0;
-
-        function getInterpolatedPlayerTime() {
-            if (!ytPlayer || !ytPlayerReady || typeof ytPlayer.getCurrentTime !== "function") return 0;
-            const raw = Number(ytPlayer.getCurrentTime());
-            if (!Number.isFinite(raw)) return 0;
-            const nowPerf = performance.now();
-            const pState = typeof ytPlayer.getPlayerState === "function" ? ytPlayer.getPlayerState() : -1;
-            if (pState !== window.YT.PlayerState.PLAYING) {
-                lastObservedYtTime = raw;
-                lastObservedYtPerf = nowPerf;
-                return raw;
-            }
-            if (Math.abs(raw - lastObservedYtTime) > 0.001) {
-                lastObservedYtTime = raw;
-                lastObservedYtPerf = nowPerf;
-                return raw;
-            }
-            const elapsedSec = Math.min(0.35, Math.max(0, (nowPerf - lastObservedYtPerf) / 1000));
-            return lastObservedYtTime + elapsedSec;
         }
 
         function getServerNow() {
@@ -246,7 +198,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         let lastSyncTitleMsBucket = -1;
         let driftSamples = [];
         let lastHardSeekAt = 0;
-        let adaptiveSeekLeadSec = IS_IOS_DEVICE ? 0.60 : (isAndroidDevice ? 0.55 : 0.25);
+        let adaptiveSeekLeadSec = IS_IOS_DEVICE ? 0.40 : (isAndroidDevice ? 0.35 : 0.20);
         let pendingSeekCheck = null;
         let adaptiveSeekCheckTimer = null;
         let initialPrecisionSeekInstanceId = null;
@@ -343,14 +295,13 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         function getTargetPlaybackSec(track) {
             if (!track) return 0;
             const base = Number(track.basePosition || 0);
-            const offsetSec = (audioOffsetMs || 0) / 1000;
             if (!track.isPlaying) return Math.max(0, base);
             const refTime = Number(track.updatedAt || track.startedAt || getServerNow());
             const elapsed = Math.max(0, (getServerNow() - refTime) / 1000);
-            return Math.max(0, base + elapsed + offsetSec);
+            return base + elapsed;
         }
 
-        // Volume Control Helpers (Per-Device) — Minimalist Apple-style SVG Icons
+        // Volume Control Helpers (Per-Device) — Apple-style SVG Icons
         function getVolumeIcon(vol, muted) {
             if (muted || vol <= 0) return "🔇";
             if (vol <= 35) return "🔈";
@@ -639,7 +590,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             return `<div class="section-header-row np-heading-row" style="margin-bottom:0;">
                 <h2 class="section-header">กำลังเล่นอยู่</h2>
                 <div class="np-heading-actions">
-                    <button type="button" class="sync-indicator-btn" id="manual-sync-btn" title="กำลังตรวจสอบการซิงก์" aria-label="กำลังตรวจสอบการซิงก์">
+                    <button type="button" class="sync-indicator-btn" id="manual-sync-btn" title="สถานะการซิงก์อัตโนมัติ" aria-label="สถานะการซิงก์อัตโนมัติ">
                         <span class="sync-dot checking" id="sync-dot" aria-hidden="true"></span><span class="sr-only" id="sync-status">กำลังตรวจสอบ</span>
                     </button>
                 </div>
@@ -1519,7 +1470,6 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             "UUIdATj73ZAYj1WSakRmQmrA" // เพลงจากช่อง P9D (p9d1)
         ];
 
-        // Curated English Hits (2025-2026 & Thai-favorite timeless classics)
         const CURATED_ENGLISH_HITS = [
             { videoId: "kPa7bsKwL-c", title: "Lady Gaga, Bruno Mars - Die With A Smile", channel: "Lady Gaga" },
             { videoId: "ekr2nIex040", title: "ROSÉ & Bruno Mars - APT.", channel: "ROSÉ" },
@@ -1528,31 +1478,17 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             { videoId: "cF1Na4AIecM", title: "Sabrina Carpenter - Please Please Please", channel: "Sabrina Carpenter" },
             { videoId: "4NRXx6U8ABQ", title: "The Weeknd - Blinding Lights", channel: "The Weeknd" },
             { videoId: "XXYlFuWEuKI", title: "The Weeknd - Save Your Tears", channel: "The Weeknd" },
-            { videoId: "34Na4j8AVgA", title: "The Weeknd - Starboy ft. Daft Punk", channel: "The Weeknd" },
             { videoId: "OPf0YbXqDm0", title: "Mark Ronson - Uptown Funk ft. Bruno Mars", channel: "Mark Ronson" },
-            { videoId: "PMivT7MJ41M", title: "Bruno Mars - That's What I Like", channel: "Bruno Mars" },
             { videoId: "LjhCEhWiKXk", title: "Bruno Mars - Just The Way You Are", channel: "Bruno Mars" },
             { videoId: "JGwWNGJdvx8", title: "Ed Sheeran - Shape of You", channel: "Ed Sheeran" },
             { videoId: "2Vv-BfVoq4g", title: "Ed Sheeran - Perfect", channel: "Ed Sheeran" },
-            { videoId: "lp-EO5I60KA", title: "Ed Sheeran - Thinking Out Loud", channel: "Ed Sheeran" },
             { videoId: "yKNxeF4KMsY", title: "Coldplay - Yellow", channel: "Coldplay" },
-            { videoId: "RB-RcX5DS5A", title: "Coldplay - The Scientist", channel: "Coldplay" },
             { videoId: "dvgZkm1xWPE", title: "Coldplay - Viva La Vida", channel: "Coldplay" },
-            { videoId: "k4V3Mo61fJM", title: "Coldplay - Fix You", channel: "Coldplay" },
             { videoId: "ic8j13piAhQ", title: "Taylor Swift - Cruel Summer", channel: "Taylor Swift" },
-            { videoId: "e-ORhEE9VVg", title: "Taylor Swift - Blank Space", channel: "Taylor Swift" },
-            { videoId: "-BjZmE2gtdo", title: "Taylor Swift - Lover", channel: "Taylor Swift" },
             { videoId: "3AtDnEC4zak", title: "Charlie Puth - We Don't Talk Anymore ft. Selena Gomez", channel: "Charlie Puth" },
-            { videoId: "nfs8NYg7yQM", title: "Charlie Puth - Attention", channel: "Charlie Puth" },
-            { videoId: "RgKAFK5djSk", title: "Wiz Khalifa - See You Again ft. Charlie Puth", channel: "Wiz Khalifa" },
             { videoId: "09R8_2nJtjg", title: "Maroon 5 - Sugar", channel: "Maroon 5" },
-            { videoId: "SlPhMPnQ58k", title: "Maroon 5 - Memories", channel: "Maroon 5" },
             { videoId: "YQHsXMglC9A", title: "Adele - Hello", channel: "Adele" },
-            { videoId: "rYEDA3JcQqw", title: "Adele - Rolling in the Deep", channel: "Adele" },
-            { videoId: "hLQl3WQQoQ0", title: "Adele - Someone Like You", channel: "Adele" },
-            { videoId: "BcqxLCWn-CE", title: "Lauv - I Like Me Better", channel: "Lauv" },
-            { videoId: "450p7goxZqg", title: "John Legend - All of Me", channel: "John Legend" },
-            { videoId: "rtOvBOTyX00", title: "Christina Perri - A Thousand Years", channel: "Christina Perri" }
+            { videoId: "BcqxLCWn-CE", title: "Lauv - I Like Me Better", channel: "Lauv" }
         ];
         // ค้นหาเพลย์ลิสต์ไทยแยกตามแนว เพื่อให้คลังมีเพลงไทยหลากหลายขึ้น
         const THAI_AUTODJ_GENRE_QUERIES = [
@@ -1569,7 +1505,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             "Billkin official songs playlist",
             "Tattoo Colour official songs playlist"
         ];
-        const POPULAR_AUTODJ_POOL_KEY = "termq_popular_autodj_pool_v11";
+        const POPULAR_AUTODJ_POOL_KEY = "termq_popular_autodj_pool_v10";
         const POPULAR_AUTODJ_POOL_TTL_MS = 24 * 60 * 60 * 1000;
         const AUTODJ_CUSTOM_PLAYLISTS_KEY = "termq_autodj_custom_playlists_v1";
         let autoDjCustomPlaylists = [];
@@ -1605,13 +1541,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 if (saved && Array.isArray(saved.items)) {
                     localPool = saved.items;
                     if (!forceRefresh && now - Number(saved.ts || 0) < POPULAR_AUTODJ_POOL_TTL_MS && hasHealthyPool(localPool)) {
-                        const fallbackMerged = new Map();
-                    for (const it of [...localPool, ...CURATED_ENGLISH_HITS]) {
-                        if (it && it.videoId && !fallbackMerged.has(it.videoId) && isAllowedAutoDjTrack(it)) {
-                            fallbackMerged.set(it.videoId, it);
-                        }
-                    }
-                    return Array.from(fallbackMerged.values());
+                        return localPool.filter(isAllowedAutoDjTrack);
                     }
                 }
             } catch { }
@@ -1620,17 +1550,11 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 try {
                     const snap = await get(ref(db, "room/autoDjPopularPool"));
                     const saved = snap.val();
-                    if (saved && saved.version === 11 && Array.isArray(saved.items)) {
+                    if (saved && saved.version === 10 && Array.isArray(saved.items)) {
                         localPool = saved.items;
                         if (!forceRefresh && getServerNow() - Number(saved.ts || 0) < POPULAR_AUTODJ_POOL_TTL_MS && hasHealthyPool(localPool)) {
                             safeSetStorage(POPULAR_AUTODJ_POOL_KEY, JSON.stringify({ ts: now, items: localPool }));
-                            const fallbackMerged = new Map();
-                    for (const it of [...localPool, ...CURATED_ENGLISH_HITS]) {
-                        if (it && it.videoId && !fallbackMerged.has(it.videoId) && isAllowedAutoDjTrack(it)) {
-                            fallbackMerged.set(it.videoId, it);
-                        }
-                    }
-                    return Array.from(fallbackMerged.values());
+                            return localPool.filter(isAllowedAutoDjTrack);
                         }
                     }
                 } catch { }
@@ -1641,13 +1565,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             popularAutoDjPoolPromise = (async () => {
                 const ytKey = (window.TERMQ_YOUTUBE_API_KEY || "").trim();
                 if (!ytKey || ytKey.includes("ใส่_YOUTUBE_API_KEY")) {
-                    const fallbackMerged = new Map();
-                    for (const it of [...localPool, ...CURATED_ENGLISH_HITS]) {
-                        if (it && it.videoId && !fallbackMerged.has(it.videoId) && isAllowedAutoDjTrack(it)) {
-                            fallbackMerged.set(it.videoId, it);
-                        }
-                    }
-                    return Array.from(fallbackMerged.values());
+                    return localPool.filter(isAllowedAutoDjTrack);
                 }
                 const merged = new Map();
                 const playlistIds = [...new Set([...autoDjCustomPlaylists.map(item => item.id), ...POPULAR_AUTODJ_PLAYLISTS])];
@@ -1724,18 +1642,12 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     for (const hit of CURATED_ENGLISH_HITS) {
                         if (!items.some((x) => x.videoId === hit.videoId)) items.push(hit);
                     }
-                    const payload = { version: 11, ts: getServerNow(), items };
-                    safeSetStorage(POPULAR_AUTODJ_POOL_KEY, JSON.stringify({ version: 11, ts: Date.now(), items }));
+                    const payload = { version: 10, ts: getServerNow(), items };
+                    safeSetStorage(POPULAR_AUTODJ_POOL_KEY, JSON.stringify({ version: 10, ts: Date.now(), items }));
                     if (db) set(ref(db, "room/autoDjPopularPool"), payload).catch((err) => console.warn("[TermQ] Shared song pool save failed:", err));
                     return items;
                 }
-                const fallbackMerged = new Map();
-                    for (const it of [...localPool, ...CURATED_ENGLISH_HITS]) {
-                        if (it && it.videoId && !fallbackMerged.has(it.videoId) && isAllowedAutoDjTrack(it)) {
-                            fallbackMerged.set(it.videoId, it);
-                        }
-                    }
-                    return Array.from(fallbackMerged.values());
+                return localPool.filter(isAllowedAutoDjTrack);
             })();
             try {
                 return await popularAutoDjPoolPromise;
@@ -2440,36 +2352,29 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         }
 
         function scheduleAdaptiveSeekLearning() {
-            if (!pendingSeekCheck) return;
+            if (!pendingSeekCheck || adaptiveSeekCheckTimer !== null) return;
             const pending = pendingSeekCheck;
-            const track = state.nowPlaying;
-            if (!track || track.instanceId !== pending.instanceId || !ytPlayer || !ytPlayerReady) {
-                pendingSeekCheck = null;
-                return;
-            }
-            const playerState = typeof ytPlayer.getPlayerState === "function" ? ytPlayer.getPlayerState() : -1;
-            if (playerState !== window.YT.PlayerState.PLAYING) return;
-            if (adaptiveSeekCheckTimer !== null) return;
             adaptiveSeekCheckTimer = setTimeout(() => {
                 adaptiveSeekCheckTimer = null;
                 if (pendingSeekCheck !== pending) return;
-                const latestTrack = state.nowPlaying;
-                if (!latestTrack || latestTrack.instanceId !== pending.instanceId || !ytPlayer || !ytPlayerReady) {
+                const track = state.nowPlaying;
+                if (!track || track.instanceId !== pending.instanceId || !ytPlayer || !ytPlayerReady) {
                     pendingSeekCheck = null;
                     return;
                 }
-                const st = typeof ytPlayer.getPlayerState === "function" ? ytPlayer.getPlayerState() : -1;
-                if (st !== window.YT.PlayerState.PLAYING) return;
-                const observedSec = getInterpolatedPlayerTime();
-                const expectedSec = getTargetPlaybackSec(latestTrack);
+                const playerState = typeof ytPlayer.getPlayerState === "function" ? ytPlayer.getPlayerState() : -1;
+                if (playerState !== window.YT.PlayerState.PLAYING) return;
+                const observedSec = Number(ytPlayer.getCurrentTime());
+                const expectedSec = getTargetPlaybackSec(track);
                 const errorSec = observedSec - expectedSec;
                 if (Number.isFinite(errorSec) && Math.abs(errorSec) <= 2.5) {
-                    const learnedLead = Math.min(1.10, Math.max(0.10, pending.leadUsedSec - errorSec * 0.35));
-                    adaptiveSeekLeadSec = Math.min(1.10, Math.max(0.10,
+                    // Behind the shared clock => increase the lead; ahead => reduce it.
+                    const learnedLead = Math.min(0.72, Math.max(0.08, pending.leadUsedSec - errorSec * 0.32));
+                    adaptiveSeekLeadSec = Math.min(0.72, Math.max(0.08,
                         adaptiveSeekLeadSec * 0.65 + learnedLead * 0.35));
                 }
                 pendingSeekCheck = null;
-            }, 180);
+            }, 420);
         }
 
         function performAdaptiveHardSeek(targetSec) {
@@ -2490,7 +2395,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             }
 
             const lead = track && track.isPlaying
-                ? Math.min(1.10, Math.max(0.10, adaptiveSeekLeadSec)) : 0;
+                ? Math.min(0.72, Math.max(0.08, adaptiveSeekLeadSec)) : 0;
             const seekPos = Math.max(0, Number(targetSec) + lead);
             pendingSeekCheck = {
                 issuedAtPerf: nowPerf,
@@ -2498,6 +2403,10 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 instanceId: track ? track.instanceId : null
             };
             ytPlayer.seekTo(seekPos, true);
+            if (typeof ytPlayer.getPlayerState === "function"
+                && ytPlayer.getPlayerState() === window.YT.PlayerState.PLAYING) {
+                scheduleAdaptiveSeekLearning();
+            }
             return true;
         }
 
@@ -2506,15 +2415,14 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 || typeof ytPlayer.setPlaybackRate !== "function"
                 || typeof ytPlayer.getAvailablePlaybackRates !== "function") return false;
             const absDrift = Math.abs(signedDriftSec);
-            if (absDrift < SYNC_DEADBAND_SEC || absDrift > 0.45) return false;
             const rate = signedDriftSec < 0 ? 1.25 : 0.75;
             let availableRates = [];
             try { availableRates = ytPlayer.getAvailablePlaybackRates() || []; } catch { return false; }
             if (!Array.isArray(availableRates)
                 || !availableRates.some(value => Math.abs(Number(value) - rate) < 0.001)) return false;
             const nowPerf = performance.now();
-            if (nowPerf - lastMicroBurstAt < 1400 || burstActiveUntil > nowPerf) return false;
-            const burstMs = Math.min(1800, Math.max(160, Math.round((absDrift / 0.25) * 1000)));
+            if (nowPerf - lastMicroBurstAt < 1700 || burstActiveUntil > nowPerf) return false;
+            const burstMs = Math.min(620, Math.max(180, Math.round(absDrift * 520)));
 
             lockedStreakCount = 0;
             lastMicroBurstAt = nowPerf;
@@ -2657,7 +2565,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 updateSyncIndicator(Math.abs((Number(ytPlayer.getCurrentTime()) || 0) - targetSec));
                 return;
             }
-            const currentSec = getInterpolatedPlayerTime();
+            const currentSec = typeof ytPlayer.getCurrentTime === "function" ? ytPlayer.getCurrentTime() : 0;
             const rawDrift = currentSec - targetSec;
             const absRawDrift = Math.abs(rawDrift);
 
@@ -2669,22 +2577,24 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 return;
             }
 
+            if (playerState !== window.YT.PlayerState.PLAYING && playerState !== window.YT.PlayerState.BUFFERING) {
+                try { ytPlayer.playVideo(); } catch { }
+            }
+
             const tapOverlay = document.getElementById("tap-unmute-overlay");
             if (playerState === window.YT.PlayerState.PLAYING || playerState === window.YT.PlayerState.BUFFERING) {
                 clearTimeout(unmuteCheckTimer);
+                unmuteCheckTimer = null;
                 if (tapOverlay) tapOverlay.hidden = true;
-            } else {
-                try { ytPlayer.playVideo(); } catch { }
-                if (!unmuteCheckTimer) {
-                    unmuteCheckTimer = setTimeout(() => {
-                        unmuteCheckTimer = null;
-                        if (!ytPlayer || !ytPlayerReady || !state.nowPlaying || !state.nowPlaying.isPlaying) return;
-                        const st = typeof ytPlayer.getPlayerState === "function" ? ytPlayer.getPlayerState() : -1;
-                        const stuck = st === -1 || st === window.YT.PlayerState.CUED || st === window.YT.PlayerState.PAUSED;
-                        const el = document.getElementById("tap-unmute-overlay");
-                        if (el) el.hidden = !stuck;
-                    }, 2500);
-                }
+            } else if (!unmuteCheckTimer) {
+                unmuteCheckTimer = setTimeout(() => {
+                    unmuteCheckTimer = null;
+                    if (!ytPlayer || !ytPlayerReady || !state.nowPlaying || !state.nowPlaying.isPlaying) return;
+                    const st = typeof ytPlayer.getPlayerState === "function" ? ytPlayer.getPlayerState() : -1;
+                    const stuck = st === -1 || st === window.YT.PlayerState.CUED || st === window.YT.PlayerState.PAUSED;
+                    const el = document.getElementById("tap-unmute-overlay");
+                    if (el) el.hidden = !stuck;
+                }, 3000);
             }
 
             const nowPerf = performance.now();
@@ -2947,7 +2857,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 }
                 const loadOpts = {
                     videoId: track.videoId,
-                    startSeconds: Math.max(0, startSec + (track.isPlaying ? adaptiveSeekLeadSec : 0))
+                    startSeconds: startSec
                 };
                 if (state.videoQuality && state.videoQuality !== "default") {
                     loadOpts.suggestedQuality = state.videoQuality;
@@ -3194,8 +3104,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             if (!autoDjCustomPlaylists.length) { const hint = document.createElement("small"); hint.className = "autodj-pool-summary"; hint.textContent = "ยังไม่มีเพลย์ลิสต์ที่เพิ่มเอง"; elAutoDjCustomPlaylists.append(hint); }
         }
         async function refreshAutoDjPoolAfterPlaylistChange() {
-            popularAutoDjPoolPromise = null; safeSetStorage(POPULAR_AUTODJ_POOL_KEY, JSON.stringify({ version: 11, ts: 0, items: [] }));
-            if (db) await set(ref(db, "room/autoDjPopularPool"), { version: 11, ts: 0, items: [] }).catch(() => { });
+            popularAutoDjPoolPromise = null; safeSetStorage(POPULAR_AUTODJ_POOL_KEY, JSON.stringify({ version: 10, ts: 0, items: [] }));
+            if (db) await set(ref(db, "room/autoDjPopularPool"), { version: 10, ts: 0, items: [] }).catch(() => { });
             autoDjPoolItems = await loadPopularAutoDjSongPool(true);
             await refreshAutoDjShuffleBagsForPool(autoDjPoolItems);
             renderAutoDjCustomPlaylistList(); renderAutoDjPoolList();
@@ -3370,7 +3280,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 updatePulseState(); elNowPlaying.innerHTML = `
           ${playerHeadingMarkup()}
           <div class="player-stage-wrap" id="player-stage-wrap">
-            
+            <div class="player-pulse-aura"></div>
             <div class="player-stage" id="player-stage">
               <div class="thumb-placeholder">
                 <span style="font-size: 32px;">🎵</span>
@@ -3439,7 +3349,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             elNowPlaying.innerHTML = `
         ${playerHeadingMarkup()}
         <div class="player-stage-wrap" id="player-stage-wrap">
-          
+          <div class="player-pulse-aura"></div>
           <div class="player-stage" id="player-stage">
             <div id="yt-player-host"></div>
             <div class="player-transition-loading" id="player-transition-loading" hidden>กำลังโหลดเพลงถัดไป…</div>
@@ -3461,7 +3371,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         <div class="np-meta-block">
           <div class="np-title-row">
             <h3 class="np-title" id="np-title">${escapeHtml(track.title)}</h3>
-            
+            <span class="np-mini-eq" id="np-mini-eq" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
             <div class="np-channel-right">
               <span class="channel-avatar" id="np-channel-avatar">${escapeHtml(initial)}</span>
               <p class="np-channel" id="np-channel">${escapeHtml(track.channel)}</p>
@@ -3482,11 +3392,6 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 <option value="large" ${state.videoQuality === "large" ? "selected" : ""}>480p</option>
                 <option value="medium" ${state.videoQuality === "medium" ? "selected" : ""}>360p</option>
               </select>
-              <div class="audio-offset-pill" title="ชดเชยดีเลย์เสียงเฉพาะเครื่อง (สำหรับลำโพง/Bluetooth)">
-                <button type="button" id="audio-offset-minus" aria-label="ลดชดเชยเสียง 25ms">−</button>
-                <span id="audio-offset-val">${audioOffsetMs >= 0 ? "+" : ""}${audioOffsetMs}ms</span>
-                <button type="button" id="audio-offset-plus" aria-label="เพิ่มชดเชยเสียง 25ms">+</button>
-              </div>
               <button type="button" class="btn btn-sync-sm" id="fullscreen-btn" title="เข้าโหมดเต็มจอ (F)">⛶ เต็มจอ</button>
               <span id="np-skip-slot">${skipBtnHtml}</span>
             </div>
@@ -3533,8 +3438,6 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 showKbToast(`📺 ปรับคุณภาพวิดีโอเป็น ${e.target.options[e.target.selectedIndex].text}`);
             });
 
-            document.getElementById("audio-offset-minus")?.addEventListener("click", () => setAudioOffsetMs(audioOffsetMs - 25));
-            document.getElementById("audio-offset-plus")?.addEventListener("click", () => setAudioOffsetMs(audioOffsetMs + 25));
             document.getElementById("fullscreen-btn").addEventListener("click", togglePlayerFullscreen);
             document.getElementById("fs-exit-btn").addEventListener("click", togglePlayerFullscreen);
             document.getElementById("manual-sync-btn").addEventListener("click", handleManualSync);
