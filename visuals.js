@@ -90,6 +90,9 @@
             root.style.setProperty("--artwork-color-a", colors[0]);
             root.style.setProperty("--artwork-color-b", colors[1]);
             root.style.setProperty("--artwork-color-c", colors[2]);
+            root.style.setProperty("--ambient-tint-a", colors[0]);
+            root.style.setProperty("--ambient-tint-b", colors[1]);
+            root.style.setProperty("--ambient-tint-c", colors[2]);
         });
     }
 
