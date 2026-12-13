@@ -4464,20 +4464,25 @@
                 const batch = ids.slice(i, i + 50);
                 try {
                     const url = new URL("https://www.googleapis.com/youtube/v3/videos");
-                    url.searchParams.set("part", "status");
+                    // ดึงชื่อช่องจากข้อมูลวิดีโอจริง ไม่พึ่งชื่อเจ้าของ Playlist
+                    url.searchParams.set("part", "snippet,status");
                     url.searchParams.set("id", batch.join(","));
                     url.searchParams.set("key", ytKey);
                     const response = await fetch(url.toString());
                     if (!response.ok) {
-                        console.warn("[TermQ] AI disclosure lookup failed:", response.status);
+                        console.warn("[TermQ] Video metadata lookup failed:", response.status);
                         continue;
                     }
                     const data = await response.json();
                     for (const video of (data.items || [])) {
-                        map[video.id] = Boolean(video.status && video.status.containsSyntheticMedia);
+                        map[video.id] = {
+                            containsSyntheticMedia: Boolean(video.status && video.status.containsSyntheticMedia),
+                            channelTitle: video.snippet?.channelTitle || "",
+                            title: video.snippet?.title || ""
+                        };
                     }
                 } catch (error) {
-                    console.warn("[TermQ] AI disclosure lookup error:", error);
+                    console.warn("[TermQ] Video metadata lookup error:", error);
                 }
             }
             return map;
@@ -4608,7 +4613,7 @@
             "Billkin official songs playlist",
             "Tattoo Colour official songs playlist"
         ];
-        const POPULAR_AUTODJ_POOL_KEY = "termq_popular_autodj_pool_v7";
+        const POPULAR_AUTODJ_POOL_KEY = "termq_popular_autodj_pool_v8";
         const POPULAR_AUTODJ_POOL_TTL_MS = 24 * 60 * 60 * 1000;
         const POPULAR_AUTODJ_POOL_LIMIT = 300;
         let popularAutoDjPoolPromise = null;
@@ -4638,7 +4643,7 @@
                 try {
                     const snap = await get(ref(db, "room/autoDjPopularPool"));
                     const saved = snap.val();
-                    if (saved && Array.isArray(saved.items)) {
+                    if (saved && saved.version === 8 && Array.isArray(saved.items)) {
                         localPool = saved.items;
                         if (!forceRefresh && getServerNow() - Number(saved.ts || 0) < POPULAR_AUTODJ_POOL_TTL_MS && hasHealthyPool(localPool)) {
                             safeSetStorage(POPULAR_AUTODJ_POOL_KEY, JSON.stringify({ ts: now, items: localPool }));
@@ -4700,9 +4705,20 @@
                 if (items.length) {
                     // กรองเพลงที่เจ้าของวิดีโอแจ้ง YouTube ว่ามีเนื้อหาสังเคราะห์/AI
                     const aiDisclosureMap = await fetchVideoAiDisclosureMap(items.map((item) => item.videoId));
-                    items = items.filter((item) => !aiDisclosureMap[item.videoId]);
-                    const payload = { ts: getServerNow(), items };
-                    safeSetStorage(POPULAR_AUTODJ_POOL_KEY, JSON.stringify({ ts: Date.now(), items }));
+                    items = items.filter((item) => {
+                        const meta = aiDisclosureMap[item.videoId];
+                        const actualChannel = meta?.channelTitle || item.channel || "";
+                        const actualTitle = meta?.title || item.title || "";
+                        return !meta?.containsSyntheticMedia
+                            && !AUTO_DJ_AI_CHANNEL_BLOCK_RE.test(actualChannel)
+                            && !AUTO_DJ_AI_CHANNEL_BLOCK_RE.test(item.channel || "")
+                            && !AUTO_DJ_AI_RE.test(actualTitle + " " + actualChannel);
+                    }).map((item) => {
+                        const meta = aiDisclosureMap[item.videoId];
+                        return meta?.channelTitle ? { ...item, channel: meta.channelTitle } : item;
+                    });
+                    const payload = { version: 8, ts: getServerNow(), items };
+                    safeSetStorage(POPULAR_AUTODJ_POOL_KEY, JSON.stringify({ version: 8, ts: Date.now(), items }));
                     if (db) set(ref(db, "room/autoDjPopularPool"), payload).catch((err) => console.warn("[TermQ] Shared song pool save failed:", err));
                     return items;
                 }
