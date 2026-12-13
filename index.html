@@ -4512,26 +4512,27 @@
                 ...sessionPlayedIds,
                 finishedTrack.videoId
             ]);
-
             const pickRandom = (arr) => arr[Math.floor(Math.random() * arr.length)];
             const queries = buildAutoDjQueries(profile.lang, profile.genre, finishedTrack);
-            const startIdx = Math.floor(Math.random() * queries.length);
             const orders = ["relevance", "viewCount", "date"];
-            let combinedFreshPool = [];
+            const uniqueById = (items) => Array.from(new Map(items.filter((it) => it && it.videoId).map((it) => [it.videoId, it])).values());
+            let sameGenrePool = [];
             let sameLanguagePool = [];
             let anyLanguagePool = [];
 
-            // ค้นจากหลาย query แล้วคัดเพลงที่เล่นได้และไม่ซ้ำ ก่อนสุ่มตามความใกล้เคียง
-            for (let step = 0; step < Math.min(3, queries.length); step++) {
-                const qIdx = (startIdx + step) % queries.length;
-                const queryStr = queries[qIdx];
+            // ตรวจ cache ก่อน แต่ถ้าเพลงใน cache ถูกเล่นไปหมด ต้องค้น YouTube ใหม่แทนการวน cache เดิม
+            for (let step = 0; step < queries.length; step++) {
+                const queryStr = queries[(Math.floor(Math.random() * queries.length) + step) % queries.length];
                 const qHash = safeKey(queryStr).slice(0, 40);
-                const autoKey = `autodj_v5_${profile.lang}_${profile.genre}_${qHash}`;
-
+                const autoKey = `autodj_v6_${profile.lang}_${profile.genre}_${qHash}`;
                 let pool = readLocalSearchCache(autoKey, AUTODJ_CACHE_TTL_MS)
                     || await readSharedSearchCache(autoKey, AUTODJ_CACHE_TTL_MS);
 
-                if (!pool || pool.length === 0) {
+                let fresh = Array.isArray(pool)
+                    ? pool.filter((it) => isAllowedAutoDjTrack(it) && !recentIds.has(it.videoId))
+                    : [];
+
+                if (fresh.length === 0 && !state.apiQuotaExhausted) {
                     try {
                         const order = orders[Math.floor(Math.random() * orders.length)];
                         const fetched = await callYouTubeSearchApi(queryStr, 20, {
@@ -4539,36 +4540,34 @@
                             lang: profile.lang,
                             order
                         });
-                        if (fetched && fetched.length > 0) {
+                        if (Array.isArray(fetched) && fetched.length > 0) {
                             pool = fetched;
                             writeLocalSearchCache(autoKey, pool);
                             writeSharedSearchCache(autoKey, pool);
+                            fresh = pool.filter((it) => isAllowedAutoDjTrack(it) && !recentIds.has(it.videoId));
                         }
-                    } catch { }
+                    } catch (err) {
+                        console.warn("[TermQ] Auto-DJ search failed:", err);
+                    }
                 }
 
-                if (pool && pool.length > 0) {
-                    const fresh = pool.filter((it) => isAllowedAutoDjTrack(it) && !recentIds.has(it.videoId));
-                    const sameLanguage = fresh.filter((it) =>
-                        detectTrackProfile(it.title, it.channel).lang === profile.lang
-                    );
-                    anyLanguagePool = anyLanguagePool.concat(fresh);
-                    sameLanguagePool = sameLanguagePool.concat(sameLanguage);
-                    const sameGenre = sameLanguage.filter((it) =>
-                        detectTrackProfile(it.title, it.channel).genre === profile.genre
-                    );
-                    combinedFreshPool = combinedFreshPool.concat(sameGenre);
-                    if (combinedFreshPool.length >= 8) break;
-                }
+                if (!fresh.length) continue;
+                const sameLanguage = fresh.filter((it) =>
+                    detectTrackProfile(it.title, it.channel).lang === profile.lang
+                );
+                const sameGenre = sameLanguage.filter((it) =>
+                    detectTrackProfile(it.title, it.channel).genre === profile.genre
+                );
+                anyLanguagePool.push(...fresh);
+                sameLanguagePool.push(...sameLanguage);
+                sameGenrePool.push(...sameGenre);
+                if (uniqueById(sameGenrePool).length >= 8) break;
             }
 
-            // ตัดซ้ำอีกชั้นจากผลค้นหาหลายคำค้น
-            const uniqueById = (items) => Array.from(new Map(items.map((it) => [it.videoId, it])).values());
-            const preferred = uniqueById(combinedFreshPool);
+            // ผ่อนเงื่อนไขทีละระดับ เพื่อไม่ให้แนวเพลงแคบเกินจนไม่มีเพลงเล่นต่อ
+            const preferred = uniqueById(sameGenrePool);
             const sameLanguage = uniqueById(sameLanguagePool);
             const anyLanguage = uniqueById(anyLanguagePool);
-
-            // ลำดับการสุ่ม: ภาษา+แนวเดียวกัน → ภาษาเดียวกัน → เพลงใหม่ภาษาอื่น
             const candidates = preferred.length ? preferred : (sameLanguage.length ? sameLanguage : anyLanguage);
             return candidates.length ? pickRandom(candidates) : null;
         }
