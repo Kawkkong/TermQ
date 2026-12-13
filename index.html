@@ -6606,6 +6606,7 @@
             if (elAutoDjPoolCount) elAutoDjPoolCount.textContent = "กำลังโหลด…";
             try {
                 autoDjPoolItems = await loadPopularAutoDjSongPool();
+                await refreshAutoDjShuffleBagsForPool(autoDjPoolItems);
                 renderAutoDjPoolList();
             } catch (error) {
                 console.warn("[TermQ] Auto-DJ pool drawer failed:", error);
