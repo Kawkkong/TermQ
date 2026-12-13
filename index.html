@@ -1183,6 +1183,7 @@
         }
 
         /* Shared song timeline: every room member can seek together */
+        .song-seek-control[hidden] { display: none !important; }
         .song-seek-control {
             width: 100%; display: flex; flex-direction: column; gap: 4px; padding: 2px 4px 8px;
         }
@@ -2466,7 +2467,7 @@
 
         <aside class="queue-panel glass" id="queue-panel">
             <div class="section-header-row">
-                <h2 class="section-header">คิวเพลงถัดไป (Up Next)</h2>
+                <h2 class="section-header">คิวเพลง</h2>
             </div>
             <ol class="queue-list" id="queue-list"></ol>
             <div class="queue-empty" id="queue-empty">ยังไม่มีเพลงในคิว</div>
