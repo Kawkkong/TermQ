@@ -4519,8 +4519,9 @@
             let sameGenrePool = [];
             let sameLanguagePool = [];
             let anyLanguagePool = [];
+            let repeatPool = [];
 
-            // ตรวจ cache ก่อน แต่ถ้าเพลงใน cache ถูกเล่นไปหมด ต้องค้น YouTube ใหม่แทนการวน cache เดิม
+            // Search every query; refresh a cache when it contains no unplayed candidates.
             for (let step = 0; step < queries.length; step++) {
                 const queryStr = queries[(Math.floor(Math.random() * queries.length) + step) % queries.length];
                 const qHash = safeKey(queryStr).slice(0, 40);
@@ -4528,48 +4529,54 @@
                 let pool = readLocalSearchCache(autoKey, AUTODJ_CACHE_TTL_MS)
                     || await readSharedSearchCache(autoKey, AUTODJ_CACHE_TTL_MS);
 
-                let fresh = Array.isArray(pool)
-                    ? pool.filter((it) => isAllowedAutoDjTrack(it) && !recentIds.has(it.videoId))
-                    : [];
+                let valid = Array.isArray(pool) ? pool.filter(isAllowedAutoDjTrack) : [];
+                let fresh = valid.filter((it) => !recentIds.has(it.videoId));
 
                 if (fresh.length === 0 && !state.apiQuotaExhausted) {
                     try {
                         const order = orders[Math.floor(Math.random() * orders.length)];
                         const fetched = await callYouTubeSearchApi(queryStr, 20, {
-                            forAutoDj: true,
-                            lang: profile.lang,
-                            order
+                            forAutoDj: true, lang: profile.lang, order
                         });
                         if (Array.isArray(fetched) && fetched.length > 0) {
                             pool = fetched;
+                            valid = pool.filter(isAllowedAutoDjTrack);
+                            fresh = valid.filter((it) => !recentIds.has(it.videoId));
                             writeLocalSearchCache(autoKey, pool);
                             writeSharedSearchCache(autoKey, pool);
-                            fresh = pool.filter((it) => isAllowedAutoDjTrack(it) && !recentIds.has(it.videoId));
                         }
                     } catch (err) {
                         console.warn("[TermQ] Auto-DJ search failed:", err);
                     }
                 }
 
+                // Keep a repeat fallback so a long room history cannot permanently stop Auto-DJ.
+                repeatPool.push(...valid.filter((it) => it.videoId !== finishedTrack.videoId));
                 if (!fresh.length) continue;
                 const sameLanguage = fresh.filter((it) =>
                     detectTrackProfile(it.title, it.channel).lang === profile.lang
                 );
-                const sameGenre = sameLanguage.filter((it) =>
-                    detectTrackProfile(it.title, it.channel).genre === profile.genre
-                );
-                anyLanguagePool.push(...fresh);
                 sameLanguagePool.push(...sameLanguage);
-                sameGenrePool.push(...sameGenre);
+                sameGenrePool.push(...sameLanguage.filter((it) =>
+                    detectTrackProfile(it.title, it.channel).genre === profile.genre
+                ));
+                anyLanguagePool.push(...fresh);
                 if (uniqueById(sameGenrePool).length >= 8) break;
             }
 
-            // ผ่อนเงื่อนไขทีละระดับ เพื่อไม่ให้แนวเพลงแคบเกินจนไม่มีเพลงเล่นต่อ
             const preferred = uniqueById(sameGenrePool);
             const sameLanguage = uniqueById(sameLanguagePool);
             const anyLanguage = uniqueById(anyLanguagePool);
-            const candidates = preferred.length ? preferred : (sameLanguage.length ? sameLanguage : anyLanguage);
-            return candidates.length ? pickRandom(candidates) : null;
+            const freshCandidates = preferred.length ? preferred : (sameLanguage.length ? sameLanguage : anyLanguage);
+            if (freshCandidates.length) return pickRandom(freshCandidates);
+
+            // Last resort: repeat a valid cached song rather than leave playback stuck.
+            const fallback = uniqueById(repeatPool);
+            if (fallback.length) {
+                console.warn("[TermQ] Auto-DJ using repeat fallback; no fresh candidates were found.");
+                return pickRandom(fallback);
+            }
+            return null;
         }
 
         function recordTrackHistory(track, knownDurationSec) {
