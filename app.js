@@ -743,19 +743,36 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             const split = rawTitle.split(/\s[-–—|｜]\s/).map(part => part.trim()).filter(Boolean);
             const channel = String(track?.channel || track?.artist || "").trim();
             const genericChannel = /^(youtube|topic|vevo|official|music|records?)$/i.test(channel);
-            // YouTube music titles are commonly "Song - Artist"; the previous
-            // implementation interpreted this in the opposite direction.
-            const songTitle = split.length > 1 ? split[0] : rawTitle;
-            const parsedArtist = split.length > 1 ? split.slice(1).join(" - ") : "";
+            const normalize = value => String(value || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+            let songTitle = rawTitle;
+            let parsedArtist = "";
+
+            if (split.length > 1) {
+                const left = split[0];
+                const right = split.slice(1).join(" - ");
+                const channelKey = normalize(channel);
+                const leftKey = normalize(left);
+                const rightKey = normalize(right);
+                // Resolve "Artist - Song" versus "Song - Artist" using the
+                // actual YouTube channel/artist metadata whenever possible.
+                if (!genericChannel && channelKey && (leftKey.includes(channelKey) || channelKey.includes(leftKey))) {
+                    parsedArtist = left;
+                    songTitle = right;
+                } else if (!genericChannel && channelKey && (rightKey.includes(channelKey) || channelKey.includes(rightKey))) {
+                    songTitle = left;
+                    parsedArtist = right;
+                } else {
+                    // Official music uploads most often use "Artist - Song".
+                    parsedArtist = left;
+                    songTitle = right;
+                }
+            }
+
             const artist = parsedArtist || (!genericChannel ? channel : "");
             return {
                 title: songTitle,
                 artist,
-                candidates: [...new Set([
-                    songTitle,
-                    rawTitle,
-                    split.length > 1 ? split.slice(1).join(" - ") : ""
-                ].filter(Boolean))],
+                candidates: [...new Set([songTitle, rawTitle].filter(Boolean))],
                 artistCandidates: [...new Set([parsedArtist, !genericChannel ? channel : ""].filter(Boolean))]
             };
         }
