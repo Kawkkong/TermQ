@@ -2345,11 +2345,11 @@
 
         #yt-player-host iframe {
             position: absolute !important;
-            inset: 0 !important;
-            width: 100% !important;
-            height: 100% !important;
-            max-width: 100% !important;
-            max-height: 100% !important;
+            inset: -1px !important;
+            width: calc(100% + 2px) !important;
+            height: calc(100% + 2px) !important;
+            max-width: none !important;
+            max-height: none !important;
             border: 0;
         }
 
@@ -4795,51 +4795,150 @@
             }
         }
 
-        // Auto-DJ: ล็อกภาษา/แนวเพลง และกันซ้ำ 15 เพลงล่าสุดของห้อง
+                // Persistent Fisher-Yates shuffle bag: one Firebase transaction reserves each track
+        // globally across the room. LocalStorage is the offline fallback and UI status mirror.
+        const AUTODJ_SHUFFLE_LOCAL_PREFIX = "termq_autodj_shuffle_v1_";
+        const AUTODJ_PLAYED_LOCAL_KEY = "termq_autodj_played_v1";
+        const autoDjShuffleStates = Object.create(null);
+
+        function shuffleArrayFisherYates(items) {
+            const result = [...items];
+            for (let i = result.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [result[i], result[j]] = [result[j], result[i]];
+            }
+            return result;
+        }
+
+        function readAutoDjShuffleState(lang) {
+            if (autoDjShuffleStates[lang]) return autoDjShuffleStates[lang];
+            try {
+                const raw = safeGetStorage(AUTODJ_SHUFFLE_LOCAL_PREFIX + lang);
+                const parsed = raw ? JSON.parse(raw) : null;
+                if (parsed && typeof parsed === "object") autoDjShuffleStates[lang] = parsed;
+            } catch { }
+            return autoDjShuffleStates[lang] || null;
+        }
+
+        function saveAutoDjShuffleState(lang, value) {
+            autoDjShuffleStates[lang] = value;
+            try { safeSetStorage(AUTODJ_SHUFFLE_LOCAL_PREFIX + lang, JSON.stringify(value)); } catch { }
+        }
+
+        function normalizeAutoDjShuffleState(current, poolIds) {
+            const poolSet = new Set(poolIds);
+            const previous = current && current.version === 1 ? current : {};
+            let cyclePlayedIds = Array.isArray(previous.cyclePlayedIds)
+                ? previous.cyclePlayedIds.filter((id) => poolSet.has(id)) : [];
+            cyclePlayedIds = [...new Set(cyclePlayedIds)];
+            let bag = Array.isArray(previous.bag)
+                ? previous.bag.filter((id) => poolSet.has(id) && !cyclePlayedIds.includes(id)) : [];
+            const inBag = new Set(bag);
+            for (const id of poolIds) {
+                if (!cyclePlayedIds.includes(id) && !inBag.has(id)) {
+                    bag.push(id);
+                    inBag.add(id);
+                }
+            }
+            if (!bag.length && poolIds.length) {
+                cyclePlayedIds = [];
+                bag = shuffleArrayFisherYates(poolIds);
+                if (bag.length > 1 && bag[0] === previous.lastVideoId) {
+                    const other = bag.findIndex((id) => id !== previous.lastVideoId);
+                    if (other > 0) [bag[0], bag[other]] = [bag[other], bag[0]];
+                }
+            }
+            return {
+                version: 1, poolIds, bag, cyclePlayedIds,
+                lastChannel: String(previous.lastChannel || ""),
+                lastVideoId: String(previous.lastVideoId || ""),
+                updatedAt: Number(previous.updatedAt || 0)
+            };
+        }
+
+        function chooseAutoDjFromShuffleState(current, pool, preferredGenre, recentIds) {
+            const byId = new Map(pool.map((item) => [item.videoId, item]));
+            const poolIds = [...byId.keys()];
+            if (!poolIds.length) return { state: current, item: null };
+            const next = normalizeAutoDjShuffleState(current, poolIds);
+            const recentFresh = next.bag.filter((id) => !recentIds.has(id));
+            const availableIds = recentFresh.length ? recentFresh : next.bag;
+            const genreIds = availableIds.filter((id) =>
+                detectTrackProfile(byId.get(id).title, byId.get(id).channel).genre === preferredGenre
+            );
+            const preferredIds = genreIds.length ? genreIds : availableIds;
+            const differentChannel = preferredIds.filter((id) =>
+                String(byId.get(id).channel || "").trim().toLowerCase() !== next.lastChannel.trim().toLowerCase()
+            );
+            const chosenId = (differentChannel.length ? differentChannel : preferredIds)[0];
+            if (!chosenId) return { state: next, item: null };
+            next.bag = next.bag.filter((id) => id !== chosenId);
+            next.cyclePlayedIds.push(chosenId);
+            next.lastVideoId = chosenId;
+            next.lastChannel = String(byId.get(chosenId).channel || "");
+            next.updatedAt = getServerNow();
+            return { state: next, item: byId.get(chosenId) };
+        }
+
+        async function reserveAutoDjShufflePick(pool, lang, preferredGenre, recentIds) {
+            const uniquePool = [...new Map(pool.filter((item) => item && item.videoId)
+                .map((item) => [String(item.videoId), item])).values()];
+            if (db) {
+                try {
+                    let selectedId = "";
+                    const tx = await runTransaction(ref(db, "room/autoDjShuffleState/" + lang), (current) => {
+                        const result = chooseAutoDjFromShuffleState(current, uniquePool, preferredGenre, recentIds);
+                        if (!result.item) return;
+                        selectedId = result.item.videoId;
+                        return result.state;
+                    });
+                    if (tx.committed && tx.snapshot && tx.snapshot.exists()) {
+                        const saved = tx.snapshot.val();
+                        saveAutoDjShuffleState(lang, saved);
+                        const reservedId = saved.lastVideoId || selectedId;
+                        return uniquePool.find((item) => item.videoId === reservedId) || null;
+                    }
+                } catch (error) {
+                    console.warn("[TermQ] Shared Auto-DJ shuffle reservation failed; using local bag:", error);
+                }
+            }
+            const result = chooseAutoDjFromShuffleState(readAutoDjShuffleState(lang), uniquePool, preferredGenre, recentIds);
+            if (result.item) {
+                saveAutoDjShuffleState(lang, result.state);
+                return result.item;
+            }
+            return null;
+        }
+
+        // Keep the language locked and exhaust its shared shuffle bag before repeating.
         async function pickAutoDjTrack(finishedTrack) {
             const profile = detectTrackProfile(finishedTrack.title, finishedTrack.channel);
-            // state.history เรียงจากเก่าไปใหม่ตาม lastPlayedAt อยู่แล้ว
-            const lastThirty = state.history.slice(-30).map((h) => h && h.videoId).filter(Boolean);
-            if (finishedTrack.videoId && !lastThirty.includes(finishedTrack.videoId)) {
-                lastThirty.push(finishedTrack.videoId);
-            }
-            const recentIds = new Set(lastThirty.slice(-30));
-            const pickRandom = (arr) => arr[Math.floor(Math.random() * arr.length)];
-            // ล็อกภาษาให้ตรงกับเพลงที่เพิ่งจบ: เพลงไทยสุ่มไทย เพลงอังกฤษสุ่มอังกฤษ
-            // คลังรวมเก็บหลายภาษาได้ แต่ห้ามสุ่มข้ามภาษา
-            // Do not block a track transition on a full cold-start playlist crawl.
-            // The pool builder continues in the background and caches results for next time.
-            let popularPool = await Promise.race([
+            const recent = state.history.slice(-30).map((item) => item && item.videoId).filter(Boolean);
+            if (finishedTrack.videoId && !recent.includes(finishedTrack.videoId)) recent.push(finishedTrack.videoId);
+            const recentIds = new Set([...recent.slice(-30), ...sessionPlayedIds.slice(-30)]);
+            const popularPool = await Promise.race([
                 loadPopularAutoDjSongPool(),
                 new Promise(resolve => setTimeout(() => resolve([]), 12000))
             ]);
-            const popularLanguageMatches = popularPool
-                .filter(isAllowedAutoDjTrack)
-                .filter((it) => detectTrackProfile(it.title, it.channel).lang === profile.lang);
-            const popularGenreMatches = popularLanguageMatches.filter((it) =>
-                detectTrackProfile(it.title, it.channel).genre === profile.genre
-            );
-            const popularCandidates = popularGenreMatches.length ? popularGenreMatches : popularLanguageMatches;
-            const popularFresh = popularCandidates.filter((it) => !recentIds.has(it.videoId));
-            if (popularFresh.length) {
-                return pickRandom(popularFresh);
-            }
-            // If this genre has only old tracks, widen to every unplayed track in the same language.
-            // Never repeat a recent song just because it is the only match in the preferred genre.
-            const languageFresh = popularLanguageMatches.filter((it) => !recentIds.has(it.videoId));
-            if (languageFresh.length) {
-                return pickRandom(languageFresh);
-            }
-            // Auto-DJ ใช้เฉพาะเพลงจาก Playlist cache เท่านั้น
-            // ไม่เรียก search.list แม้คลังเพลงยังไม่มีเพลงใหม่; ให้ retry เมื่อ playlist sync เสร็จ
-            return null;
+            const languagePool = popularPool.filter(isAllowedAutoDjTrack)
+                .filter((item) => detectTrackProfile(item.title, item.channel).lang === profile.lang);
+            return reserveAutoDjShufflePick(languagePool, profile.lang, profile.genre, recentIds);
         }
 
         function recordTrackHistory(track, knownDurationSec) {
             if (!track || !track.videoId) return;
             if (!sessionPlayedIds.includes(track.videoId)) {
                 sessionPlayedIds.push(track.videoId);
-                if (sessionPlayedIds.length > 40) sessionPlayedIds.shift();
+                if (sessionPlayedIds.length > 600) sessionPlayedIds.shift();
+            }
+            if (track.isAutoDj) {
+                try {
+                    const raw = safeGetStorage(AUTODJ_PLAYED_LOCAL_KEY);
+                    const savedIds = raw ? JSON.parse(raw) : [];
+                    const played = Array.isArray(savedIds) ? savedIds.filter(Boolean) : [];
+                    if (!played.includes(track.videoId)) played.push(track.videoId);
+                    safeSetStorage(AUTODJ_PLAYED_LOCAL_KEY, JSON.stringify(played.slice(-1200)));
+                } catch { }
             }
             if (!db) return;
             const profile = detectTrackProfile(track.title, track.channel);
@@ -4937,28 +5036,19 @@
             playbackWatchdogId = setInterval(() => {
                 const track = state.nowPlaying;
                 if (!db || !presenceInitialized || onlinePresenceCount <= 0 || !track || track.pausedReason === "no-listeners") return;
-                const now = getServerNow();
-                const hasStarted = Number(track.playStartedAt || 0) > 0;
-                const queuedAt = Number(track.startedAt || track.addedAt || track.updatedAt || 0);
-                const pausedAt = Number(track.pausedAt || 0);
-                // iPad/iOS sometimes misses YouTube's ENDED event while the iframe is throttled.
-                // Use the actual player duration as a fallback; Firebase instanceId transaction
-                // inside advanceTrack ensures only one device can move the room to the next song.
-                if (track.isAutoDj && track.isPlaying && ytPlayer && ytPlayerReady
-                    && typeof ytPlayer.getDuration === "function"
-                    && typeof ytPlayer.getCurrentTime === "function") {
-                    const duration = Number(ytPlayer.getDuration());
-                    const position = Number(ytPlayer.getCurrentTime());
-                    if (Number.isFinite(duration) && duration > 0 && Number.isFinite(position)
-                        && position >= duration - 1.5) {
-                        advanceTrack(track.instanceId);
-                        return;
-                    }
-                }
-                if ((!hasStarted && queuedAt > 0 && now - queuedAt >= 30000)
-                    || (!track.isPlaying && pausedAt > 0 && now - pausedAt >= 30000)) {
-                    advanceTrack(track.instanceId);
-                }
+                // Never skip a queued/autoplay-blocked/paused track. Only a real PLAYING
+                // IFrame player reaching the end may trigger this missed-ENDED fallback.
+                if (!track.isPlaying || !ytPlayer || !ytPlayerReady
+                    || typeof ytPlayer.getPlayerState !== "function"
+                    || typeof ytPlayer.getDuration !== "function"
+                    || typeof ytPlayer.getCurrentTime !== "function") return;
+                let playerState = -1;
+                try { playerState = ytPlayer.getPlayerState(); } catch { return; }
+                if (playerState !== window.YT.PlayerState.PLAYING) return;
+                const duration = Number(ytPlayer.getDuration());
+                const position = Number(ytPlayer.getCurrentTime());
+                if (Number.isFinite(duration) && duration > 0 && Number.isFinite(position)
+                    && position >= duration - 1.5) advanceTrack(track.instanceId);
             }, 5000);
         }
 
@@ -5788,7 +5878,7 @@
             }, 9000);
         }
 
-        function scheduleTrackPlaybackRecovery(instanceId, delay = 1800) {
+        function scheduleTrackPlaybackRecovery(instanceId, delay = 1500) {
             clearTimeout(playerPlaybackRecoveryTimer);
             playerPlaybackRecoveryTimer = setTimeout(() => {
                 playerPlaybackRecoveryTimer = null;
@@ -5797,29 +5887,38 @@
                     || !ytPlayer || !ytPlayerReady || !listenerPlaybackEnabled) return;
                 let playerState = -1;
                 try { playerState = ytPlayer.getPlayerState(); } catch { }
-                if (playerState === window.YT.PlayerState.PLAYING
-                    || playerState === window.YT.PlayerState.BUFFERING) {
+                if (playerState === window.YT.PlayerState.PLAYING) {
                     playerPlaybackRecoveryAttempts = 0;
+                    const overlay = document.getElementById("tap-unmute-overlay");
+                    if (overlay) overlay.hidden = true;
+                    if (IS_IOS_DEVICE) applyVolumeToPlayer();
                     return;
                 }
-                if (playerPlaybackRecoveryAttempts >= 4) {
+                if (playerState === window.YT.PlayerState.BUFFERING) {
+                    scheduleTrackPlaybackRecovery(instanceId, IS_IOS_DEVICE ? 1500 : 2200);
+                    return;
+                }
+                if (playerPlaybackRecoveryAttempts >= (IS_IOS_DEVICE ? 3 : 4)) {
+                    if (IS_IOS_DEVICE) {
+                        const overlay = document.getElementById("tap-unmute-overlay");
+                        if (overlay) overlay.hidden = false;
+                    }
                     console.warn("[TermQ] Playback recovery limit reached for", instanceId);
                     return;
                 }
                 playerPlaybackRecoveryAttempts++;
                 try {
-                    if (state.isMuted || state.volume <= 0) ytPlayer.mute();
-                    if (playerState === window.YT.PlayerState.CUED
-                        || playerState === window.YT.PlayerState.UNSTARTED
-                        || playerState === window.YT.PlayerState.PAUSED) {
-                        ytPlayer.playVideo();
-                    } else {
-                        ytPlayer.playVideo();
-                    }
+                    // iOS WebKit is more reliable when a new media item starts muted.
+                    if (IS_IOS_DEVICE || state.isMuted || state.volume <= 0) ytPlayer.mute();
+                    ytPlayer.playVideo();
                 } catch (error) {
                     console.warn("[TermQ] Automatic playback recovery failed:", error);
                 }
-                scheduleTrackPlaybackRecovery(instanceId, 2200 + playerPlaybackRecoveryAttempts * 900);
+                if (IS_IOS_DEVICE && playerPlaybackRecoveryAttempts >= 2) {
+                    const overlay = document.getElementById("tap-unmute-overlay");
+                    if (overlay) overlay.hidden = false;
+                }
+                scheduleTrackPlaybackRecovery(instanceId, IS_IOS_DEVICE ? 1500 : 2200 + playerPlaybackRecoveryAttempts * 900);
             }, delay);
         }
 
@@ -5872,9 +5971,10 @@
                     loadOpts.suggestedQuality = state.videoQuality;
                 }
                 playerPlaybackRecoveryAttempts = 0;
+                if (IS_IOS_DEVICE && track.isPlaying) { try { ytPlayer.mute(); } catch { } }
                 ytPlayer.loadVideoById(loadOpts);
-                applyVolumeToPlayer();
-                if (track.isPlaying) scheduleTrackPlaybackRecovery(track.instanceId);
+                if (!IS_IOS_DEVICE || !track.isPlaying) applyVolumeToPlayer();
+                if (track.isPlaying) scheduleTrackPlaybackRecovery(track.instanceId, IS_IOS_DEVICE ? 1500 : 1800);
                 applyVideoQuality(state.videoQuality);
 
                 if (track.isPlaying) {
@@ -5933,7 +6033,11 @@
                         playerReadyWatchdogTimer = null;
                         playerReadyRecoveryAttempts = 0;
                         ytPlayerReady = true;
-                        applyVolumeToPlayer();
+                        if (IS_IOS_DEVICE && state.nowPlaying && state.nowPlaying.isPlaying) {
+                            try { ytPlayer.mute(); } catch { }
+                        } else {
+                            applyVolumeToPlayer();
+                        }
                         applyVideoQuality(state.videoQuality);
                         updateSeekTimeline();
 
@@ -5959,6 +6063,7 @@
                             clearTimeout(playerPlaybackRecoveryTimer);
                             playerPlaybackRecoveryTimer = null;
                             playerPlaybackRecoveryAttempts = 0;
+                            if (IS_IOS_DEVICE) applyVolumeToPlayer();
                             markCurrentTrackStarted();
                             if (state.nowPlaying && initialPrecisionSeekInstanceId === state.nowPlaying.instanceId) {
                                 initialPrecisionSeekInstanceId = null;
@@ -6050,12 +6155,16 @@
                             }
                         }
                     },
-                    onError: () => {
-                        if (state.nowPlaying && (isCurrentTrackOwner(state.nowPlaying) || state.nowPlaying.isAutoDj)) {
+                    onError: (event) => {
+                        const erroredInstanceId = state.nowPlaying && state.nowPlaying.instanceId;
+                        if (erroredInstanceId && (isCurrentTrackOwner(state.nowPlaying) || state.nowPlaying.isAutoDj)) {
+                            console.warn("[TermQ] YouTube IFrame reported a real playback error:", event && event.data);
                             showKbToast("⚠️ เล่นคลิปนี้ไม่ได้ กำลังข้ามเพลงถัดไป...");
                             setTimeout(() => {
-                                if (state.nowPlaying) advanceTrack(state.nowPlaying.instanceId);
-                            }, 1200);
+                                if (state.nowPlaying && state.nowPlaying.instanceId === erroredInstanceId) {
+                                    advanceTrack(erroredInstanceId);
+                                }
+                            }, 900);
                         }
                     }
                 }
@@ -6316,6 +6425,24 @@
 
             if (canSkip) {
                 document.getElementById("owner-skip-btn").addEventListener("click", () => advanceTrack(track.instanceId));
+            }
+
+            const viewerShield = document.getElementById("viewer-shield");
+            if (viewerShield && IS_IOS_DEVICE) {
+                viewerShield.addEventListener("click", () => {
+                    const latest = state.nowPlaying;
+                    if (!latest || !latest.isPlaying || !ytPlayer || !ytPlayerReady) return;
+                    let playerState = -1;
+                    try { playerState = ytPlayer.getPlayerState(); } catch { }
+                    if (playerState !== window.YT.PlayerState.PLAYING) {
+                        try {
+                            ytPlayer.mute();
+                            ytPlayer.playVideo();
+                            applyViewerSync(true);
+                        } catch { }
+                        scheduleTrackPlaybackRecovery(latest.instanceId, 1500);
+                    }
+                }, { passive: true });
             }
 
             document.getElementById("tap-unmute-btn").addEventListener("click", () => {
