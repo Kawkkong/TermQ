@@ -4914,6 +4914,19 @@
         }
 
         async function enqueueTrack(trackInfo) {
+            // ใช้การกดเพิ่มเพลงเป็น user gesture เพื่อเตรียมสิทธิ์เล่นเสียงไว้ล่วงหน้า
+            // เมื่อเพลงในคิวขึ้นมา จะสั่งเล่นผ่าน YouTube player เดิมโดยไม่ต้องกด Play ซ้ำ
+            audioUnlocked = true;
+            clearTimeout(unmuteCheckTimer);
+            const tapOverlay = document.getElementById("tap-unmute-overlay");
+            if (tapOverlay) tapOverlay.hidden = true;
+            if (ytPlayer && ytPlayerReady) {
+                try {
+                    applyVolumeToPlayer();
+                    if (state.nowPlaying && state.nowPlaying.isPlaying) ytPlayer.playVideo();
+                } catch { }
+            }
+
             const check = canUserAddSong();
             if (!check.ok) {
                 showKbToast("⚠️ " + check.reason);
@@ -4979,13 +4992,18 @@
 
                 const isFirst = !state.nowPlaying || Boolean(state.nowPlaying.isAutoDj);
                 if (isFirst) {
-                    await set(ref(db, "room/nowPlaying"), {
+                    const firstPayload = {
                         ...payload,
                         instanceId: makeInstanceId(),
                         isPlaying: true,
                         basePosition: 0,
                         updatedAt: now
-                    });
+                    };
+                    await set(ref(db, "room/nowPlaying"), firstPayload);
+                    // อัปเดตอุปกรณ์ผู้เพิ่มทันที ไม่ต้องรอรอบ listener ถัดไป
+                    state.nowPlaying = firstPayload;
+                    renderNowPlaying(false);
+                    syncYouTubePlayer(false);
                 } else {
                     const newRef = push(ref(db, "room/queue"));
                     await set(newRef, payload);
