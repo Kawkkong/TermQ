@@ -774,7 +774,10 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             return String(title || "").replace(/\s*[-|｜]\s*(official\s*)?(music\s*)?video.*$/i, "")
                 .replace(/\s*\((official|lyrics?|audio|visuali[sz]er|mv|hd).*?\)\s*/ig, "")
                 .replace(/\s*\[(official|lyrics?|audio|mv).*?\]\s*/ig, "")
-                .replace(/\s*#shorts?\b/ig, "").trim();
+                .replace(/\s*#shorts?\b/ig, "")
+                .replace(/\b(?:ft|feat|featuring|prod)\.?\s+[^()[\]{}|]+$/ig, "")
+                .replace(/\s*[-|｜]\s*(?:official\s*)?(?:mv|lyric(?:s)?\s*video|audio|visualizer).*$/ig, "")
+                .trim();
         }
 
         function getLyricsSearchTerms(track) {
@@ -981,7 +984,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     hadError = true;
                     if (error?.name === "AbortError") throw error;
                 }
-                if (allResults.length && allResults.some(item => item?.syncedLyrics || item?.plainLyrics)) break;
+
             }
             const wantedTitle = normalize(search.title);
             const wantedArtist = normalize(search.artist);
@@ -1034,7 +1037,12 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             lyricsRows = result.rows || [];
             lyricsSynced = Boolean(result.synced);
             if (result.found) renderLyricsRows();
-            else {
+            else if (result.incomplete) {
+                const status = document.getElementById("lyrics-status");
+                const list = document.getElementById("lyrics-lines");
+                if (status) status.textContent = "ค้นหาเนื้อเพลงไม่สำเร็จ";
+                if (list) { list.innerHTML = '<div class="lyrics-empty">เชื่อมต่อแหล่งเนื้อเพลงไม่ได้ ลองเปิดใหม่อีกครั้ง</div>'; list.classList.add("is-empty"); }
+            } else {
                 const status = document.getElementById("lyrics-status");
                 const list = document.getElementById("lyrics-lines");
                 if (status) status.textContent = "ไม่มีเนื้อเพลง";
@@ -1100,7 +1108,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 for (const title of candidates) {
                     phaseTwoTasks.push(fetchLyricsRequest(makeUrl("/v1/lyrics",{title, ...(search.artist ? {artist:search.artist}:{}), full:1}), async response => {
                         const data = await response.json();
-                        return extractLiriqoTimedRows(data).length ? extractLiriqoTimedRows(data) : parsePlainLyrics(extractLiriqoPlainLyrics(data));
+                        return parsePlainLyrics(extractLiriqoPlainLyrics(data));
                     }));
                     phaseTwoTasks.push(fetchLyricsRequest(makeUrl("/v1/lyrics",{Q:[title,search.artist].filter(Boolean).join(" "),full:1}), async response => {
                         const data = await response.json();
@@ -1124,7 +1132,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     const clean = sanitizeLyricsRowsForTrack(value.rows || [], track);
                     if (clean.length) return save(clean, false);
                 }
-                return save([], false, !hadError);
+                if (hadError) return { rows: [], synced: false, found: false, incomplete: true };
+                return save([], false, true);
             })();
             lyricsInFlight.set(videoId, task);
             try { return await task; } finally { lyricsInFlight.delete(videoId); }
@@ -1176,7 +1185,10 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                             lyricsRows = result.rows || [];
                             lyricsSynced = Boolean(result.synced);
                             if (result.found) renderLyricsRows();
-                            else {
+                            else if (result.incomplete) {
+                                if (status) status.textContent = "ค้นหาเนื้อเพลงไม่สำเร็จ";
+                                if (list) { list.innerHTML = '<div class="lyrics-empty">เชื่อมต่อแหล่งเนื้อเพลงไม่ได้ ลองเปิดใหม่อีกครั้ง</div>'; list.classList.add("is-empty"); }
+                            } else {
                                 if (status) status.textContent = "ไม่มีเนื้อเพลง";
                                 if (list) { list.innerHTML = '<div class="lyrics-empty">ไม่มีเนื้อเพลง</div>'; list.classList.add("is-empty"); }
                             }
@@ -1225,7 +1237,10 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 lyricsRows = result.rows || [];
                 lyricsSynced = Boolean(result.synced);
                 if (result.found) renderLyricsRows();
-                else {
+                else if (result.incomplete) {
+                    if (status) status.textContent = "ค้นหาเนื้อเพลงไม่สำเร็จ";
+                    if (list) { list.innerHTML = '<div class="lyrics-empty">เชื่อมต่อแหล่งเนื้อเพลงไม่ได้ ลองเปิดใหม่อีกครั้ง</div>'; list.classList.add("is-empty"); }
+                } else {
                     if (status) status.textContent = "ไม่มีเนื้อเพลง";
                     if (list) { list.innerHTML = '<div class="lyrics-empty">ไม่มีเนื้อเพลง</div>'; list.classList.add("is-empty"); }
                 }
