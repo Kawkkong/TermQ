@@ -2642,6 +2642,84 @@
             .modal-sheet, .player-stage, .chat-panel, .queue-panel, .system-banner, .status-pill
         ) { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
 
+        /* Opaque-enough search glass: keep text readable while retaining the frosted look. */
+        .yt-search-sticky {
+            background: color-mix(in srgb, var(--bg-mid) 72%, transparent);
+        }
+        .yt-search-box,
+        .search-popover {
+            background: rgba(255,255,255,.88) !important;
+            border: 1px solid rgba(255,255,255,.66) !important;
+            box-shadow: 0 10px 32px rgba(30,25,55,.14), inset 0 1px 0 rgba(255,255,255,.72);
+        }
+        :root[data-theme="dark"] .yt-search-box,
+        :root[data-theme="dark"] .search-popover {
+            background: rgba(22,19,36,.88) !important;
+            border-color: rgba(255,255,255,.12) !important;
+            box-shadow: 0 12px 34px rgba(0,0,0,.28), inset 0 1px 0 rgba(255,255,255,.08);
+        }
+        @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+            .yt-search-sticky {
+                -webkit-backdrop-filter: blur(18px) saturate(145%);
+                backdrop-filter: blur(18px) saturate(145%);
+            }
+            .yt-search-box, .search-popover {
+                -webkit-backdrop-filter: blur(20px) saturate(155%) !important;
+                backdrop-filter: blur(20px) saturate(155%) !important;
+            }
+        }
+
+        /* Touch devices: avoid repeated filter/box-shadow compositing during scroll. */
+        @media (pointer: coarse), (max-width: 900px) {
+            :root { --glass-blur: 10px; }
+            .yt-search-box, .search-popover {
+                -webkit-backdrop-filter: blur(13px) saturate(132%) !important;
+                backdrop-filter: blur(13px) saturate(132%) !important;
+            }
+            :root[data-perf="normal"] :where(
+                button, a, input, select, textarea, [role="button"],
+                .glass, .queue-item, .search-row, .modal-sheet,
+                .chat-media-btn, .icon-btn, .yt-search-box,
+                .yt-search-clear, .yt-search-submit, .volume-control-pill,
+                .volume-mute-btn, .queue-remove, .btn-queue-sm, .btn-sync-sm
+            ) {
+                transition: transform 220ms cubic-bezier(.2,.75,.25,1),
+                    opacity 180ms ease, background-color 180ms ease,
+                    border-color 180ms ease !important;
+                will-change: auto !important;
+            }
+            :root[data-perf="normal"] :where(
+                button:not(:disabled), a, [role="button"],
+                .icon-btn, .yt-search-clear, .yt-search-submit,
+                .queue-remove, .chat-media-btn
+            ) { filter: none !important; }
+            :root[data-perf="normal"] :where(
+                .modal-sheet, .kb-toast, .system-banner,
+                .search-popover:not([hidden]), .chat-attachment-preview,
+                .now-playing-card, .chat-panel, .queue-panel
+            ) {
+                animation: termqTouchEnter 260ms cubic-bezier(.2,.75,.25,1) both !important;
+            }
+            :root[data-perf="normal"] .bg-blob {
+                animation-duration: 42s !important;
+                filter: blur(20px) !important;
+                opacity: .2 !important;
+            }
+            :root[data-perf="normal"] .queue-item-enter,
+            :root[data-perf="normal"] .chat-msg-enter {
+                will-change: auto !important;
+            }
+        }
+        @keyframes termqTouchEnter {
+            from { opacity: 0; transform: translate3d(0,8px,0) scale(.99); }
+            to { opacity: 1; transform: translate3d(0,0,0) scale(1); }
+        }
+        @media (prefers-reduced-motion: reduce) {
+            :root[data-perf="normal"] :where(.modal-sheet, .search-popover:not([hidden]), .chat-panel, .queue-panel) {
+                animation: none !important;
+            }
+        }
+
 </style>
 </head>
 
