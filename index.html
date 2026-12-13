@@ -3125,13 +3125,15 @@
 
         // Adaptive Precision Sync Constants
         // เครื่องที่เพิ่มเพลงเป็น Master; เครื่องอื่นตรวจเวลาเป็นช่วง ๆ และแก้เฉพาะเมื่อคลาดมาก
-        const SYNC_FAST_MS = 1000;
-        const SYNC_LOCKED_BATTERY_MS = 2500;
-        const SYNC_LOCKED_NORMAL_MS = 2000;
+        const IS_IOS_DEVICE = /iPad|iPhone|iPod/i.test(navigator.userAgent || "")
+            || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+        const SYNC_FAST_MS = IS_IOS_DEVICE ? 3000 : 1000;
+        const SYNC_LOCKED_BATTERY_MS = IS_IOS_DEVICE ? 6000 : 2500;
+        const SYNC_LOCKED_NORMAL_MS = IS_IOS_DEVICE ? 5000 : 2000;
         const SYNC_OWNER_MS = 1000;
-        const SYNC_DEADBAND_SEC = 0.20;
-        const SYNC_HARD_SEEK_SEC = 2.25;
-        const HARD_SEEK_COOLDOWN_MS = 12000;
+        const SYNC_DEADBAND_SEC = IS_IOS_DEVICE ? 0.35 : 0.20;
+        const SYNC_HARD_SEEK_SEC = IS_IOS_DEVICE ? 4.0 : 2.25;
+        const HARD_SEEK_COOLDOWN_MS = IS_IOS_DEVICE ? 30000 : 12000;
         const BURST_SETTLE_MS = 320;
         const OWNER_DRIFT_BROADCAST_SEC = 0.35;
 
@@ -4875,6 +4877,20 @@
                 const hasStarted = Number(track.playStartedAt || 0) > 0;
                 const queuedAt = Number(track.startedAt || track.addedAt || track.updatedAt || 0);
                 const pausedAt = Number(track.pausedAt || 0);
+                // iPad/iOS sometimes misses YouTube's ENDED event while the iframe is throttled.
+                // Use the actual player duration as a fallback; Firebase instanceId transaction
+                // inside advanceTrack ensures only one device can move the room to the next song.
+                if (track.isAutoDj && track.isPlaying && ytPlayer && ytPlayerReady
+                    && typeof ytPlayer.getDuration === "function"
+                    && typeof ytPlayer.getCurrentTime === "function") {
+                    const duration = Number(ytPlayer.getDuration());
+                    const position = Number(ytPlayer.getCurrentTime());
+                    if (Number.isFinite(duration) && duration > 0 && Number.isFinite(position)
+                        && position >= duration - 1.5) {
+                        advanceTrack(track.instanceId);
+                        return;
+                    }
+                }
                 if ((!hasStarted && queuedAt > 0 && now - queuedAt >= 30000)
                     || (!track.isPlaying && pausedAt > 0 && now - pausedAt >= 30000)) {
                     advanceTrack(track.instanceId);
