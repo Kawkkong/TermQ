@@ -390,13 +390,6 @@
 
         
 
-            45% {
-                opacity: 0.92;
-                transform: scale(1.028);
-                filter: blur(30px);
-            }
-        }
-
         :root[data-perf="normal"] .glass {
             backdrop-filter: blur(18px) saturate(145%);
             -webkit-backdrop-filter: blur(18px) saturate(145%);
@@ -1114,9 +1107,12 @@
             min-width: 0;
         }
 
-        
 
-        :root[data-perf="normal"] .player-stage-wrap.is-pulsing 
+
+        :root[data-perf="normal"] .player-stage-wrap.is-pulsing .player-pulse-aura {
+            display: block;
+            animation: pulseAuraBeat var(--pulse-duration) ease-in-out infinite;
+        }
 
         .player-stage {
             position: relative;
@@ -2744,7 +2740,10 @@
             :root[data-perf="normal"] .bg-blob,
             :root[data-perf="normal"] .bg-music-aura,
             :root[data-perf="normal"] .bg-music-aura.is-active,
-            :root[data-perf="normal"] 
+            :root[data-perf="normal"] .player-pulse-aura {
+                animation: none !important;
+                will-change: auto !important;
+            }
             :root[data-perf="normal"] .bg-backdrop::before { filter: none !important; }
             :root[data-perf="normal"] .bg-blob {
                 filter: blur(18px) saturate(1.08) !important;
@@ -2811,7 +2810,20 @@
         .volume-control-pill.is-muted .volume-slider{display:none!important}
         .volume-control-pill.is-muted .volume-pct{display:none!important}
 
-        .np-title-row { justify-content:flex-start; } to { transform:scaleY(.92); } } 48% { opacity:.86; transform:scale(1.008); } }
+        .np-title-row { justify-content:flex-start; }
+
+
+
+
+
+
+
+
+        
+
+
+
+        
 
         .termq-genre-fx { position:absolute; inset:-8%; pointer-events:none; opacity:0; transform:translate3d(0,0,0) scale(1); background:radial-gradient(ellipse at 18% 28%,color-mix(in srgb,var(--artwork-color-a,#ff3d91) 19%,transparent),transparent 48%),radial-gradient(ellipse at 82% 66%,color-mix(in srgb,var(--artwork-color-b,#3c9dff) 18%,transparent),transparent 52%); }
         .termq-genre-fx::before, .termq-genre-fx::after { content:""; position:absolute; inset:0; opacity:0; pointer-events:none; transform:translate3d(0,0,0) scale(1); }
@@ -2930,11 +2942,7 @@
         :root.ambient-fx-active .player-stage-wrap { box-shadow:0 0 24px color-mix(in srgb,var(--ambient-tint-a) 12%,transparent); }
 
     
-/* Slow Aurora/Liquid flow + subtle breathing. */
+/* Slow Aurora/Liquid flow and subtle breathing, independent of track BPM. */
 .bg-music-aura,.termq-genre-fx,.termq-genre-fx::before,.termq-genre-fx::after{animation-duration:24s!important;animation-timing-function:ease-in-out!important}.bg-music-aura{animation-name:termqAuroraFlow!important;animation-iteration-count:infinite!important;animation-direction:alternate!important}@keyframes termqAuroraFlow{0%{transform:translate3d(-2%,1%,0) scale(1)}50%{transform:translate3d(2%,-1%,0) scale(1.035)}100%{transform:translate3d(-1%,-2%,0) scale(1.015)}}.music-playing .bg-music-aura{animation:termqAuroraFlow 24s ease-in-out infinite alternate,termqSlowBreath 8s ease-in-out infinite!important}@keyframes termqSlowBreath{0%,100%{opacity:.75}50%{opacity:.92}}
-
-.audio-offset-select{max-width:112px;min-width:86px;padding:5px 6px;border:1px solid var(--card-stroke);border-radius:10px;background:var(--surface-input);color:var(--muted);font:600 10px var(--font)}
-.volume-slider[hidden],.volume-pct[hidden]{display:none!important}
-
 .audio-offset-select{max-width:112px;min-width:86px;padding:5px 6px;border:1px solid var(--card-stroke);border-radius:10px;background:var(--surface-input);color:var(--muted);font:600 10px var(--font)}
 .volume-slider[hidden],.volume-pct[hidden]{display:none!important}
