@@ -272,15 +272,17 @@
                     ctx.arc(0, 0, p.size, 0, Math.PI * 2);
                     ctx.fill();
                 } else if (mode === "aurora") {
-                    const radius = p.size * (1.8 + 0.35 * Math.sin(time * 0.0012 + p.rot));
-                    const glow = ctx.createRadialGradient(0, 0, 0, 0, 0, radius);
+                    const pulse = 1.8 + 0.35 * Math.sin(time * 0.0012 + p.rot);
+                    const radius = p.size * pulse;
                     const tint = p.colorIdx === 0 ? [255, 105, 190] : [90, 220, 255];
-                    glow.addColorStop(0, `rgba(${tint[0]},${tint[1]},${tint[2]},.32)`);
-                    glow.addColorStop(.22, `rgba(${tint[0]},${tint[1]},${tint[2]},.12)`);
-                    glow.addColorStop(1, `rgba(${tint[0]},${tint[1]},${tint[2]},0)`);
-                    ctx.fillStyle = glow;
+                    // Two inexpensive translucent circles replace a per-particle radial gradient.
+                    ctx.fillStyle = `rgba(${tint[0]},${tint[1]},${tint[2]},.10)`;
                     ctx.beginPath();
                     ctx.arc(0, 0, radius, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.fillStyle = `rgba(${tint[0]},${tint[1]},${tint[2]},.22)`;
+                    ctx.beginPath();
+                    ctx.arc(0, 0, radius * 0.48, 0, Math.PI * 2);
                     ctx.fill();
                     ctx.fillStyle = "rgba(255,255,255,.55)";
                     ctx.beginPath();
