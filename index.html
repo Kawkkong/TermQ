@@ -3978,6 +3978,50 @@
             if(eq) eq.classList.toggle("is-active",Boolean(track&&track.isPlaying&&state.perfMode==="normal"));
         }
 
+        let ambientCanvasMode="", ambientCanvasFrame=0, ambientCanvasLastTime=0, ambientCanvasParticles=[], ambientCanvasResizeHandler=null;
+        function setAmbientCanvasMode(mode) {
+            const canvas=document.getElementById("termq-ambient-canvas");
+            if(!canvas||!isDesktopDevice||state.perfMode!=="normal"||!state.nowPlaying?.isPlaying||!mode){
+                if(ambientCanvasFrame)cancelAnimationFrame(ambientCanvasFrame);
+                ambientCanvasFrame=0;ambientCanvasMode="";ambientCanvasParticles=[];
+                const c=canvas?.getContext("2d");if(c)c.clearRect(0,0,canvas.width,canvas.height);
+                if(ambientCanvasResizeHandler){window.removeEventListener("resize",ambientCanvasResizeHandler);ambientCanvasResizeHandler=null;}
+                return;
+            }
+            if(ambientCanvasMode===mode&&ambientCanvasFrame)return;
+            if(ambientCanvasFrame)cancelAnimationFrame(ambientCanvasFrame);
+            ambientCanvasMode=mode;ambientCanvasLastTime=0;ambientCanvasParticles=[];
+            const ctx=canvas.getContext("2d");if(!ctx)return;
+            const resize=()=>{const dpr=Math.min(window.devicePixelRatio||1,1.25);canvas.width=Math.max(1,Math.round(innerWidth*dpr));canvas.height=Math.max(1,Math.round(innerHeight*dpr));ctx.setTransform(dpr,0,0,dpr,0,0);};
+            resize();ambientCanvasResizeHandler=resize;window.addEventListener("resize",resize,{passive:true});
+            const palettes={fire:["rgba(255,125,45,.55)","rgba(255,195,95,.45)"],leaves:["rgba(202,125,62,.55)","rgba(236,184,93,.45)"],rain:["rgba(115,160,220,.42)","rgba(170,195,230,.28)"],meadow:["rgba(120,195,125,.45)","rgba(240,210,125,.48)"],clouds:["rgba(180,160,225,.36)","rgba(240,170,205,.32)"]};
+            const colors=palettes[mode]||palettes.clouds,count=mode==="rain"?95:mode==="leaves"?28:mode==="fire"?38:mode==="meadow"?32:18;
+            const seed=()=>({x:Math.random()*innerWidth,y:Math.random()*innerHeight,vx:(Math.random()-.5)*(mode==="rain"?38:16),vy:mode==="rain"?180+Math.random()*130:-(8+Math.random()*25),size:mode==="leaves"?4+Math.random()*7:1.2+Math.random()*3,rot:Math.random()*6.28,spin:(Math.random()-.5)*1.3,alpha:.12+Math.random()*.28});
+            for(let i=0;i<count;i++)ambientCanvasParticles.push(seed());
+            const draw=(time)=>{
+                if(!ambientCanvasMode||document.hidden||state.perfMode!=="normal"||!state.nowPlaying?.isPlaying){ambientCanvasFrame=0;return;}
+                const dt=Math.min(.04,ambientCanvasLastTime?(time-ambientCanvasLastTime)/1000:1/60);ambientCanvasLastTime=time;
+                const w=innerWidth,h=innerHeight;ctx.clearRect(0,0,w,h);
+                if(mode==="fire"){const g=ctx.createLinearGradient(0,h,0,h*.58);g.addColorStop(0,"rgba(245,95,35,.10)");g.addColorStop(1,"rgba(245,95,35,0)");ctx.fillStyle=g;ctx.fillRect(0,h*.58,w,h*.42);}
+                if(mode==="meadow"){ctx.fillStyle="rgba(40,120,75,.07)";ctx.fillRect(0,h*.88,w,h*.12);}
+                for(const p of ambientCanvasParticles){
+                    p.x+=p.vx*dt;p.y+=p.vy*dt;p.rot+=p.spin*dt;
+                    if(mode==="rain"){if(p.y>h+12){p.y=-12;p.x=Math.random()*w;}}
+                    else if(mode==="leaves"){if(p.y>h+20){p.y=-20;p.x=Math.random()*w;}if(p.x<-20)p.x=w+20;if(p.x>w+20)p.x=-20;}
+                    else if(mode==="fire"){if(p.y<h*.55){p.y=h+Math.random()*25;p.x=Math.random()*w;}}
+                    else{if(p.y<-20){p.y=h+20;p.x=Math.random()*w;}if(p.x<-20)p.x=w+20;if(p.x>w+20)p.x=-20;}
+                    ctx.save();ctx.globalAlpha=p.alpha;ctx.translate(p.x,p.y);ctx.rotate(p.rot);ctx.fillStyle=colors[Math.random()<.5?0:1];
+                    if(mode==="rain"){ctx.strokeStyle=colors[0];ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(-3,10);ctx.stroke();}
+                    else if(mode==="leaves"){ctx.beginPath();ctx.ellipse(0,0,p.size,p.size*.48,0,0,Math.PI*2);ctx.fill();}
+                    else if(mode==="fire"||mode==="meadow"){ctx.beginPath();ctx.arc(0,0,p.size,0,Math.PI*2);ctx.fill();}
+                    else{ctx.beginPath();ctx.ellipse(0,0,p.size*2.4,p.size,0,0,Math.PI*2);ctx.fill();}
+                    ctx.restore();
+                }
+                ambientCanvasFrame=requestAnimationFrame(draw);
+            };
+            ambientCanvasFrame=requestAnimationFrame(draw);
+        }
+
         function updatePulseState() {
             const wrap = document.getElementById("player-stage-wrap");
             const track = state.nowPlaying;
@@ -4888,6 +4932,21 @@
         ];
         const POPULAR_AUTODJ_POOL_KEY = "termq_popular_autodj_pool_v9";
         const POPULAR_AUTODJ_POOL_TTL_MS = 24 * 60 * 60 * 1000;
+        const AUTODJ_CUSTOM_PLAYLISTS_KEY = "termq_autodj_custom_playlists_v1";
+        let autoDjCustomPlaylists = [];
+        function normalizeAutoDjCustomPlaylists(value) {
+            const entries=Array.isArray(value)?value:Object.values(value||{}),seen=new Set();
+            return entries.map(x=>typeof x==="string"?{id:x,title:x}:x).filter(x=>{
+                const id=String(x&&(x.id||x.playlistId)||"").trim();
+                if(!/^[A-Za-z0-9_-]{10,}$/.test(id)||seen.has(id))return false;seen.add(id);return true;
+            }).map(x=>({id:String(x.id||x.playlistId).trim(),title:String(x.title||x.id||x.playlistId).slice(0,80)}));
+        }
+        function parseYouTubePlaylistId(input) {
+            const value=String(input||"").trim();
+            if(/^[A-Za-z0-9_-]{10,}$/.test(value))return value;
+            try{const url=new URL(value);if(!/(^|\\.)youtube\\.com$/i.test(url.hostname)&&!/(^|\\.)youtube-nocookie\\.com$/i.test(url.hostname))return "";const id=url.searchParams.get("list")||"";return /^[A-Za-z0-9_-]{10,}$/.test(id)?id:"";}catch{return "";}
+        }
+        try{autoDjCustomPlaylists=normalizeAutoDjCustomPlaylists(JSON.parse(safeGetStorage(AUTODJ_CUSTOM_PLAYLISTS_KEY)||"[]"));}catch{autoDjCustomPlaylists=[];}
         const POPULAR_AUTODJ_POOL_LIMIT = 300;
         let popularAutoDjPoolPromise = null;
 
@@ -4934,7 +4993,7 @@
                     return localPool.filter(isAllowedAutoDjTrack);
                 }
                 const merged = new Map();
-                const playlistIds = [...POPULAR_AUTODJ_PLAYLISTS];
+                const playlistIds = [...new Set([...POPULAR_AUTODJ_PLAYLISTS,...autoDjCustomPlaylists.map(item=>item.id)])];
                 // Auto-DJ ใช้เฉพาะ Playlist ID ที่กำหนดไว้ด้านบน
                 // ห้ามเรียก search.list ในเส้นทาง Auto-DJ เพื่อประหยัดโควตา YouTube API
                 for (const playlistId of playlistIds) {
@@ -6421,12 +6480,56 @@
         const elAutoDjPoolGenre = document.getElementById("autodj-pool-genre");
         let autoDjPoolItems = [];
 
+        const elAutoDjPoolQuota=document.getElementById("autodj-pool-quota");
+        const elAutoDjPlaylistForm=document.getElementById("autodj-playlist-form");
+        const elAutoDjPlaylistInput=document.getElementById("autodj-playlist-input");
+        const elAutoDjPlaylistAddBtn=document.getElementById("autodj-playlist-add-btn");
+        const elAutoDjCustomPlaylists=document.getElementById("autodj-custom-playlists");
+        function refreshAutoDjPoolQuotaControls(){
+            if(!elAutoDjPoolQuota||!elAutoDjPoolModal||elAutoDjPoolModal.hidden)return;
+            const check=canUserAddSong(),rec=getMyRecord()||{usedInCycle:0,cooldownUntil:null};
+            const remaining=rec.cooldownUntil?Math.max(0,Math.ceil((Number(rec.cooldownUntil)-getServerNow())/1000)):0;
+            const cooling=remaining>0,full=!check.ok&&!cooling&&Number(rec.usedInCycle||0)>=MAX_QUOTA&&state.queue.length>0;
+            elAutoDjPoolQuota.hidden=check.ok;elAutoDjPoolQuota.classList.toggle("is-locked",!check.ok);
+            elAutoDjPoolQuota.textContent=cooling?`ติดคูลดาวน์ รออีก ${remaining.toLocaleString("th-TH")} วินาที`:full?`โควตาเต็มแล้ว (${Number(rec.usedInCycle||0)}/${MAX_QUOTA} เพลง) — รอเพลงในคิวเล่นจบก่อน`:check.ok?"":check.reason;
+            if(elAutoDjPoolList)elAutoDjPoolList.querySelectorAll(".autodj-pool-add").forEach(btn=>{
+                const duplicate=btn.dataset.duplicate==="true";btn.disabled=duplicate||!check.ok;
+                btn.textContent=duplicate?"อยู่ในห้องแล้ว":cooling?`รอ ${remaining} วิ`:full?"โควตาเต็ม":check.ok?"+ ต่อคิว":"ไม่พร้อม";
+            });
+        }
+        function renderAutoDjCustomPlaylistList(){
+            if(!elAutoDjCustomPlaylists)return;elAutoDjCustomPlaylists.replaceChildren();
+            autoDjCustomPlaylists.forEach(item=>{
+                const chip=document.createElement("div");chip.className="autodj-playlist-chip";
+                const label=document.createElement("span");label.textContent=item.title||item.id;label.title=item.id;
+                const remove=document.createElement("button");remove.type="button";remove.textContent="×";remove.setAttribute("aria-label","ลบเพลย์ลิสต์");
+                remove.addEventListener("click",()=>removeAutoDjCustomPlaylist(item.id));chip.append(label,remove);elAutoDjCustomPlaylists.append(chip);
+            });
+            if(!autoDjCustomPlaylists.length){const hint=document.createElement("small");hint.className="autodj-pool-summary";hint.textContent="ยังไม่มีเพลย์ลิสต์ที่เพิ่มเอง";elAutoDjCustomPlaylists.append(hint);}
+        }
+        async function refreshAutoDjPoolAfterPlaylistChange(){
+            popularAutoDjPoolPromise=null;safeSetStorage(POPULAR_AUTODJ_POOL_KEY,JSON.stringify({version:9,ts:0,items:[]}));
+            if(db)await set(ref(db,"room/autoDjPopularPool"),{version:9,ts:0,items:[]}).catch(()=>{});
+            autoDjPoolItems=await loadPopularAutoDjSongPool(true);renderAutoDjCustomPlaylistList();renderAutoDjPoolList();
+        }
+        async function persistAutoDjCustomPlaylists(){
+            safeSetStorage(AUTODJ_CUSTOM_PLAYLISTS_KEY,JSON.stringify(autoDjCustomPlaylists));
+            if(db)await set(ref(db,"room/autoDjCustomPlaylists"),autoDjCustomPlaylists).catch(err=>console.warn("[TermQ] Custom playlist save failed:",err));
+            await refreshAutoDjPoolAfterPlaylistChange();
+        }
+        async function removeAutoDjCustomPlaylist(id){autoDjCustomPlaylists=autoDjCustomPlaylists.filter(x=>x.id!==id);await persistAutoDjCustomPlaylists();}
+        async function addAutoDjCustomPlaylist(input){
+            const id=parseYouTubePlaylistId(input);if(!id){showKbToast("ลิงก์หรือ Playlist ID ไม่ถูกต้อง");return false;}
+            if(autoDjCustomPlaylists.some(x=>x.id===id)){showKbToast("เพิ่มเพลย์ลิสต์นี้ไว้แล้ว");return false;}
+            autoDjCustomPlaylists.push({id,title:id});await persistAutoDjCustomPlaylists();return true;
+        }
         function closeAutoDjPoolModal() {
             if (elAutoDjPoolModal) elAutoDjPoolModal.hidden = true;
         }
 
         function renderAutoDjPoolList() {
             if (!elAutoDjPoolList) return;
+            refreshAutoDjPoolQuotaControls();renderAutoDjCustomPlaylistList();
             const language = elAutoDjPoolLanguage ? elAutoDjPoolLanguage.value : "all";
             const genre = elAutoDjPoolGenre ? elAutoDjPoolGenre.value : "all";
             const recentIds = new Set([
@@ -6465,7 +6568,8 @@
                 info.append(title, channel, meta);
                 const add = document.createElement("button");
                 add.type = "button";
-                add.className = "btn btn-queue-sm";
+                add.className = "btn btn-queue-sm autodj-pool-add";
+                add.dataset.duplicate=String(isTrackAlreadyInRoom(item.videoId));
                 add.textContent = isTrackAlreadyInRoom(item.videoId) ? "อยู่ในห้องแล้ว" : "+ ต่อคิว";
                 add.disabled = isTrackAlreadyInRoom(item.videoId) || !canUserAddSong().ok;
                 add.addEventListener("click", async () => {
@@ -6473,7 +6577,8 @@
                     add.textContent = "กำลังเพิ่ม…";
                     const ok = await enqueueTrack(item);
                     add.textContent = ok ? "เพิ่มแล้ว" : (isTrackAlreadyInRoom(item.videoId) ? "อยู่ในห้องแล้ว" : "+ ต่อคิว");
-                    if (!ok) add.disabled = isTrackAlreadyInRoom(item.videoId) || !canUserAddSong().ok;
+                    if (!ok) {add.dataset.duplicate=String(isTrackAlreadyInRoom(item.videoId));add.disabled=isTrackAlreadyInRoom(item.videoId)||!canUserAddSong().ok;}
+                    refreshAutoDjPoolQuotaControls();
                 });
                 row.append(info, add);
                 fragment.appendChild(row);
@@ -6521,6 +6626,7 @@
             elQuotaIndicator.classList.toggle("cooldown", isCooldown);
             ensureCooldownTimer(isCooldown);
             refreshSearchQuotaControls();
+            refreshAutoDjPoolQuotaControls();
         }
 
         function isTrackAlreadyInRoom(videoId) {
@@ -7392,14 +7498,19 @@
         // Render initial UI
         document.getElementById("autodj-pool-open")?.addEventListener("click", openAutoDjPoolModal);
         document.getElementById("autodj-pool-close")?.addEventListener("click", closeAutoDjPoolModal);
+        elAutoDjPlaylistForm?.addEventListener("submit",async event=>{
+            event.preventDefault();if(!elAutoDjPlaylistInput||!elAutoDjPlaylistAddBtn)return;
+            const value=elAutoDjPlaylistInput.value.trim();if(!value)return;
+            elAutoDjPlaylistAddBtn.disabled=true;elAutoDjPlaylistAddBtn.textContent="กำลังเพิ่ม…";
+            try{if(await addAutoDjCustomPlaylist(value))elAutoDjPlaylistInput.value="";}
+            catch(error){showKbToast("เพิ่มเพลย์ลิสต์ไม่สำเร็จ");console.warn(error);}
+            finally{elAutoDjPlaylistAddBtn.disabled=false;elAutoDjPlaylistAddBtn.textContent="+ เพิ่มเพลย์ลิสต์";}
+        });
         elAutoDjPoolModal?.addEventListener("click", (event) => {
             if (event.target === elAutoDjPoolModal) closeAutoDjPoolModal();
         });
         elAutoDjPoolLanguage?.addEventListener("change", renderAutoDjPoolList);
         elAutoDjPoolGenre?.addEventListener("change", renderAutoDjPoolList);
-        document.addEventListener("change", (event) => {
-            if (event.target && event.target.id === "ambient-mode-select") setAmbientFxMode(event.target.value);
-        });
         document.addEventListener("keydown", (event) => {
             if (event.key === "Escape" && elAutoDjPoolModal && !elAutoDjPoolModal.hidden) closeAutoDjPoolModal();
         });
@@ -7485,6 +7596,15 @@
             subscribeTodayChat();
 
             // Recover immediately after Firebase reconnects (mobile network changes / sleep-wake).
+            onValue(ref(db,"room/autoDjCustomPlaylists"),snap=>{
+                const remote=snap.val();
+                if(remote==null){if(autoDjCustomPlaylists.length)set(ref(db,"room/autoDjCustomPlaylists"),autoDjCustomPlaylists).catch(()=>{});renderAutoDjCustomPlaylistList();return;}
+                const next=normalizeAutoDjCustomPlaylists(remote);
+                const changed=JSON.stringify(next.map(x=>x.id))!==JSON.stringify(autoDjCustomPlaylists.map(x=>x.id));
+                autoDjCustomPlaylists=next;safeSetStorage(AUTODJ_CUSTOM_PLAYLISTS_KEY,JSON.stringify(next));renderAutoDjCustomPlaylistList();
+                if(changed){popularAutoDjPoolPromise=null;loadPopularAutoDjSongPool(true).then(items=>{autoDjPoolItems=items;renderAutoDjPoolList();}).catch(err=>console.warn("[TermQ] Shared custom playlist refresh failed:",err));}
+            },handleFirebaseListenerError("room/autoDjCustomPlaylists"));
+
             onValue(ref(db, ".info/connected"), (snap) => {
                 if (snap.val() !== true) {
                     stopSyncLoop();
@@ -7541,6 +7661,7 @@
                 });
                 state.queue = list;
                 renderQueue();
+                refreshAutoDjPoolQuotaControls();
                 evaluateQueueTriggeredCooldowns();
             }, handleFirebaseListenerError("room/queue"));
 
