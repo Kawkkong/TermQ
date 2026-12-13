@@ -2815,19 +2815,10 @@
 
     <!-- Firebase + Battery-Friendly Precision Sync + Keyboard-Only Control + Auto-DJ (<= 7 min) + Daily Reset Chat -->
     <script type="module">
-        let initializeApp, getDatabase, ref, set, get, push, remove, onValue, runTransaction, query, limitToLast;
-        let firebaseSdkLoadError = "";
-        try {
-            const [firebaseAppSdk, firebaseDatabaseSdk] = await Promise.all([
-                import("https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js"),
-                import("https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js")
-            ]);
-            ({ initializeApp } = firebaseAppSdk);
-            ({ getDatabase, ref, set, get, push, remove, onValue, runTransaction, query, limitToLast } = firebaseDatabaseSdk);
-        } catch (err) {
-            firebaseSdkLoadError = err && err.message ? err.message : String(err || "ไม่ทราบสาเหตุ");
-            console.error("TermQ Firebase SDK load failed:", err);
-        }
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+        import {
+            getDatabase, ref, set, get, push, remove, onValue, runTransaction, query, limitToLast
+        } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
 
         const MAX_QUOTA = 3;
         const COOLDOWN_MS = 5 * 60 * 1000;
@@ -5884,9 +5875,6 @@
 
         // Connect Firebase safely
         try {
-            if (firebaseSdkLoadError) {
-                throw new Error("โหลด Firebase SDK ไม่สำเร็จ: " + firebaseSdkLoadError);
-            }
             const cfg = window.TERMQ_FIREBASE_CONFIG;
             if (!cfg) {
                 throw new Error("ไม่พบค่า TERMQ_FIREBASE_CONFIG");
