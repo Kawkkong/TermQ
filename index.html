@@ -4657,13 +4657,13 @@
             // ล็อกภาษาให้ตรงกับเพลงที่เพิ่งจบ: เพลงไทยสุ่มไทย เพลงอังกฤษสุ่มอังกฤษ
             // คลังรวมเก็บหลายภาษาได้ แต่ห้ามสุ่มข้ามภาษา
             let popularPool = await loadPopularAutoDjSongPool();
-            const sameLanguagePool = popularPool
+            const popularLanguageMatches = popularPool
                 .filter(isAllowedAutoDjTrack)
                 .filter((it) => detectTrackProfile(it.title, it.channel).lang === profile.lang);
-            const sameGenrePool = sameLanguagePool.filter((it) =>
+            const popularGenreMatches = popularLanguageMatches.filter((it) =>
                 detectTrackProfile(it.title, it.channel).genre === profile.genre
             );
-            const popularCandidates = sameGenrePool.length ? sameGenrePool : sameLanguagePool;
+            const popularCandidates = popularGenreMatches.length ? popularGenreMatches : popularLanguageMatches;
             const popularFresh = popularCandidates.filter((it) => !recentIds.has(it.videoId));
             if (popularFresh.length) {
                 return pickRandom(popularFresh);
