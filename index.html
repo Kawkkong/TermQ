@@ -3185,6 +3185,8 @@
             return id;
         }
         const termqClientId = getTermQClientId();
+        // Distinct per-tab presence key; a second tab must not overwrite this tab's heartbeat.
+        const termqPresenceId = `${termqClientId}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
 
         const savedVolRaw = Number(safeGetStorage("termq_volume"));
         const initialVol = Number.isFinite(savedVolRaw) && safeGetStorage("termq_volume") !== ""
@@ -4624,11 +4626,11 @@
 
         async function registerRoomPresence() {
             if (!db) return;
-            const ownRef = ref(db, `room/presence/${termqClientId}`);
+            const ownRef = ref(db, `room/presence/${termqPresenceId}`);
             try {
                 await onDisconnect(ownRef).remove();
                 const writePresence = () => set(ownRef, {
-                    clientId: termqClientId, userName: state.currentUser || "ผู้เข้าชม", lastSeen: getServerNow()
+                    clientId: termqPresenceId, userName: state.currentUser || "ผู้เข้าชม", lastSeen: getServerNow()
                 });
                 await writePresence();
                 if (presenceHeartbeatId !== null) clearInterval(presenceHeartbeatId);
@@ -4846,6 +4848,10 @@
 
         async function advanceTrack(expectedInstanceId) {
             if (!db || !state.nowPlaying || isAdvancing) return;
+            if (presenceInitialized && onlinePresenceCount <= 0) {
+                await pauseRoomForNoListeners();
+                return;
+            }
             isAdvancing = true;
             const skipBtn = document.getElementById("owner-skip-btn");
             if (skipBtn) skipBtn.disabled = true;
@@ -4869,6 +4875,8 @@
                         isAutoDj: false,
                         isPlaying: true,
                         basePosition: 0,
+                        startedAt: now,
+                        playStartedAt: null,
                         updatedAt: now
                     };
                 } else {
@@ -4883,6 +4891,8 @@
                             isAutoDj: true,
                             isPlaying: true,
                             basePosition: 0,
+                            startedAt: now,
+                            playStartedAt: null,
                             updatedAt: now
                         };
                     }
