@@ -2935,6 +2935,28 @@
             bottom: 0 !important;
         }
 
+        /* Animate registered artwork colors so each new cover palette blends smoothly. */
+        @property --artwork-color-a {
+            syntax: "<color>";
+            inherits: true;
+            initial-value: #ff3d91;
+        }
+        @property --artwork-color-b {
+            syntax: "<color>";
+            inherits: true;
+            initial-value: #3c9dff;
+        }
+        @property --artwork-color-c {
+            syntax: "<color>";
+            inherits: true;
+            initial-value: #9635ff;
+        }
+        :root {
+            transition: --artwork-color-a 900ms ease,
+                        --artwork-color-b 1100ms ease,
+                        --artwork-color-c 1300ms ease;
+        }
+
 </style>
 </head>
 
