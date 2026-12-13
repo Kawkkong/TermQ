@@ -145,7 +145,7 @@ import { createTermQVisuals } from "./visuals.js";
         const setAmbientCanvasMode = termqVisuals.setAmbientCanvasMode;
 
 
-        let audioUnlocked = true;
+        let audioUnlocked = false;
         // Visitors join the shared timeline automatically; playback starts muted on this device.
         let listenerPlaybackEnabled = true;
         let lastFollowerJoinSyncInstanceId = null;
