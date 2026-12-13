@@ -1,5 +1,4 @@
 import { createTermQVisuals } from "./visuals.js";
-import { createTermQVisuals } from "./visuals.js";
 
         import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
         import {
@@ -3338,7 +3337,7 @@ import { createTermQVisuals } from "./visuals.js";
                 updatePulseState();elNowPlaying.innerHTML = `
           ${playerHeadingMarkup()}
           <div class="player-stage-wrap" id="player-stage-wrap">
-            <div class="player-pulse-aura"></div>
+            
             <div class="player-stage" id="player-stage">
               <div class="thumb-placeholder">
                 <span style="font-size: 32px;">🎵</span>
@@ -4208,7 +4207,10 @@ import { createTermQVisuals } from "./visuals.js";
                 lockedStreakCount = 0;
                 if (!isCurrentTrackOwner(track)) {
                     const target=getAudioAdjustedTargetSec(track),current=getInterpolatedPlayerTime();
-                    applyViewerSync(Math.abs(current-target)>SYNC_SOFT_SEEK_SEC);
+                    const playerState = typeof ytPlayer.getPlayerState === "function" ? ytPlayer.getPlayerState() : -1;
+                    const notPlaying = playerState !== window.YT.PlayerState.PLAYING && playerState !== window.YT.PlayerState.BUFFERING;
+                    applyViewerSync(notPlaying || Math.abs(current-target)>SYNC_SOFT_SEEK_SEC);
+                    if (audioUnlocked && !state.isMuted && state.volume > 0) applyVolumeToPlayer();
                 } else if (track.isPlaying) {
                     const playerState = typeof ytPlayer.getPlayerState === "function" ? ytPlayer.getPlayerState() : -1;
                     if (playerState !== window.YT.PlayerState.PLAYING
