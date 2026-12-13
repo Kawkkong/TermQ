@@ -3702,6 +3702,37 @@
             font-size: 10px;
         }
 
+
+        .autodj-pool-actions {
+            display: flex;
+            align-items: center;
+            justify-content: flex-end;
+            gap: 6px;
+            flex: 0 0 auto;
+        }
+
+        .autodj-pool-remove {
+            color: var(--danger, #d94b63) !important;
+            border-color: color-mix(in srgb, var(--danger, #d94b63) 32%, var(--card-stroke)) !important;
+            white-space: nowrap;
+        }
+
+        @media (max-width: 560px) {
+            .autodj-pool-item {
+                align-items: flex-start;
+                gap: 8px;
+            }
+            .autodj-pool-actions {
+                flex-direction: column;
+                align-items: stretch;
+            }
+            .autodj-pool-actions .btn {
+                min-height: 34px;
+                padding-inline: 8px;
+                font-size: 10px;
+            }
+        }
+
         .autodj-pool-loading {
             margin: auto;
             padding: 28px 12px;
