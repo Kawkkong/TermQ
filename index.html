@@ -5042,7 +5042,7 @@
 
             const directId = extractYouTubeId(q);
             if (directId) {
-                elCatalogLabel.textContent = "พบลิงก์ YouTube (กด ↓ แล้ว Enter เพื่อต่อคิว)";
+                elCatalogLabel.textContent = "พบลิงก์ YouTube";
                 elCacheBadge.hidden = false;
                 const meta = await fetchYouTubeOEmbed(directId);
                 renderSearchItems([meta], check.ok);
