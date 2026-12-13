@@ -3730,8 +3730,8 @@
             } catch { }
         }
 
-        function searchLocalSuggestions(q) {
-            const lower = q.toLowerCase();
+        function searchLocalSuggestions(q = "") {
+            const lower = q.trim().toLowerCase();
             const seen = new Set();
             const matches = [];
             const addIfMatch = (item) => {
@@ -3739,10 +3739,9 @@
                 if (SHORT_TITLE_RE.test(item.title || "")) return;
                 if (typeof item.durationSec === "number" && item.durationSec > 0 && item.durationSec < MIN_SEARCH_DURATION_SEC) return;
                 const hay = `${item.title || ""} ${item.channel || ""}`.toLowerCase();
-                if (hay.includes(lower)) {
-                    seen.add(item.videoId);
-                    matches.push({ videoId: item.videoId, title: item.title, channel: item.channel, durationSec: item.durationSec });
-                }
+                if (lower && !hay.includes(lower)) return;
+                seen.add(item.videoId);
+                matches.push({ videoId: item.videoId, title: item.title, channel: item.channel, durationSec: item.durationSec });
             };
 
             state.history.forEach(addIfMatch);
@@ -3752,7 +3751,6 @@
             });
             return matches.slice(0, 6);
         }
-
         async function readSharedSearchCache(queryKey, ttlMs = SHARED_CACHE_TTL_MS) {
             if (!db) return null;
             try {
@@ -4996,9 +4994,12 @@
             elSearchQuotaError.textContent = check.ok ? "" : check.reason;
 
             if (!q) {
-                elCatalogLabel.textContent = "พิมพ์ชื่อเพลงแล้วกด Enter หรือ ↑↓ เลือกเพลง";
-                currentSearchItems = [];
-                elSearchResults.innerHTML = "";
+                const recentHits = searchLocalSuggestions("");
+                elCatalogLabel.textContent = recentHits.length
+                    ? `เพลงที่เคยเล่น/ค้นหาในห้อง (${recentHits.length})`
+                    : "พิมพ์ชื่อเพลงเพื่อค้นหา";
+                elCacheBadge.hidden = recentHits.length === 0;
+                renderSearchItems(recentHits, check.ok);
                 return;
             }
 
@@ -5017,7 +5018,7 @@
                 elCacheBadge.hidden = false;
                 renderSearchItems(freeHits, check.ok);
             } else {
-                elCatalogLabel.textContent = "กด Enter เพื่อค้นหาบน YouTube";
+                elCatalogLabel.textContent = "ไม่พบเพลงในประวัติ พิมพ์ชื่อเพลงเพื่อค้นหา";
                 currentSearchItems = [];
                 elSearchResults.innerHTML = "";
             }
@@ -5181,6 +5182,7 @@
         elSearchInput.addEventListener("focus", () => {
             if (!state.currentUser) { openNameModal(false); return; }
             elSearchPopover.hidden = false;
+            previewFreeSearch(elSearchInput.value);
         });
         elSearchInput.addEventListener("input", () => {
             elSearchPopover.hidden = false;
