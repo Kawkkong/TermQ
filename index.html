@@ -2720,7 +2720,7 @@
     </div>
 
     <!-- Welcome Name Modal -->
-    <div class="modal-backdrop open" id="name-modal" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" id="name-modal" role="dialog" aria-modal="true">
         <div class="modal-sheet">
             <div class="welcome-hero">
                 <div class="welcome-icon" aria-hidden="true">
@@ -2861,10 +2861,25 @@
         })();
 
         function safeGetStorage(key) {
-            try { return localStorage.getItem(key) || ""; } catch { return ""; }
+            try {
+                const value = localStorage.getItem(key);
+                if (value) return value;
+            } catch { }
+            if (key === "termq_nickname") {
+                try {
+                    const match = document.cookie.split("; ").find((part) => part.startsWith("termq_nickname="));
+                    return match ? decodeURIComponent(match.slice("termq_nickname=".length)) : "";
+                } catch { }
+            }
+            return "";
         }
         function safeSetStorage(key, val) {
             try { localStorage.setItem(key, val); } catch { }
+            if (key === "termq_nickname") {
+                try {
+                    document.cookie = "termq_nickname=" + encodeURIComponent(String(val || "")) + "; max-age=31536000; path=/; SameSite=Lax";
+                } catch { }
+            }
         }
 
         // Stable per-browser identity: usernames are display names and may be duplicated.
@@ -5343,17 +5358,11 @@
                 return;
             }
 
-            const ytKey = (window.TERMQ_YOUTUBE_API_KEY || "").trim();
-            if (!ytKey || ytKey.includes("ใส่_YOUTUBE_API_KEY")) {
-                elCatalogLabel.textContent = "ยังไม่ได้ใส่ YouTube API Key (วางลิงก์ YouTube ในช่องค้นหาได้ทันที)";
-                return;
-            }
-
             elCatalogLabel.textContent = "กำลังค้นหาบน YouTube...";
             try {
                 const items = await callYouTubeSearchApi(q, 10, { forAutoDj: false });
                 if (items === null) {
-                    elCatalogLabel.textContent = "โควตาค้นหา YouTube วันนี้เต็มแล้ว — วางลิงก์ YouTube ในช่องค้นหาได้โดยตรง";
+                    elCatalogLabel.textContent = "ค้นหาเพลงไม่สำเร็จ ลองอีกครั้งหรือวางลิงก์ YouTube โดยตรง";
                     return;
                 }
                 writeLocalSearchCache(qKey, items);
@@ -5808,7 +5817,7 @@
             closeNameModal();
             updateStatusUI();
         } else {
-            setTimeout(() => elUserNameInput.focus(), 100);
+            openNameModal(false);
         }
 
         // ประหยัดแบตเมื่อพับจอ/สลับแท็บ (เฉพาะโหมดประหยัดแบต; คอมโหมดปกติซิงก์ต่อเนื่อง)
