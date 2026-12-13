@@ -4781,6 +4781,7 @@
             // Last resort: repeat a valid cached song rather than leave playback stuck.
             const fallback = uniqueById(repeatPool).filter((it) =>
                 detectTrackProfile(it.title, it.channel).lang === profile.lang
+                && !recentIds.has(it.videoId)
             );
             if (fallback.length) {
                 console.warn("[TermQ] Auto-DJ using repeat fallback; no fresh candidates were found.");
