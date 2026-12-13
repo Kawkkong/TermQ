@@ -1646,7 +1646,9 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 const playlistIds = [...new Set([...autoDjCustomPlaylists.map(item => item.id), ...POPULAR_AUTODJ_PLAYLISTS])];
                 // Auto-DJ ใช้เฉพาะ Playlist ID ที่กำหนดไว้ด้านบน
                 // ห้ามเรียก search.list ในเส้นทาง Auto-DJ เพื่อประหยัดโควตา YouTube API
-                for (const playlistId of playlistIds) {
+                // ดึงแต่ละ Playlist พร้อมกัน เพื่อลดเวลารอเพลงแรก; จำกัด 2 หน้า/Playlist
+                const playlistResults = await Promise.all(playlistIds.map(async (playlistId) => {
+                    const collected = [];
                     let pageToken = "";
                     for (let page = 0; page < 2; page++) {
                         const url = new URL("https://www.googleapis.com/youtube/v3/playlistItems");
@@ -1666,13 +1668,13 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                             for (const entry of (data.items || [])) {
                                 const snippet = entry.snippet || {};
                                 const videoId = snippet.resourceId?.videoId;
-                                if (!videoId || merged.has(videoId)) continue;
+                                if (!videoId) continue;
                                 const item = {
                                     videoId,
                                     title: decodeHtmlEntities(snippet.title || ""),
                                     channel: decodeHtmlEntities(snippet.videoOwnerChannelTitle || snippet.channelTitle || "YouTube")
                                 };
-                                if (isAllowedAutoDjTrack(item)) merged.set(videoId, item);
+                                if (isAllowedAutoDjTrack(item)) collected.push(item);
                             }
                             pageToken = data.nextPageToken || "";
                             if (!pageToken) break;
@@ -1680,6 +1682,12 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                             console.warn("[TermQ] Popular playlist network error:", error);
                             break;
                         }
+                    }
+                    return collected;
+                }));
+                for (const playlistItems of playlistResults) {
+                    for (const item of playlistItems) {
+                        if (!merged.has(item.videoId)) merged.set(item.videoId, item);
                     }
                 }
                 let items = Array.from(merged.values());
