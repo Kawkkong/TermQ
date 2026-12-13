@@ -461,7 +461,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         const elCacheBadge = document.getElementById("cache-badge");
         const elSearchQuotaError = document.getElementById("search-quota-error");
         const elSearchResults = document.getElementById("search-results");
-        const elSearchSubmitBtn = document.getElementById("search-submit-btn");
+
 
         const elModal = document.getElementById("custom-modal");
         const elOpenCustomBtn = document.getElementById("open-custom-btn");
