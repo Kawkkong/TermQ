@@ -828,39 +828,50 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         }
 
         function extractLiriqoPlainLyrics(data) {
-            const candidates = [
-                data?.primary,
-                ...(Array.isArray(data?.candidates) ? data.candidates : []),
-                ...(Array.isArray(data?.tracks) ? data.tracks : []),
-                ...(Array.isArray(data?.results) ? data.results : [])
-            ].filter(Boolean);
+            const candidates = [];
+            const add = value => {
+                if (value && typeof value === "object" && !candidates.includes(value)) candidates.push(value);
+            };
+
+            add(data?.primary);
+            add(data?.track);
+            add(data?.result);
+            add(data?.data);
+            for (const key of ["tracks", "candidates", "results", "lyrics"]) {
+                if (Array.isArray(data?.[key])) data[key].forEach(add);
+                else add(data?.[key]);
+            }
 
             for (const candidate of candidates) {
                 if (typeof candidate === "string" && candidate.trim()) return candidate.trim();
-                const plain = candidate?.plain || candidate?.lyrics || candidate?.text || candidate?.content;
-                if (typeof plain === "string" && plain.trim()) return plain.trim();
 
-                // LiriQo's documented normalized response puts line lyrics in primary.timed.
+                for (const field of ["plain", "lyrics", "text", "content", "plainLyrics"]) {
+                    if (typeof candidate?.[field] === "string" && candidate[field].trim()) {
+                        return candidate[field].trim();
+                    }
+                }
+
                 if (Array.isArray(candidate?.timed) && candidate.timed.length) {
                     const lines = candidate.timed
-                        .map((line) => String(line?.text || "").trim())
+                        .map(line => String(line?.text || "").trim())
                         .filter(Boolean);
                     if (lines.length) return lines.join("\n");
                 }
             }
 
-            if (typeof data?.plain === "string" && data.plain.trim()) return data.plain.trim();
-            if (typeof data?.lyrics === "string" && data.lyrics.trim()) return data.lyrics.trim();
+            for (const field of ["plain", "lyrics", "text", "content", "plainLyrics"]) {
+                if (typeof data?.[field] === "string" && data[field].trim()) return data[field].trim();
+            }
             return "";
         }
 
-                function parsePlainLyrics(plain) {
+        function parsePlainLyrics(plain) {
             return String(plain || "")
-                .replace(/\r/g, "")
+                .replace(/\\r/g, "")
                 .split("\n")
-                .map((text) => text.trim())
+                .map(text => text.trim())
                 .filter(Boolean)
-                .map((text) => ({ text }));
+                .map(text => ({ text }));
         }
 
         async function fetchLyricsForTrack(track) {
@@ -916,9 +927,38 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     }
                 }
 
-                // Ask LiriQo to resolve the YouTube video itself first. Its documented
-                // /lyrics endpoint accepts v and returns the normalized primary.timed result.
+                // LiriQo provides a dedicated plain-text endpoint. Try it directly by
+                // YouTube video ID before metadata search; these rows are intentionally unsynced.
                 let plainRows = [];
+                if (/^[A-Za-z0-9_-]{11}$/.test(videoId)) {
+                    try {
+                        const plainUrl = new URL("https://api.liriqo-alfarrizi.my.id/v1/plain");
+                        plainUrl.searchParams.set("v", videoId);
+                        const plainResponse = await fetch(plainUrl, {
+                            signal,
+                            headers: clientHeaders
+                        });
+                        if (plainResponse.ok) {
+                            const contentType = plainResponse.headers.get("content-type") || "";
+                            const plainData = contentType.includes("application/json")
+                                ? await plainResponse.json()
+                                : { plain: await plainResponse.text() };
+                            plainRows = parsePlainLyrics(extractLiriqoPlainLyrics(plainData));
+                        }
+                    } catch (plainError) {
+                        if (plainError.name === "AbortError") throw plainError;
+                        console.warn("[TermQ] LiriQo plain endpoint failed; trying lyrics search:", plainError);
+                    }
+                    if (plainRows.length) {
+                        if (signal.aborted || lyricsTrackKey !== key) return;
+                        lyricsRows = plainRows;
+                        lyricsSynced = false;
+                        renderLyricsRows();
+                        return;
+                    }
+                }
+
+                // If /plain has no result, ask LiriQo to resolve the YouTube video itself.
                 const lookupUrls = [];
                 if (/^[A-Za-z0-9_-]{11}$/.test(videoId)) {
                     const byVideo = new URL("https://api.liriqo-alfarrizi.my.id/v1/lyrics");
