@@ -4568,7 +4568,7 @@
             "Billkin official songs playlist",
             "Tattoo Colour official songs playlist"
         ];
-        const POPULAR_AUTODJ_POOL_KEY = "termq_popular_autodj_pool_v1";
+        const POPULAR_AUTODJ_POOL_KEY = "termq_popular_autodj_pool_v2";
         const POPULAR_AUTODJ_POOL_TTL_MS = 24 * 60 * 60 * 1000;
         const POPULAR_AUTODJ_POOL_LIMIT = 300;
         let popularAutoDjPoolPromise = null;
@@ -4578,7 +4578,7 @@
             let localPool = [];
             const hasHealthyPool = (items) => {
                 const valid = (items || []).filter(isAllowedAutoDjTrack);
-                const thaiCount = valid.filter((it) => /[\\u0E00-\\u0E7F]/.test(`${it.title || ""} ${it.channel || ""}`)).length;
+                const thaiCount = valid.filter((it) => /[\u0E00-\u0E7F]/.test(`${it.title || ""} ${it.channel || ""}`)).length;
                 // Static playlist set มีเพลงไทยเพียงบาง Playlist; ใช้เกณฑ์ที่สมจริง
                 // เพื่อไม่ให้โหลด Playlist ซ้ำทุกครั้งเมื่อคลังมีเพลงไทยเพียงพอแล้ว
                 return valid.length >= 40 && thaiCount >= 10;
@@ -4621,7 +4621,7 @@
                 // ห้ามเรียก search.list ในเส้นทาง Auto-DJ เพื่อประหยัดโควตา YouTube API
                 for (const playlistId of playlistIds) {
                     let pageToken = "";
-                    for (let page = 0; page < 4 && merged.size < POPULAR_AUTODJ_POOL_LIMIT; page++) {
+                    for (let page = 0; page < 2 && merged.size < POPULAR_AUTODJ_POOL_LIMIT; page++) {
                         const url = new URL("https://www.googleapis.com/youtube/v3/playlistItems");
                         url.searchParams.set("part", "snippet");
                         url.searchParams.set("playlistId", playlistId);
@@ -4688,7 +4688,7 @@
             // The pool builder continues in the background and caches results for next time.
             let popularPool = await Promise.race([
                 loadPopularAutoDjSongPool(),
-                new Promise(resolve => setTimeout(() => resolve([]), 2200))
+                new Promise(resolve => setTimeout(() => resolve([]), 12000))
             ]);
             const popularLanguageMatches = popularPool
                 .filter(isAllowedAutoDjTrack)
