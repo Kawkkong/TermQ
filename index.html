@@ -1874,6 +1874,26 @@
             }
         }
     
+        /* Prevent Android/Chromium's default blue tap flash */
+        :root {
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        :root[data-perf="normal"] :where(
+            button, a, input, select, textarea, [role="button"],
+            .btn, .icon-btn, .queue-item, .search-row,
+            .yt-search-box, .yt-search-clear, .yt-search-submit
+        ) {
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        :root[data-perf="normal"] :where(
+            button, a, input, select, textarea, [role="button"]
+        ):focus-visible {
+            outline: 2px solid var(--pink, #FF6B9D);
+            outline-offset: 2px;
+        }
+
         /* Normal mode: consistent, lightweight motion across the interface */
         @keyframes termqSurfaceIn {
             from { opacity: 0; transform: translate3d(0, 12px, 0) scale(.99); }
