@@ -1243,6 +1243,8 @@ import { createTermQVisuals } from "./visuals.js";
             return { lang, genre, pulseSec, pulseColors };
         }
 
+        const ENGLISH_CURATED_TRACK_QUERIES = ["Bruno Mars Die With A Smile official music video","ROSÉ Bruno Mars APT official music video","Billie Eilish Birds of a Feather official music video","Sabrina Carpenter Espresso official music video","Sabrina Carpenter Please Please Please official music video","Lady Gaga Abracadabra official music video","Taylor Swift The Fate of Ophelia official music video","Taylor Swift Cruel Summer official music video","The Weeknd Blinding Lights official music video","The Weeknd Save Your Tears official music video","Ed Sheeran Perfect official music video","Ed Sheeran Shape of You official music video","Coldplay Yellow official music video","Coldplay Viva La Vida official music video","Charlie Puth Attention official music video","Adele Easy On Me official music video","Adele Someone Like You official music video","Maroon 5 Memories official music video","Maroon 5 Sugar official music video","Lauv I Like Me Better official music video","LANY Malibu Nights official music video","keshi LIMBO official music video","keshi beside you official music video","Daniel Caesar Best Part official music video","SZA Snooze official music video","Hozier Too Sweet official music video","Teddy Swims Lose Control official music video","Benson Boone Beautiful Things official music video","Miley Cyrus Flowers official music video","Dua Lipa Houdini official music video","Tate McRae greedy official music video","Olivia Rodrigo vampire official music video","Harry Styles As It Was official music video","Justin Bieber Peaches official music video","OneRepublic Counting Stars official music video","The Goo Goo Dolls Iris official music video"];
+
         function buildAutoDjQueries(lang, genre, finishedTrack) {
             const map = {
                 th: {
@@ -1323,6 +1325,7 @@ import { createTermQVisuals } from "./visuals.js";
                 }
             };
             const list = [...((map[lang] && map[lang][genre]) || (map[lang] && map[lang].pop) || map.en.pop)];
+            if (lang === "en") list.push(...ENGLISH_CURATED_TRACK_QUERIES);
             // เพิ่มคำค้นจากชื่อศิลปิน/ช่องของเพลงที่เพิ่งจบเพื่อให้สุ่มได้เพลงใหม่ๆ แนวเดียวกันมากขึ้น
             if (finishedTrack && finishedTrack.channel) {
                 const cleanChannel = finishedTrack.channel
@@ -3002,7 +3005,11 @@ import { createTermQVisuals } from "./visuals.js";
                     },
                     onStateChange: (event) => {
                         const tapOverlay = document.getElementById("tap-unmute-overlay");
-                        if (event.data === window.YT.PlayerState.PLAYING) {
+                        if (tapOverlay && (event.data === window.YT.PlayerState.PLAYING || event.data === window.YT.PlayerState.BUFFERING)) {
+                            tapOverlay.hidden = true;
+                            clearTimeout(unmuteCheckTimer);
+                        }
+            if (event.data === window.YT.PlayerState.PLAYING) {
                             const transitionLoading=document.getElementById("player-transition-loading");
                             if(transitionLoading)transitionLoading.hidden=true;
                             clearTimeout(playerPlaybackRecoveryTimer);
