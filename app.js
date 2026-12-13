@@ -209,6 +209,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         let playerPlaybackRecoveryTimer = null;
         let playerReadyRecoveryAttempts = 0;
         let playerPlaybackRecoveryAttempts = 0;
+        let playerBufferingStallCount = 0;
         let currentLoadedInstanceId = null;
         let currentPlayerOwnerMode = null;
         let lastOwnerWriteAt = 0;
@@ -3582,6 +3583,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 ytPlayer = null;
                 ytPlayerReady = false;
                 currentLoadedInstanceId = null;
+                playerBufferingStallCount = 0;
                 syncYouTubePlayer(true);
             }, 9000);
         }
@@ -3597,17 +3599,46 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 try { playerState = ytPlayer.getPlayerState(); } catch { }
                 if (playerState === window.YT.PlayerState.PLAYING) {
                     playerPlaybackRecoveryAttempts = 0;
+                    playerBufferingStallCount = 0;
                     const overlay = document.getElementById("tap-unmute-overlay");
                     if (overlay) overlay.hidden = true;
                     if (IS_IOS_DEVICE) applyVolumeToPlayer();
                     return;
                 }
                 if (playerState === window.YT.PlayerState.BUFFERING) {
-                    scheduleTrackPlaybackRecovery(instanceId, IS_IOS_DEVICE ? 1500 : 2200);
+                    playerBufferingStallCount++;
+                    const recoveryTarget = Math.max(0, getTargetPlaybackSec(track) + adaptiveSeekLeadSec);
+                    if (playerBufferingStallCount === 3) {
+                        // First buffering recovery: force a fresh seek, then request playback.
+                        try {
+                            ytPlayer.seekTo(recoveryTarget, true);
+                            ytPlayer.playVideo();
+                        } catch (error) {
+                            console.warn("[TermQ] Buffering seek recovery failed:", error);
+                        }
+                        scheduleTrackPlaybackRecovery(instanceId, 3000);
+                        return;
+                    }
+                    if (playerBufferingStallCount >= 4) {
+                        // Second stall: reload the current media item to release a stuck iOS WebKit pipeline.
+                        try {
+                            ytPlayer.mute();
+                            ytPlayer.loadVideoById({
+                                videoId: track.videoId,
+                                startSeconds: recoveryTarget
+                            });
+                        } catch (error) {
+                            console.warn("[TermQ] Buffering reload recovery failed:", error);
+                        }
+                        playerBufferingStallCount = 0;
+                        scheduleTrackPlaybackRecovery(instanceId, IS_IOS_DEVICE ? 1500 : 2000);
+                        return;
+                    }
+                    scheduleTrackPlaybackRecovery(instanceId, IS_IOS_DEVICE ? 1000 : 1500);
                     return;
                 }
-                // Mobile Safari may reject the first muted play request while the page
-                // is restoring. Keep retrying at a bounded interval while the room is active.
+                playerBufferingStallCount = 0;
+                // Retry non-buffering states at a bounded interval while the room is active.
                 if (playerPlaybackRecoveryAttempts >= (IS_IOS_DEVICE ? 10 : 6)) {
                     playerPlaybackRecoveryAttempts = 0;
                     if (document.hidden) return;
@@ -3616,8 +3647,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 }
                 playerPlaybackRecoveryAttempts++;
                 try {
-                    // iOS WebKit is more reliable when a new media item starts muted.
-                    if (IS_IOS_DEVICE || state.isMuted || state.volume <= 0) ytPlayer.mute();
+                    if (state.isMuted || state.volume <= 0 || !audioUnlocked) ytPlayer.mute();
                     ytPlayer.playVideo();
                 } catch (error) {
                     console.warn("[TermQ] Automatic playback recovery failed:", error);
@@ -3658,11 +3688,13 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             if (!forceRecreate && ytPlayer && ytPlayerReady && typeof ytPlayer.loadVideoById === "function") {
                 resetSyncRuntime();
                 currentLoadedInstanceId = track.instanceId;
+            playerBufferingStallCount = 0;
+                playerBufferingStallCount = 0;
                 initialPrecisionSeekInstanceId = null; // loadVideoById accepts fractional startSeconds.
                 currentPlayerOwnerMode = ownerMode;
 
-                // Mute before loading so a newly joined device never briefly plays aloud.
-                if (!ownerMode && (state.isMuted || state.volume <= 0)) {
+                // Only force mute when playback is meant to be silent or audio has not been unlocked.
+                if (state.isMuted || state.volume <= 0 || !audioUnlocked) {
                     try { ytPlayer.mute(); } catch { }
                 }
                 const loadOpts = {
@@ -3673,14 +3705,16 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     loadOpts.suggestedQuality = state.videoQuality;
                 }
                 playerPlaybackRecoveryAttempts = 0;
-                if (IS_IOS_DEVICE && track.isPlaying) { try { ytPlayer.mute(); } catch { } }
                 ytPlayer.loadVideoById(loadOpts);
                 if (!IS_IOS_DEVICE || !track.isPlaying) applyVolumeToPlayer();
-                if (track.isPlaying) scheduleTrackPlaybackRecovery(track.instanceId, IS_IOS_DEVICE ? 1500 : 1800);
+                if (track.isPlaying) scheduleTrackPlaybackRecovery(track.instanceId, IS_IOS_DEVICE ? 1100 : 1800);
                 applyVideoQuality(state.videoQuality);
 
                 if (track.isPlaying) {
-                    try { ytPlayer.playVideo(); } catch { }
+                    // iOS loadVideoById starts playback itself; avoid a competing playVideo call.
+                    if (!IS_IOS_DEVICE) {
+                        try { ytPlayer.playVideo(); } catch { }
+                    }
                     if (!ownerMode && !audioUnlocked) scheduleUnmutePromptIfNeeded();
                 } else {
                     try { ytPlayer.pauseVideo(); } catch { }
@@ -3762,6 +3796,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     onStateChange: (event) => {
                         const tapOverlay = document.getElementById("tap-unmute-overlay");
                         if (event.data === window.YT.PlayerState.PLAYING) {
+                            playerBufferingStallCount = 0;
                             const transitionLoading = document.getElementById("player-transition-loading");
                             if (transitionLoading) transitionLoading.hidden = true;
                             clearTimeout(playerPlaybackRecoveryTimer);
