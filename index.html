@@ -162,32 +162,38 @@
         /* Reactive music aura: colorful, soft pulses behind the page in Normal mode */
         .bg-music-aura {
             position: absolute;
-            inset: -28%;
+            inset: -34%;
             pointer-events: none;
-            opacity: var(--music-aura-opacity, 0.72);
+            opacity: var(--music-aura-opacity, 0.96);
             background:
                 linear-gradient(115deg,
-                    rgba(255, 55, 115, 0.25) 0%,
-                    rgba(255, 157, 48, 0.22) 16%,
-                    rgba(255, 225, 70, 0.2) 30%,
-                    rgba(54, 220, 135, 0.22) 45%,
-                    rgba(40, 190, 255, 0.24) 60%,
-                    rgba(105, 95, 255, 0.24) 76%,
-                    rgba(220, 70, 255, 0.24) 90%,
-                    rgba(255, 55, 115, 0.25) 100%),
-                radial-gradient(ellipse 42% 38% at 18% 22%, var(--music-aura-a, hsla(330, 95%, 66%, 0.3)) 0%, transparent 72%),
-                radial-gradient(ellipse 44% 40% at 82% 32%, var(--music-aura-b, hsla(205, 92%, 64%, 0.26)) 0%, transparent 72%),
-                radial-gradient(ellipse 48% 42% at 52% 82%, var(--music-aura-c, hsla(265, 95%, 68%, 0.24)) 0%, transparent 74%);
-            background-size: 220% 220%, 100% 100%, 100% 100%, 100% 100%;
-            filter: blur(54px) saturate(145%);
+                    rgba(255, 0, 92, 0.48) 0%,
+                    rgba(255, 128, 0, 0.42) 16%,
+                    rgba(255, 235, 0, 0.38) 30%,
+                    rgba(0, 220, 110, 0.42) 45%,
+                    rgba(0, 175, 255, 0.46) 60%,
+                    rgba(90, 55, 255, 0.46) 76%,
+                    rgba(220, 0, 255, 0.44) 90%,
+                    rgba(255, 0, 92, 0.48) 100%),
+                radial-gradient(ellipse 58% 48% at 12% 18%, rgba(255, 45, 125, 0.48) 0%, transparent 72%),
+                radial-gradient(ellipse 58% 52% at 88% 22%, rgba(0, 190, 255, 0.44) 0%, transparent 72%),
+                radial-gradient(ellipse 62% 54% at 50% 88%, rgba(150, 45, 255, 0.42) 0%, transparent 74%);
+            background-size: 260% 260%, 100% 100%, 100% 100%, 100% 100%;
+            filter: blur(42px) saturate(185%);
+            mix-blend-mode: multiply;
             transform: scale(0.96);
             transition: opacity 900ms ease;
             will-change: transform, opacity, filter;
         }
 
+        :root[data-theme="dark"] .bg-music-aura {
+            mix-blend-mode: screen;
+            filter: blur(42px) saturate(175%);
+        }
+
         :root[data-perf="normal"] .bg-music-aura {
             animation:
-                musicAuraRainbow 18s linear infinite,
+                musicAuraRainbow 12s linear infinite,
                 musicAuraPulse var(--pulse-duration, 1.05s) ease-in-out infinite;
         }
 
@@ -2610,6 +2616,7 @@
         // กรองคลิป Shorts และรวมเพลง/อัลบั้มเต็ม/ไลฟ์ยาว
         const SHORT_TITLE_RE = /(#shorts?\b|\bshorts\b|\byoutube\s*shorts\b)/i;
         const LONG_TRACK_TITLE_RE = /(\b\d+\s*(hr|hrs|hour|hours)\b|\bfull\s*album\b|\bplaylist\b|\bnonstop\b|\bnon-stop\b|\bcompilation\b|รวมเพลง|ฟังยาว|ต่อเนื่อง|ยาวๆ|ทั้งอัลบั้ม|เมดเลย์|medley)/i;
+        const AUTO_DJ_LIVE_RE = /(\blive\b|\blivestream\b|\blive\s*stream\b|\bstreaming\s*now\b|\bradio\b|\b24\s*\/\s*7\b|\bconcert\b|\blive\s*session\b|\bperformance\b|ไลฟ์|ถ่ายทอดสด|เพลงสด|คอนเสิร์ต|ร้องสด)/i;
 
         // ตรวจจับว่าเป็นคอมพิวเตอร์หรือไม่ (คอมใช้โหมดปกติจัดเต็มโดยอัตโนมัติ, มือถือเริ่มที่ประหยัดแบต)
         const isAndroidDevice = /Android/i.test(navigator.userAgent || "");
@@ -3060,7 +3067,7 @@
             const root = document.documentElement;
             if (!track) {
                 if (wrap) wrap.classList.remove("is-pulsing");
-                root.style.setProperty("--music-aura-opacity", state.perfMode === "normal" ? "0.72" : "0");
+                root.style.setProperty("--music-aura-opacity", state.perfMode === "normal" ? "0.96" : "0");
                 return;
             }
             const profile = detectTrackProfile(track.title, track.channel);
@@ -3077,7 +3084,7 @@
             root.style.setProperty("--music-aura-c", `hsla(${(hue + 225) % 360}, 95%, 68%, 0.25)`);
 
             const active = state.perfMode === "normal";
-            root.style.setProperty("--music-aura-opacity", active ? "0.78" : "0");
+            root.style.setProperty("--music-aura-opacity", active ? "0.96" : "0");
             if (wrap) wrap.classList.toggle("is-pulsing", active);
         }
 
@@ -3207,8 +3214,10 @@
 
         function isAllowedAutoDjTrack(item) {
             if (!item || !item.videoId) return false;
-            if (SHORT_TITLE_RE.test(item.title || "")) return false;
-            if (LONG_TRACK_TITLE_RE.test(item.title || "")) return false;
+            const searchableText = `${item.title || ""} ${item.channel || ""}`;
+            if (SHORT_TITLE_RE.test(searchableText)) return false;
+            if (LONG_TRACK_TITLE_RE.test(searchableText)) return false;
+            if (AUTO_DJ_LIVE_RE.test(searchableText)) return false;
             if (typeof item.durationSec === "number" && item.durationSec > 0) {
                 return item.durationSec >= MIN_AUTODJ_DURATION_SEC && item.durationSec <= MAX_AUTODJ_DURATION_SEC;
             }
@@ -3849,14 +3858,13 @@
             return items;
         }
 
-        // Auto-DJ: สุ่มเพลงใหม่แนวเดียวกัน ไม่วนซ้ำเพลงเดิม และไม่เอาคลิป Short
+        // Auto-DJ: สุ่มเพลงภาษาและแนวเดียวกัน, ตัด Live/Short และห้ามเล่นซ้ำเพลงที่เคยอยู่ในประวัติห้อง
         async function pickAutoDjTrack(finishedTrack) {
             const profile = detectTrackProfile(finishedTrack.title, finishedTrack.channel);
-            const excludeId = finishedTrack.videoId;
             const recentIds = new Set([
-                excludeId,
-                ...state.history.slice(-25).map((h) => h.videoId),
-                ...sessionPlayedIds
+                ...state.history.map((h) => h && h.videoId).filter(Boolean),
+                ...sessionPlayedIds,
+                finishedTrack.videoId
             ]);
 
             const pickRandom = (arr) => arr[Math.floor(Math.random() * arr.length)];
@@ -3865,12 +3873,12 @@
             const orders = ["relevance", "viewCount", "date"];
             let combinedFreshPool = [];
 
-            // ลองสุ่มดึงจากคลังคำค้นหาที่หลากหลาย (ไม่วนแค่ 15 เพลงเดิม)
+            // ค้นจากหลาย query เพื่อเพิ่มตัวเลือก แต่กรองภาษา/แนว/Live ก่อนสุ่มทุกครั้ง
             for (let step = 0; step < Math.min(3, queries.length); step++) {
                 const qIdx = (startIdx + step) % queries.length;
                 const queryStr = queries[qIdx];
                 const qHash = safeKey(queryStr).slice(0, 40);
-                const autoKey = `autodj_v3_${profile.lang}_${profile.genre}_${qHash}`;
+                const autoKey = `autodj_v4_${profile.lang}_${profile.genre}_${qHash}`;
 
                 let pool = readLocalSearchCache(autoKey, AUTODJ_CACHE_TTL_MS)
                     || await readSharedSearchCache(autoKey, AUTODJ_CACHE_TTL_MS);
@@ -3892,43 +3900,19 @@
                 }
 
                 if (pool && pool.length > 0) {
-                    const fresh = pool.filter((it) => isAllowedAutoDjTrack(it) && !recentIds.has(it.videoId));
-                    if (fresh.length > 0) {
-                        combinedFreshPool = combinedFreshPool.concat(fresh);
-                        if (combinedFreshPool.length >= 6) break;
-                    }
+                    const fresh = pool.filter((it) => {
+                        if (!isAllowedAutoDjTrack(it) || recentIds.has(it.videoId)) return false;
+                        const candidateProfile = detectTrackProfile(it.title, it.channel);
+                        return candidateProfile.lang === profile.lang && candidateProfile.genre === profile.genre;
+                    });
+                    combinedFreshPool = combinedFreshPool.concat(fresh);
+                    if (combinedFreshPool.length >= 8) break;
                 }
             }
 
-            // รวมเพลงใน history แนวเดียวกันที่ยังไม่เคยเล่นใน 25 เพลงล่าสุดด้วย
-            const histFresh = state.history.filter((h) => {
-                if (!h || !h.videoId || recentIds.has(h.videoId)) return false;
-                if (!isAllowedAutoDjTrack(h)) return false;
-                const p = detectTrackProfile(h.title, h.channel);
-                return p.lang === profile.lang && p.genre === profile.genre;
-            });
-            combinedFreshPool = combinedFreshPool.concat(histFresh);
-
-            if (combinedFreshPool.length > 0) {
-                // ลบตัวซ้ำตาม videoId
-                const uniq = Array.from(new Map(combinedFreshPool.map((it) => [it.videoId, it])).values());
-                return pickRandom(uniq);
-            }
-
-            // สำรองกรณีโควตา API หมด: สุ่มจากประวัติภาษาเดียวกันที่เล่นนานที่สุดแล้ว (ไม่ใช่เพลงล่าสุด)
-            const fallbackHist = state.history.filter((h) =>
-                h &&
-                h.videoId &&
-                h.videoId !== excludeId &&
-                isAllowedAutoDjTrack(h) &&
-                detectTrackProfile(h.title, h.channel).lang === profile.lang
-            );
-            if (fallbackHist.length > 0) {
-                // เลือกจากครึ่งแรก (เพลงที่เล่นไปนานแล้ว) เพื่อลดการวนเพลงเดิมซ้ำ
-                const oldestSlice = fallbackHist.slice(0, Math.max(1, Math.ceil(fallbackHist.length / 2)));
-                return pickRandom(oldestSlice);
-            }
-            return null;
+            // ตัดซ้ำอีกชั้นจากผลค้นหาหลายคำค้น
+            const uniqueFresh = Array.from(new Map(combinedFreshPool.map((it) => [it.videoId, it])).values());
+            return uniqueFresh.length ? pickRandom(uniqueFresh) : null;
         }
 
         function recordTrackHistory(track, knownDurationSec) {
