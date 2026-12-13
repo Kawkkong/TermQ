@@ -524,6 +524,21 @@
             }
         }
 
+        /* Android scroll stability: avoid backdrop-filter layer flicker while fast-scrolling. */
+        @media (max-width: 700px), (pointer: coarse) {
+            :root[data-perf="normal"] .glass,
+            :root[data-perf="normal"] .yt-header,
+            :root[data-perf="normal"] .yt-search-sticky {
+                backdrop-filter: none !important;
+                -webkit-backdrop-filter: none !important;
+            }
+            .yt-header,
+            .yt-search-sticky {
+                transform: none !important;
+                will-change: auto !important;
+            }
+        }
+
         /* Header */
         .yt-header {
             position: relative;
