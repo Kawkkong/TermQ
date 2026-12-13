@@ -853,7 +853,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             if (Array.isArray(data?.results)) data.results.forEach(add);
 
             for (const candidate of candidates) {
-                if (!Array.isArray(candidate?.timed)) continue;
+                if (String(candidate?.syncLevel || "").toLowerCase() === "plain" || !Array.isArray(candidate?.timed)) continue;
                 const rows = candidate.timed.map(line => {
                     const start = Number(line?.start ?? line?.startTimeMs);
                     const text = String(line?.text || "").trim();
@@ -861,7 +861,9 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     // LiriQo normalized timed[].start is expressed in milliseconds.
                     return { time: start / 1000, text };
                 }).filter(Boolean).sort((a, b) => a.time - b.time);
-                if (rows.length) return rows;
+                const uniqueTimes = new Set(rows.map(row => Math.round(row.time * 10)));
+                // Reject plain results that expose placeholder timestamps (usually all zero).
+                if (rows.length > 1 && rows.some(row => row.time > 0) && uniqueTimes.size > 1) return rows;
             }
             return [];
         }
@@ -911,6 +913,46 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 .map(text => text.trim())
                 .filter(Boolean)
                 .map(text => ({ text }));
+        }
+
+        async function fetchLrclibSyncedRows(title, artist, duration, signal) {
+            if (!title) return [];
+            try {
+                const url = new URL("https://lrclib.net/api/search");
+                url.searchParams.set("q", [title, artist].filter(Boolean).join(" "));
+                const response = await fetch(url, {
+                    signal,
+                    headers: { "User-Agent": "TermQ/1.0 (https://termqueue.vercel.app)" }
+                });
+                if (!response.ok) return [];
+                const results = await response.json();
+                if (!Array.isArray(results)) return [];
+                const normalize = value => String(value || "").toLocaleLowerCase().replace(/[^\\p{L}\\p{N}]+/gu, "");
+                const wantedTitle = normalize(title);
+                const wantedArtist = normalize(artist);
+                const ranked = results.filter(item => typeof item?.syncedLyrics === "string" && item.syncedLyrics.trim())
+                    .map(item => {
+                        const resultTitle = normalize(item.trackName);
+                        const resultArtist = normalize(item.artistName);
+                        const titleMatch = resultTitle === wantedTitle ? 3 : (resultTitle.includes(wantedTitle) || wantedTitle.includes(resultTitle) ? 1 : 0);
+                        const artistMatch = !wantedArtist ? 0 : (resultArtist === wantedArtist ? 2 : (resultArtist.includes(wantedArtist) || wantedArtist.includes(resultArtist) ? 1 : 0));
+                        const durationDiff = Number(duration) > 0 && Number(item.duration) > 0
+                            ? Math.abs(Number(item.duration) - Number(duration)) : 0;
+                        return { item, score: titleMatch + artistMatch - (durationDiff > 12 ? 2 : durationDiff > 5 ? 1 : 0), durationDiff };
+                    })
+                    .filter(entry => entry.score >= (wantedArtist ? 3 : 2))
+                    .sort((a, b) => b.score - a.score || a.durationDiff - b.durationDiff);
+                for (const entry of ranked) {
+                    const rows = parseLrcLyrics(entry.item.syncedLyrics);
+                    const uniqueTimes = new Set(rows.map(row => Math.round(row.time * 10)));
+                    if (rows.length > 1 && rows.some(row => row.time > 0) && uniqueTimes.size > 1) return rows;
+                }
+                return [];
+            } catch (error) {
+                if (error?.name === "AbortError") throw error;
+                console.warn("[TermQ] LRCLIB synced lookup failed:", error);
+                return [];
+            }
         }
 
         async function fetchLyricsForTrack(track) {
@@ -980,6 +1022,16 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                         if (lrcError.name === "AbortError") throw lrcError;
                         console.warn("[TermQ] LiriQo video-ID LRC lookup failed; trying title search:", lrcError);
                     }
+                }
+
+                // Third choice: LRCLIB synced LRC, only after LiriQo's exact-video LRC failed.
+                const lrclibRows = await fetchLrclibSyncedRows(search.title, search.artist, track?.duration, signal);
+                if (lrclibRows.length) {
+                    if (signal.aborted || lyricsTrackKey !== key || lyricsRequestId !== requestId) return;
+                    lyricsRows = lrclibRows;
+                    lyricsSynced = true;
+                    renderLyricsRows();
+                    return;
                 }
 
                 // LiriQo provides a dedicated plain-text endpoint. Try it directly by
@@ -3263,79 +3315,101 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             clearTimeout(burstRestoreTimer);
             burstRestoreTimer = null;
             burstActiveUntil = 0;
-            try { if (typeof ytPlayer.setPlaybackRate === "function") ytPlayer.setPlaybackRate(1); } catch { }
+            try { ytPlayer.setPlaybackRate?.(1); } catch { }
             if (syncBtn) syncBtn.disabled = true;
 
+            const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+            const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
             try {
-                // The button press is a real user gesture: use it to resume iOS playback,
-                // while preserving the user's local mute/volume preference.
                 listenerPlaybackEnabled = true;
                 audioUnlocked = true;
-                const track = state.nowPlaying;
-                const shouldPlay = Boolean(track.isPlaying);
+                const shouldPlay = Boolean(state.nowPlaying.isPlaying);
                 if (state.isMuted || state.volume <= 0) {
                     try { ytPlayer.mute(); } catch { }
                 } else {
                     applyVolumeToPlayer();
                 }
 
-                let targetSec = Math.max(0, getTargetPlaybackSec(track));
-                try { ytPlayer.seekTo(targetSec, true); } catch { }
-                if (shouldPlay) {
-                    try { ytPlayer.playVideo(); } catch { }
-                } else {
-                    try { ytPlayer.pauseVideo(); } catch { }
-                }
-
-                // Wait for iPad/iOS buffering to settle, then correct once more against
-                // the moving Firebase server clock (not the stale time from click moment).
-                const deadline = performance.now() + (IS_IOS_DEVICE ? 6500 : 3500);
-                let playerState = -1;
-                while (performance.now() < deadline) {
-                    if (!state.nowPlaying || state.nowPlaying.instanceId !== trackInstance) break;
-                    try { playerState = ytPlayer.getPlayerState(); } catch { playerState = -1; }
-                    if (!shouldPlay || playerState === window.YT.PlayerState.PLAYING) break;
-                    if (playerState !== window.YT.PlayerState.BUFFERING) {
-                        try {
-                            if (state.isMuted || state.volume <= 0) ytPlayer.mute();
-                            ytPlayer.playVideo();
-                        } catch { }
-                    }
-                    await new Promise(resolve => setTimeout(resolve, 250));
-                }
-
-                if (!state.nowPlaying || state.nowPlaying.instanceId !== trackInstance) {
-                    showKbToast("เพลงเปลี่ยนระหว่างซิงก์");
+                if (!shouldPlay) {
+                    const target = Math.max(0, getTargetPlaybackSec(state.nowPlaying));
+                    try { ytPlayer.seekTo(target, true); ytPlayer.pauseVideo(); } catch { }
+                    updateSyncIndicator(0);
+                    showKbToast("ซิงก์ตรงแล้ว");
                     return;
                 }
 
-                targetSec = Math.max(0, getTargetPlaybackSec(state.nowPlaying));
-                let currentSec = Number(ytPlayer.getCurrentTime()) || 0;
-                let drift = currentSec - targetSec;
-                if (Math.abs(drift) > (IS_IOS_DEVICE ? 0.16 : 0.12)) {
-                    try { ytPlayer.seekTo(targetSec, true); } catch { }
-                    if (shouldPlay) {
-                        try { ytPlayer.playVideo(); } catch { }
+                let lead = clamp(Number(adaptiveSeekLeadSec) || 0.18, 0.08, 0.75);
+                let measuredDrift = Infinity;
+                let green = false;
+
+                for (let attempt = 0; attempt < 6; attempt++) {
+                    if (!state.nowPlaying || state.nowPlaying.instanceId !== trackInstance) {
+                        showKbToast("เพลงเปลี่ยนระหว่างซิงก์");
+                        return;
                     }
-                    await new Promise(resolve => setTimeout(resolve, IS_IOS_DEVICE ? 900 : 500));
-                    targetSec = Math.max(0, getTargetPlaybackSec(state.nowPlaying));
-                    currentSec = Number(ytPlayer.getCurrentTime()) || 0;
-                    drift = currentSec - targetSec;
+
+                    const targetBeforeSeek = Math.max(0, getTargetPlaybackSec(state.nowPlaying));
+                    let playerState = -1;
+                    try { playerState = ytPlayer.getPlayerState(); } catch { }
+                    if (playerState !== window.YT.PlayerState.PLAYING) {
+                        try { ytPlayer.seekTo(targetBeforeSeek + lead, true); ytPlayer.playVideo(); } catch { }
+                    } else {
+                        try { ytPlayer.seekTo(targetBeforeSeek + lead, true); } catch { }
+                    }
+
+                    // Let the seek and decoder buffer settle before measuring against the live room clock.
+                    await wait(IS_IOS_DEVICE ? 950 : 650);
+                    if (!state.nowPlaying || state.nowPlaying.instanceId !== trackInstance) {
+                        showKbToast("เพลงเปลี่ยนระหว่างซิงก์");
+                        return;
+                    }
+                    try {
+                        if (ytPlayer.getPlayerState() !== window.YT.PlayerState.PLAYING) ytPlayer.playVideo();
+                    } catch { }
+                    await wait(IS_IOS_DEVICE ? 350 : 250);
+
+                    const target = Math.max(0, getTargetPlaybackSec(state.nowPlaying));
+                    const current = getInterpolatedPlayerTime();
+                    measuredDrift = current - target;
+                    const absDrift = Math.abs(measuredDrift);
+                    updateSyncIndicator(absDrift);
+
+                    if (absDrift <= SYNC_DEADBAND_SEC) {
+                        green = true;
+                        break;
+                    }
+
+                    // Update the next seek lead from the measured error: behind => add lead; ahead => reduce it.
+                    lead = clamp(lead - measuredDrift, 0.04, 0.85);
+                    adaptiveSeekLeadSec = lead;
+
+                    // On desktop, small residual drift is faster and less disruptive to correct with playback-rate nudging.
+                    if (isDesktopDevice && absDrift <= 0.55 && attempt < 5) {
+                        try { ytPlayer.setPlaybackRate(measuredDrift < 0 ? 1.25 : 0.75); } catch { }
+                        await wait(700);
+                        try { ytPlayer.setPlaybackRate(1); } catch { }
+                        await wait(180);
+                    }
                 }
 
-                const measuredSec = Math.abs(drift);
-                updateSyncIndicator(measuredSec);
-                if (shouldPlay && playerState !== window.YT.PlayerState.PLAYING) {
+                try { ytPlayer.setPlaybackRate(1); } catch { }
+                if (!state.nowPlaying || state.nowPlaying.instanceId !== trackInstance) return;
+
+                const finalTarget = Math.max(0, getTargetPlaybackSec(state.nowPlaying));
+                const finalDrift = Math.abs(getInterpolatedPlayerTime() - finalTarget);
+                updateSyncIndicator(finalDrift);
+                if (finalDrift <= SYNC_DEADBAND_SEC) {
+                    showKbToast("ซิงก์ตรงแล้ว");
+                } else {
+                    showKbToast(`ปรับเวลาแล้ว คลาดเหลือ ${finalDrift.toFixed(2)} วินาที`);
+                }
+                if (!green && finalDrift > SYNC_DEADBAND_SEC) {
                     playerPlaybackRecoveryAttempts = 0;
                     scheduleTrackPlaybackRecovery(trackInstance, 700);
-                    showKbToast("กำลังเริ่มเล่นและปรับเวลาให้ตรง");
-                } else {
-                    showKbToast(measuredSec <= SYNC_DEADBAND_SEC
-                        ? "ซิงก์ตรงแล้ว"
-                        : `ปรับเวลาแล้ว คลาดเหลือ ${measuredSec.toFixed(2)} วินาที`);
                 }
-                if (shouldPlay) scheduleNextSyncTick();
+                scheduleNextSyncTick();
             } catch (err) {
+                try { ytPlayer.setPlaybackRate?.(1); } catch { }
                 console.warn("[TermQ] Manual force sync failed:", err);
                 showKbToast("ซิงก์ไม่สำเร็จ ลองอีกครั้ง");
             } finally {
