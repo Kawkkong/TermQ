@@ -3406,7 +3406,7 @@ import { createTermQVisuals } from "./visuals.js";
             elNowPlaying.innerHTML = `
         ${playerHeadingMarkup()}
         <div class="player-stage-wrap" id="player-stage-wrap">
-          <div class="player-pulse-aura"></div>
+          
           <div class="player-stage" id="player-stage">
             <div id="yt-player-host"></div>
             <div class="player-transition-loading" id="player-transition-loading" hidden>กำลังโหลดเพลงถัดไป…</div>
