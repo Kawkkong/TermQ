@@ -4707,9 +4707,11 @@
                     const aiDisclosureMap = await fetchVideoAiDisclosureMap(items.map((item) => item.videoId));
                     items = items.filter((item) => {
                         const meta = aiDisclosureMap[item.videoId];
-                        const actualChannel = meta?.channelTitle || item.channel || "";
-                        const actualTitle = meta?.title || item.title || "";
-                        return !meta?.containsSyntheticMedia
+                        // ถ้ายืนยันชื่อช่องจริงจาก YouTube ไม่ได้ ให้ตัดออก ไม่ใช้ชื่อจาก Playlist แทน
+                        if (!meta?.channelTitle) return false;
+                        const actualChannel = meta.channelTitle;
+                        const actualTitle = meta.title || item.title || "";
+                        return !meta.containsSyntheticMedia
                             && !AUTO_DJ_AI_CHANNEL_BLOCK_RE.test(actualChannel)
                             && !AUTO_DJ_AI_CHANNEL_BLOCK_RE.test(item.channel || "")
                             && !AUTO_DJ_AI_RE.test(actualTitle + " " + actualChannel);
