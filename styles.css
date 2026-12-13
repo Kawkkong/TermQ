@@ -4777,3 +4777,35 @@
 }
 :root[data-perf="normal"] .bg-backdrop::before { filter: blur(58px) saturate(1.12) !important; }
 :root[data-perf="battery"] .bg-backdrop::before { filter: blur(46px) saturate(1.05) !important; }
+
+
+/* Restore the original colorful, patterned artwork; soften only its outer edges. */
+.bg-backdrop::before {
+    inset: -12% !important;
+    background:
+        repeating-conic-gradient(from 18deg at 50% 50%,
+            color-mix(in srgb, var(--artwork-color-a, #ff4f9a) 42%, transparent) 0deg 24deg,
+            color-mix(in srgb, var(--artwork-color-b, #4aaeff) 38%, transparent) 25deg 52deg,
+            color-mix(in srgb, var(--artwork-color-c, #9a6cff) 40%, transparent) 53deg 78deg,
+            color-mix(in srgb, var(--artwork-color-d, #ffc45c) 36%, transparent) 79deg 104deg),
+        radial-gradient(ellipse at 18% 24%, color-mix(in srgb, var(--artwork-color-a, #ff4f9a) 78%, transparent), transparent 54%),
+        radial-gradient(ellipse at 82% 22%, color-mix(in srgb, var(--artwork-color-b, #4aaeff) 76%, transparent), transparent 56%),
+        radial-gradient(ellipse at 76% 82%, color-mix(in srgb, var(--artwork-color-c, #9a6cff) 76%, transparent), transparent 58%),
+        radial-gradient(ellipse at 18% 80%, color-mix(in srgb, var(--artwork-color-d, #ffc45c) 70%, transparent), transparent 55%);
+    background-size: 150% 150%, 145% 145%, 150% 150%, 155% 155%, 145% 145% !important;
+    filter: saturate(1.3) contrast(1.04) !important;
+    opacity: .82 !important;
+    animation: termqArtworkColorFlow 32s ease-in-out infinite alternate !important;
+    -webkit-mask-image: radial-gradient(ellipse 78% 76% at 50% 50%, #000 48%, rgba(0,0,0,.94) 65%, transparent 100%);
+    mask-image: radial-gradient(ellipse 78% 76% at 50% 50%, #000 48%, rgba(0,0,0,.94) 65%, transparent 100%);
+}
+:root[data-theme="dark"] .bg-backdrop::before {
+    filter: saturate(1.22) contrast(1.06) !important;
+    opacity: .68 !important;
+}
+:root[data-perf="battery"] .bg-backdrop::before {
+    animation: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+    .bg-backdrop::before { animation: none !important; }
+}
