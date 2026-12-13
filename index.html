@@ -1469,6 +1469,10 @@
             text-align: center;
         }
 
+        @media (max-width: 700px), (pointer: coarse) {
+            .kb-hint { display: none !important; }
+        }
+
         /* Room Chat Panel */
         .chat-panel {
             border-radius: var(--radius-card);
@@ -3038,6 +3042,17 @@
         const elChatMessages = document.getElementById("chat-messages");
         const elChatForm = document.getElementById("chat-form");
         const elChatTextInput = document.getElementById("chat-text-input");
+        // Mobile users do not have the keyboard shortcut hint.
+        const chatMobileQuery = window.matchMedia("(max-width: 700px), (pointer: coarse)");
+        const updateChatPlaceholder = () => {
+            if (elChatTextInput) {
+                elChatTextInput.placeholder = chatMobileQuery.matches
+                    ? "พิมพ์แชท หรือวางรูป..."
+                    : "กด 1 เพื่อพิมพ์แชท หรือวางรูป...";
+            }
+        };
+        updateChatPlaceholder();
+        chatMobileQuery.addEventListener?.("change", updateChatPlaceholder);
         const elChatFileInput = document.getElementById("chat-file-input");
         const elChatMediaBtn = document.getElementById("chat-media-btn");
         const elChatSendBtn = document.getElementById("chat-send-btn");
