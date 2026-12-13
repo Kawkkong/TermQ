@@ -741,6 +741,25 @@
             display: none;
         }
 
+        .search-popover-close {
+            flex: 0 0 auto;
+            width: 30px;
+            height: 30px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            border: 1px solid var(--card-stroke);
+            border-radius: 50%;
+            background: var(--surface-input);
+            color: var(--muted);
+            font-size: 14px;
+            font-weight: 800;
+            cursor: pointer;
+            transition: transform 160ms ease, background 160ms ease;
+        }
+        .search-popover-close:active { transform: scale(.9); }
+        .popover-label { flex: 1; min-width: 0; }
+
         .popover-head {
             display: flex;
             align-items: center;
@@ -2357,6 +2376,7 @@
                         <span class="popover-label" id="catalog-label">พิมพ์ชื่อเพลงแล้วกด Enter หรือ ↑↓
                             เลือกเพลง</span>
                         <span class="cache-badge" id="cache-badge" hidden>⚡ ฟรี 0 Token</span>
+                        <button type="button" class="search-popover-close" id="search-popover-close" aria-label="ปิดหน้าค้นหา">✕</button>
                     </div>
                     <p class="form-error" id="search-quota-error" role="alert" hidden></p>
                     <ul class="search-results" id="search-results"></ul>
@@ -2837,6 +2857,7 @@
         const elSearchClearBtn = document.getElementById("search-clear-btn");
         const elSearchSubmitBtn = document.getElementById("search-submit-btn");
         const elSearchPopover = document.getElementById("search-popover");
+        const elSearchPopoverClose = document.getElementById("search-popover-close");
         const elCatalogLabel = document.getElementById("catalog-label");
         const elCacheBadge = document.getElementById("cache-badge");
         const elSearchQuotaError = document.getElementById("search-quota-error");
@@ -2916,7 +2937,7 @@
             document.documentElement.setAttribute("data-theme", state.theme);
             safeSetStorage("termq_theme", state.theme);
             if (elThemeTogglePill) {
-                elThemeTogglePill.textContent = state.theme === "dark" ? "🌙 โหมดมืด" : "☀️ สว่าง";
+                elThemeTogglePill.textContent = state.theme === "dark" ? "🌙 มืด" : "☀️ สว่าง";
             }
         }
 
@@ -4595,8 +4616,8 @@
         function refreshSearchQuotaControls() {
             const check = canUserAddSong();
             elSearchResults.querySelectorAll(".btn-queue-sm").forEach((btn) => {
-                btn.disabled = !check.ok;
-                btn.title = check.ok ? "" : check.reason;
+                // ตรวจโควตาตอนกดจริง ไม่ล็อกปุ่มจากสถานะ UI ที่อาจอัปเดตช้า
+                btn.title = check.ok ? "เพิ่มเพลงเข้าคิว" : check.reason;
             });
             elSearchQuotaError.hidden = check.ok || !elSearchInput.value.trim();
             elSearchQuotaError.textContent = check.ok ? "" : check.reason;
@@ -5019,18 +5040,41 @@
 
         async function selectAndEnqueueSearchItem(idx) {
             const item = currentSearchItems[idx];
-            if (!item) return;
+            if (!item) {
+                showKbToast("⚠️ ไม่พบข้อมูลเพลง ลองค้นหาใหม่อีกครั้ง");
+                return;
+            }
+            const check = canUserAddSong();
+            if (!check.ok) {
+                showKbToast("⚠️ " + check.reason);
+                refreshSearchQuotaControls();
+                return;
+            }
             const rows = elSearchResults.querySelectorAll(".search-row");
             const btn = rows[idx] ? rows[idx].querySelector("button") : null;
-            if (btn) btn.disabled = true;
-            if (await enqueueTrack(item)) {
-                elSearchInput.value = "";
-                elSearchClearBtn.hidden = true;
-                currentSearchItems = [];
-                closeSearchPopoverAndReset();
-                elSearchInput.blur();
-            } else if (btn) {
-                btn.disabled = false;
+            if (btn) {
+                if (btn.disabled) return;
+                btn.disabled = true;
+                btn.textContent = "กำลังเพิ่ม…";
+            }
+            try {
+                const added = await enqueueTrack(item);
+                if (added) {
+                    elSearchInput.value = "";
+                    elSearchClearBtn.hidden = true;
+                    currentSearchItems = [];
+                    closeSearchPopoverAndReset();
+                    elSearchInput.blur();
+                }
+            } catch (err) {
+                console.error("TermQ search add button:", err);
+                showKbToast("⚠️ เพิ่มเพลงไม่สำเร็จ กรุณาลองอีกครั้ง");
+            } finally {
+                if (btn && btn.isConnected) {
+                    btn.disabled = false;
+                    btn.textContent = "+ ต่อคิว";
+                }
+                refreshSearchQuotaControls();
             }
         }
 
@@ -5055,7 +5099,7 @@
             <p class="search-title">${escapeHtml(item.title)}</p>
             <p class="search-meta">${escapeHtml(item.channel)}</p>
           </div>
-          <button type="button" class="btn btn-primary btn-queue-sm" ${canAdd ? "" : "disabled"}>+ ต่อคิว</button>
+          <button type="button" class="btn btn-primary btn-queue-sm" title="${canAdd ? "เพิ่มเพลงเข้าคิว" : "ตรวจสอบโควตาเมื่อกด"}>+ ต่อคิว</button>
         `;
                 li.addEventListener("mouseenter", () => {
                     selectedSearchIndex = idx;
@@ -5113,6 +5157,16 @@
         elSearchSubmitBtn.addEventListener("click", () => {
             if (!state.currentUser) { openNameModal(false); return; }
             performFullYouTubeSearch(elSearchInput.value);
+        });
+        elSearchPopoverClose.addEventListener("click", () => {
+            closeSearchPopoverAndReset();
+            elSearchInput.value = "";
+            elSearchClearBtn.hidden = true;
+            elCacheBadge.hidden = true;
+            currentSearchItems = [];
+            selectedSearchIndex = -1;
+            elSearchResults.innerHTML = "";
+            elSearchInput.blur();
         });
         elSearchClearBtn.addEventListener("click", () => {
             elSearchInput.value = "";
