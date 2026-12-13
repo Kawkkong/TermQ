@@ -4874,10 +4874,18 @@
 }
 
 
-/* Slightly soften the liquid-marble detail without losing its flowing pattern. */
+/* Stronger, consistent softness for the liquid-marble background on every device. */
 .termq-liquid-fx {
-    filter: url(#termq-liquid-warp) blur(10px) saturate(1.12) contrast(1.02) !important;
+    filter: url(#termq-liquid-warp) blur(24px) saturate(1.04) contrast(1.0) !important;
 }
 :root[data-theme="dark"] .termq-liquid-fx {
-    filter: url(#termq-liquid-warp) blur(10px) saturate(1.10) contrast(1.04) brightness(.88) !important;
+    filter: url(#termq-liquid-warp) blur(24px) saturate(1.03) contrast(1.0) brightness(.90) !important;
+}
+@media (max-width: 900px), (hover: none) and (pointer: coarse) {
+    .termq-liquid-fx {
+        filter: url(#termq-liquid-warp) blur(24px) saturate(1.04) contrast(1.0) !important;
+    }
+    :root[data-theme="dark"] .termq-liquid-fx {
+        filter: url(#termq-liquid-warp) blur(24px) saturate(1.03) contrast(1.0) brightness(.90) !important;
+    }
 }
