@@ -538,9 +538,9 @@
         }
 
         .yt-header-inner {
-            max-width: 1160px;
+            max-width: 1360px;
             margin: 0 auto;
-            padding: 10px 16px;
+            padding: 10px 24px;
             display: flex;
             flex-wrap: wrap;
             align-items: center;
@@ -1501,8 +1501,8 @@
             display: flex;
             flex-direction: column;
             gap: 10px;
-            max-height: 340px;
-            min-height: 180px;
+            max-height: 520px;
+            min-height: 300px;
             overflow-y: auto;
             -webkit-overflow-scrolling: touch;
             overscroll-behavior: contain;
@@ -2114,8 +2114,8 @@
         @media (min-width: 960px) {
             .watch-shell {
                 padding: 24px 16px;
-                grid-template-columns: minmax(0, 1fr) 375px;
-                gap: 24px;
+                grid-template-columns: minmax(0, 1fr) minmax(380px, 420px);
+                gap: 28px;
             }
 
             .queue-panel {
@@ -2998,6 +2998,7 @@
         <aside class="queue-panel glass" id="queue-panel">
             <div class="section-header-row">
                 <h2 class="section-header">คิวเพลง</h2>
+                <button type="button" class="btn btn-soft autodj-pool-open" id="autodj-pool-open">🎲 คลังสุ่ม</button>
             </div>
             <ol class="queue-list" id="queue-list"></ol>
             <div class="queue-empty" id="queue-empty">ยังไม่มีเพลงในคิว</div>
@@ -3027,6 +3028,38 @@
     <!-- Image Lightbox -->
     <div class="lightbox-backdrop" id="image-lightbox" hidden>
         <img id="lightbox-img" src="" alt="รูปภาพขนาดเต็ม">
+    </div>
+
+    <!-- Auto-DJ Pool Drawer -->
+    <div class="autodj-pool-backdrop" id="autodj-pool-modal" hidden>
+        <section class="autodj-pool-sheet" role="dialog" aria-modal="true" aria-labelledby="autodj-pool-title">
+            <header class="autodj-pool-head">
+                <div>
+                    <h2 class="autodj-pool-title" id="autodj-pool-title">🎲 คลังเพลงสุ่ม</h2>
+                    <p class="autodj-pool-count" id="autodj-pool-count">กำลังโหลดคลัง…</p>
+                </div>
+                <button type="button" class="icon-btn" id="autodj-pool-close" aria-label="ปิดคลังเพลง">✕</button>
+            </header>
+            <div class="autodj-pool-filters">
+                <label>ภาษา
+                    <select id="autodj-pool-language">
+                        <option value="all">ทุกภาษา</option><option value="th">ไทย</option>
+                        <option value="en">อังกฤษ</option><option value="jp">ญี่ปุ่น</option><option value="kr">เกาหลี</option>
+                    </select>
+                </label>
+                <label>แนวเพลง
+                    <select id="autodj-pool-genre">
+                        <option value="all">ทุกแนว</option><option value="pop">Pop</option><option value="rock">Rock</option>
+                        <option value="chill">Chill / Ballad</option><option value="dance">Dance / EDM</option>
+                        <option value="hiphop">Hip-Hop</option><option value="lukthung">ลูกทุ่ง</option>
+                    </select>
+                </label>
+            </div>
+            <div class="autodj-pool-summary" id="autodj-pool-summary">ระบบสุ่มแยกตามภาษาและแนวเพลง</div>
+            <div class="autodj-pool-list" id="autodj-pool-list">
+                <div class="autodj-pool-loading">กำลังอ่านคลังเพลง…</div>
+            </div>
+        </section>
     </div>
 
     <!-- Welcome Name Modal -->
@@ -6173,6 +6206,90 @@
         }
 
         // Render Functions
+        // Auto-DJ pool drawer: reads the same filtered playlist pool as the picker.
+        const elAutoDjPoolModal = document.getElementById("autodj-pool-modal");
+        const elAutoDjPoolList = document.getElementById("autodj-pool-list");
+        const elAutoDjPoolCount = document.getElementById("autodj-pool-count");
+        const elAutoDjPoolSummary = document.getElementById("autodj-pool-summary");
+        const elAutoDjPoolLanguage = document.getElementById("autodj-pool-language");
+        const elAutoDjPoolGenre = document.getElementById("autodj-pool-genre");
+        let autoDjPoolItems = [];
+
+        function closeAutoDjPoolModal() {
+            if (elAutoDjPoolModal) elAutoDjPoolModal.hidden = true;
+        }
+
+        function renderAutoDjPoolList() {
+            if (!elAutoDjPoolList) return;
+            const language = elAutoDjPoolLanguage ? elAutoDjPoolLanguage.value : "all";
+            const genre = elAutoDjPoolGenre ? elAutoDjPoolGenre.value : "all";
+            const recentIds = new Set([
+                ...state.history.slice(-30).map((item) => item && item.videoId).filter(Boolean),
+                ...sessionPlayedIds.slice(-30)
+            ]);
+            const visible = autoDjPoolItems.filter((item) => {
+                const profile = detectTrackProfile(item.title, item.channel);
+                return (language === "all" || profile.lang === language)
+                    && (genre === "all" || profile.genre === genre);
+            });
+            elAutoDjPoolList.replaceChildren();
+            if (elAutoDjPoolCount) elAutoDjPoolCount.textContent = `${autoDjPoolItems.length.toLocaleString("th-TH")} เพลงในคลัง`;
+            if (elAutoDjPoolSummary) elAutoDjPoolSummary.textContent = `แสดง ${visible.length.toLocaleString("th-TH")} เพลง • กรองตามภาษาและแนวเพลง`;
+            if (!visible.length) {
+                const empty = document.createElement("div");
+                empty.className = "autodj-pool-loading";
+                empty.textContent = autoDjPoolItems.length ? "ไม่พบเพลงตามตัวกรองนี้" : "ยังไม่มีเพลงในคลัง";
+                elAutoDjPoolList.appendChild(empty);
+                return;
+            }
+            const fragment = document.createDocumentFragment();
+            for (const item of visible) {
+                const profile = detectTrackProfile(item.title, item.channel);
+                const row = document.createElement("article");
+                row.className = "autodj-pool-item";
+                const info = document.createElement("div");
+                info.className = "autodj-pool-info";
+                const title = document.createElement("strong");
+                title.textContent = item.title || "ไม่ทราบชื่อเพลง";
+                const channel = document.createElement("span");
+                channel.textContent = item.channel || "YouTube";
+                const meta = document.createElement("small");
+                const status = recentIds.has(item.videoId) ? "เพิ่งเล่นไปแล้ว" : "ยังไม่เล่นในช่วงล่าสุด";
+                meta.textContent = `${profile.lang.toUpperCase()} · ${profile.genre.toUpperCase()} · ${status}`;
+                info.append(title, channel, meta);
+                const add = document.createElement("button");
+                add.type = "button";
+                add.className = "btn btn-queue-sm";
+                add.textContent = isTrackAlreadyInRoom(item.videoId) ? "อยู่ในห้องแล้ว" : "+ ต่อคิว";
+                add.disabled = isTrackAlreadyInRoom(item.videoId) || !canUserAddSong().ok;
+                add.addEventListener("click", async () => {
+                    add.disabled = true;
+                    add.textContent = "กำลังเพิ่ม…";
+                    const ok = await enqueueTrack(item);
+                    add.textContent = ok ? "เพิ่มแล้ว" : (isTrackAlreadyInRoom(item.videoId) ? "อยู่ในห้องแล้ว" : "+ ต่อคิว");
+                    if (!ok) add.disabled = isTrackAlreadyInRoom(item.videoId) || !canUserAddSong().ok;
+                });
+                row.append(info, add);
+                fragment.appendChild(row);
+            }
+            elAutoDjPoolList.appendChild(fragment);
+        }
+
+        async function openAutoDjPoolModal() {
+            if (!elAutoDjPoolModal) return;
+            elAutoDjPoolModal.hidden = false;
+            if (elAutoDjPoolList) elAutoDjPoolList.innerHTML = '<div class="autodj-pool-loading">กำลังอ่านคลังเพลง…</div>';
+            if (elAutoDjPoolCount) elAutoDjPoolCount.textContent = "กำลังโหลด…";
+            try {
+                autoDjPoolItems = await loadPopularAutoDjSongPool();
+                renderAutoDjPoolList();
+            } catch (error) {
+                console.warn("[TermQ] Auto-DJ pool drawer failed:", error);
+                if (elAutoDjPoolList) elAutoDjPoolList.innerHTML = '<div class="autodj-pool-loading">โหลดคลังเพลงไม่สำเร็จ</div>';
+                if (elAutoDjPoolCount) elAutoDjPoolCount.textContent = "ไม่สามารถอ่านคลังได้";
+            }
+        }
+
         function updateStatusUI() {
             const nextUserLabel = state.currentUser || "ตั้งชื่อเล่น";
             if (elCurrentUserLabel.textContent !== nextUserLabel) {
@@ -7079,6 +7196,16 @@
         }
 
         // Render initial UI
+        document.getElementById("autodj-pool-open")?.addEventListener("click", openAutoDjPoolModal);
+        document.getElementById("autodj-pool-close")?.addEventListener("click", closeAutoDjPoolModal);
+        elAutoDjPoolModal?.addEventListener("click", (event) => {
+            if (event.target === elAutoDjPoolModal) closeAutoDjPoolModal();
+        });
+        elAutoDjPoolLanguage?.addEventListener("change", renderAutoDjPoolList);
+        elAutoDjPoolGenre?.addEventListener("change", renderAutoDjPoolList);
+        document.addEventListener("keydown", (event) => {
+            if (event.key === "Escape" && elAutoDjPoolModal && !elAutoDjPoolModal.hidden) closeAutoDjPoolModal();
+        });
         renderNowPlaying(false);
         renderQueue();
         renderChat();
