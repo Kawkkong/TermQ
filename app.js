@@ -897,7 +897,13 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 lyricsFetchKey = "";
                 lyricsTrackKey = "";
                 lyricsRows = [];
+                lyricsActiveIndex = -1;
+                if (lyricsFetchController) lyricsFetchController.abort();
                 stopLyricsTicker();
+                const panel = document.getElementById("lyrics-panel");
+                const button = document.getElementById("lyrics-toggle");
+                if (panel) panel.hidden = true;
+                if (button) button.hidden = true;
                 return;
             }
             const key = String(track.instanceId || track.videoId || "");
@@ -3695,6 +3701,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
 
                 if (elSharedSeek) elSharedSeek.hidden = !(controllerMode || isAutoDj);
 
+                const lyricsButton = document.getElementById("lyrics-toggle");
+                if (lyricsButton) lyricsButton.hidden = false;
                 if (elTitle) elTitle.textContent = track.title || "";
                 const transitionLoading = document.getElementById("player-transition-loading");
                 if (transitionLoading) transitionLoading.hidden = !(currentLoadedInstanceId !== track.instanceId && track.isPlaying);
