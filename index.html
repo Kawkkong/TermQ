@@ -3131,10 +3131,10 @@
         const SYNC_LOCKED_BATTERY_MS = IS_IOS_DEVICE ? 6000 : 2500;
         const SYNC_LOCKED_NORMAL_MS = IS_IOS_DEVICE ? 5000 : 2000;
         const SYNC_OWNER_MS = 1000;
-        const SYNC_DEADBAND_SEC = IS_IOS_DEVICE ? 0.35 : 0.20;
+        const SYNC_DEADBAND_SEC = IS_IOS_DEVICE ? 0.90 : 0.35;
         // iOS WebKit/Chrome cannot reliably nudge playbackRate; correct meaningful drift with controlled seeks.
-        const SYNC_HARD_SEEK_SEC = IS_IOS_DEVICE ? 0.85 : 2.25;
-        const HARD_SEEK_COOLDOWN_MS = IS_IOS_DEVICE ? 8000 : 12000;
+        const SYNC_HARD_SEEK_SEC = IS_IOS_DEVICE ? 1.80 : 2.25;
+        const HARD_SEEK_COOLDOWN_MS = IS_IOS_DEVICE ? 12000 : 12000;
         const BURST_SETTLE_MS = 320;
         const OWNER_DRIFT_BROADCAST_SEC = 0.35;
 
@@ -5236,13 +5236,11 @@
             } else if (playerState !== window.YT.PlayerState.PLAYING) {
                 mode = "checking"; label = "กำลังตรวจสอบ"; detail = "เครื่องเล่นยังไม่อยู่ในสถานะเล่น";
             } else if (absDriftSec > SYNC_HARD_SEEK_SEC) {
-                mode = "drifting"; label = "ไม่ตรง"; detail = `คลาดประมาณ ${(absDriftSec).toFixed(2)} วินาที`;
-            } else if (absDriftSec > SYNC_DEADBAND_SEC && absDriftSec <= SYNC_HARD_SEEK_SEC) {
-                mode = "nudging"; label = "คลาดเล็กน้อย"; detail = `คลาดประมาณ ${(absDriftSec).toFixed(2)} วินาที ยังอยู่ในช่วงยอมรับได้`;
-            } else if (absDriftSec > SYNC_HARD_SEEK_SEC) {
-                mode = "drifting"; label = "กำลังแก้เวลา"; detail = `คลาดประมาณ ${(absDriftSec).toFixed(2)} วินาที กำลังเลื่อนกลับไปตำแหน่งกลาง`;
+                mode = "drifting"; label = "ไม่ตรง"; detail = `คลาดประมาณ ${absDriftSec.toFixed(2)} วินาที กำลังรอรอบแก้ไข`;
+            } else if (absDriftSec > SYNC_DEADBAND_SEC) {
+                mode = "nudging"; label = "คลาดเล็กน้อย"; detail = `คลาดประมาณ ${absDriftSec.toFixed(2)} วินาที`;
             } else {
-                mode = "ok"; label = "ตรงกัน"; detail = `คลาดประมาณ ${(absDriftSec).toFixed(2)} วินาที`;
+                mode = "ok"; label = "ตรงกัน"; detail = `คลาดประมาณ ${absDriftSec.toFixed(2)} วินาที (เกณฑ์ ${SYNC_DEADBAND_SEC.toFixed(2)} วินาที)`;
             }
 
             if (mode !== lastSyncDotMode) {
@@ -5550,21 +5548,45 @@
                 return;
             }
             const syncBtn = document.getElementById("manual-sync-btn");
+            const trackInstance = state.nowPlaying.instanceId;
             lockedStreakCount = 0;
-            if (isCurrentTrackOwner(state.nowPlaying)) {
-                const curSec = typeof ytPlayer.getCurrentTime === "function" ? ytPlayer.getCurrentTime() : 0;
-                const pState = typeof ytPlayer.getPlayerState === "function" ? ytPlayer.getPlayerState() : -1;
-                const playingNow = pState === window.YT.PlayerState.PLAYING || pState === window.YT.PlayerState.BUFFERING;
-                await broadcastOwnerPlayback(playingNow, curSec);
-            } else {
-                applyViewerSync(true);
-                scheduleNextSyncTick();
+            if (syncBtn) syncBtn.disabled = true;
+            try {
+                if (isCurrentTrackOwner(state.nowPlaying)) {
+                    const curSec = Number(ytPlayer.getCurrentTime()) || 0;
+                    const pState = ytPlayer.getPlayerState();
+                    const playingNow = pState === window.YT.PlayerState.PLAYING || pState === window.YT.PlayerState.BUFFERING;
+                    await broadcastOwnerPlayback(playingNow, curSec);
+                } else {
+                    applyViewerSync(true);
+                    scheduleNextSyncTick();
+                }
+                // iOS Chrome reports the pre-seek playhead briefly; wait for WebKit/YouTube
+                // to apply the seek before measuring and publishing a truthful result.
+                await new Promise(resolve => setTimeout(resolve, IS_IOS_DEVICE ? 1400 : 650));
+                if (!state.nowPlaying || state.nowPlaying.instanceId !== trackInstance) {
+                    showKbToast("เพลงเปลี่ยนระหว่างตรวจสอบ กรุณาลองอีกครั้ง");
+                    return;
+                }
+                const playerState = ytPlayer.getPlayerState();
+                if (playerState === window.YT.PlayerState.BUFFERING) {
+                    updateSyncIndicator(NaN);
+                    showKbToast("เครื่องเล่นกำลังโหลด ยังยืนยันผลซิงก์ไม่ได้");
+                    return;
+                }
+                const currentSec = Number(ytPlayer.getCurrentTime());
+                const targetSec = getTargetPlaybackSec(state.nowPlaying);
+                const measuredSec = Math.abs(currentSec - targetSec);
+                updateSyncIndicator(measuredSec);
+                showKbToast(measuredSec <= SYNC_DEADBAND_SEC
+                    ? "ซิงก์ตรงตามเกณฑ์แล้ว"
+                    : `ตรวจแล้ว ยังคลาด ${measuredSec.toFixed(2)} วินาที`);
+            } catch (err) {
+                console.warn("[TermQ] Manual sync check failed:", err);
+                showKbToast("ตรวจสอบซิงก์ไม่สำเร็จ ลองอีกครั้ง");
+            } finally {
+                if (syncBtn) syncBtn.disabled = false;
             }
-            const measuredSec = isCurrentTrackOwner(state.nowPlaying)
-                ? Math.abs((Number(ytPlayer.getCurrentTime()) || 0) - getTargetPlaybackSec(state.nowPlaying))
-                : Math.abs((Number(ytPlayer.getCurrentTime()) || 0) - getTargetPlaybackSec(state.nowPlaying));
-            updateSyncIndicator(measuredSec);
-            showKbToast("ตรวจสอบตำแหน่งซิงก์แล้ว");
         }
 
         function syncYouTubePlayer(forceRecreate) {
