@@ -3126,12 +3126,12 @@
         // Adaptive Precision Sync Constants
         // เครื่องที่เพิ่มเพลงเป็น Master; เครื่องอื่นตรวจเวลาเป็นช่วง ๆ และแก้เฉพาะเมื่อคลาดมาก
         const SYNC_FAST_MS = 1000;
-        const SYNC_LOCKED_BATTERY_MS = 1800;
-        const SYNC_LOCKED_NORMAL_MS = 1200;
+        const SYNC_LOCKED_BATTERY_MS = 2500;
+        const SYNC_LOCKED_NORMAL_MS = 2000;
         const SYNC_OWNER_MS = 1000;
         const SYNC_DEADBAND_SEC = 0.20;
-        const SYNC_HARD_SEEK_SEC = 1.35;
-        const HARD_SEEK_COOLDOWN_MS = 6000;
+        const SYNC_HARD_SEEK_SEC = 2.25;
+        const HARD_SEEK_COOLDOWN_MS = 12000;
         const BURST_SETTLE_MS = 320;
         const OWNER_DRIFT_BROADCAST_SEC = 0.35;
 
@@ -3351,8 +3351,10 @@
             if (!track) return false;
             if (track.isAutoDj) return true;
             if (track.isCentralClock) {
-                const ownerId = track.playbackOwnerId || track.addedById || "";
-                return ownerId ? ownerId === termqClientId : false;
+                const coordinatorId = track.playbackOwnerId || "";
+                // The song's contributor can also skip their own track; the original
+                // coordinator remains responsible for automatic end-of-track advances.
+                return track.addedById === termqClientId || coordinatorId === termqClientId;
             }
             return isCurrentTrackOwner(track);
         }
