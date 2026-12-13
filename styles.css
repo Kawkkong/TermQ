@@ -5169,9 +5169,9 @@
       radial-gradient(ellipse 44% 42% at 26% 78%,
         color-mix(in srgb, var(--artwork-color-d, #ffc36b) 58%, transparent) 0%,
         color-mix(in srgb, var(--artwork-color-d, #ffc36b) 28%, transparent) 34%,
-        transparent 66%) !important;
-    transform: translate3d(0, 0, 0) scale(1.06) !important;
-    animation: termqTouchDrift 54s ease-in-out infinite alternate !important;
+        transparent 66%);
+    transform: translate3d(0, 0, 0) scale(1.06);
+    animation: termqLiquidMain 14s ease-in-out infinite alternate;
     will-change: transform;
   }
   :root[data-theme="dark"] .termq-liquid-fx { opacity: .82 !important; }
