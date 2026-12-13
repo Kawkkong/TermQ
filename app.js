@@ -867,7 +867,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
 
         function parsePlainLyrics(plain) {
             return String(plain || "")
-                .replace(/\\r/g, "")
+                .replace(/\r/g, "")
                 .split("\n")
                 .map(text => text.trim())
                 .filter(Boolean)
