@@ -4636,6 +4636,43 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             }
         }
 
+        async function selectAndEnqueueSearchItem(item, button) {
+            if (!item || !item.videoId) {
+                showKbToast("⚠️ ไม่พบข้อมูลเพลง กรุณาลองค้นหาใหม่");
+                return false;
+            }
+            if (button && button.disabled) return false;
+
+            const row = button && button.closest(".search-row");
+            if (button) {
+                button.disabled = true;
+                button.textContent = "กำลังเพิ่ม…";
+            }
+
+            try {
+                const added = await enqueueTrack(item);
+                if (button) {
+                    const duplicate = isTrackAlreadyInRoom(item.videoId);
+                    const check = canUserAddSong();
+                    button.textContent = added ? "เพิ่มแล้ว" : (duplicate ? "อยู่ในคิวแล้ว" : (check.ok ? "+ ต่อคิว" : "เต็มโควตา"));
+                    button.disabled = duplicate || !check.ok;
+                    button.classList.toggle("is-duplicate", Boolean(duplicate));
+                    button.classList.toggle("is-quota-locked", !check.ok && !duplicate);
+                    if (row) row.classList.toggle("search-row-locked", duplicate || !check.ok);
+                }
+                refreshSearchQuotaControls();
+                return added;
+            } catch (error) {
+                console.error("[TermQ] Search result enqueue failed:", error);
+                if (button) {
+                    button.disabled = false;
+                    button.textContent = "+ ต่อคิว";
+                }
+                showKbToast("⚠️ เพิ่มเพลงไม่สำเร็จ กรุณาลองอีกครั้ง");
+                return false;
+            }
+        }
+
         function renderSearchItems(items, canAdd) {
             currentSearchItems = items || [];
             selectedSearchIndex = -1;
