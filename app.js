@@ -3474,6 +3474,18 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                         try { ytPlayer.setPlaybackRate?.(1); } catch { }
                         return true;
                     }
+                    await wait(260);
+                    if (!state.nowPlaying || state.nowPlaying.instanceId !== trackInstance) return false;
+                    const confirmTarget = Math.max(0, getTargetPlaybackSec(state.nowPlaying));
+                    finalDrift = Math.abs(getInterpolatedPlayerTime() - confirmTarget);
+                    updateSyncIndicator(finalDrift);
+                    if (finalDrift <= SYNC_DEADBAND_SEC) {
+                        lockedStreakCount = Math.max(lockedStreakCount, 2);
+                        if (!silent) showKbToast("ซิงก์ตรงแล้ว");
+                        try { ytPlayer.setPlaybackRate?.(1); } catch { }
+                        return true;
+                    }
+                    greenStreak = 0;
                 } else {
                     greenStreak = 0;
                     lead = clamp(lead - drift, 0.04, 0.85);
