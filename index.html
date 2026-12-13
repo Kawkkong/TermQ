@@ -3124,13 +3124,14 @@
         const MAX_GIF_BYTES = 2.5 * 1024 * 1024;
 
         // Adaptive Precision Sync Constants
-        const SYNC_FAST_MS = 250;
-        const SYNC_LOCKED_BATTERY_MS = 500;
-        const SYNC_LOCKED_NORMAL_MS = 250;
-        const SYNC_OWNER_MS = 500;
-        const SYNC_DEADBAND_SEC = 0.07;
-        const SYNC_HARD_SEEK_SEC = 0.85;
-        const HARD_SEEK_COOLDOWN_MS = 2200;
+        // เครื่องที่เพิ่มเพลงเป็น Master; เครื่องอื่นตรวจเวลาเป็นช่วง ๆ และแก้เฉพาะเมื่อคลาดมาก
+        const SYNC_FAST_MS = 1000;
+        const SYNC_LOCKED_BATTERY_MS = 1800;
+        const SYNC_LOCKED_NORMAL_MS = 1200;
+        const SYNC_OWNER_MS = 1000;
+        const SYNC_DEADBAND_SEC = 0.20;
+        const SYNC_HARD_SEEK_SEC = 1.35;
+        const HARD_SEEK_COOLDOWN_MS = 6000;
         const BURST_SETTLE_MS = 320;
         const OWNER_DRIFT_BROADCAST_SEC = 0.35;
 
@@ -5280,29 +5281,18 @@
                 return;
             }
 
+            // Follower ไม่เร่ง/ลด playbackRate เพราะทำให้เสียงสะดุด
+            // ปล่อยให้เล่นตาม Master ไปก่อน และ seek เฉพาะเมื่อเวลาคลาดเกินเกณฑ์จริง ๆ
+            updateSyncIndicator(absRawDrift);
             if (playerState !== window.YT.PlayerState.PLAYING) {
                 lockedStreakCount = 0;
-                updateSyncIndicator(absRawDrift);
                 return;
             }
 
-            if (nowPerf < burstActiveUntil) {
-                updateSyncIndicator(absRawDrift);
-                return;
-            }
-
-            driftSamples.push(rawDrift);
-            if (driftSamples.length > 3) driftSamples.shift();
-            const filteredDrift = driftSamples.length >= 3 ? median3(driftSamples) : rawDrift;
-            const absDrift = Math.abs(filteredDrift);
-
-            updateSyncIndicator(absDrift);
-
-            if (absDrift > SYNC_HARD_SEEK_SEC && nowPerf - lastHardSeekAt > HARD_SEEK_COOLDOWN_MS) {
+            if (absRawDrift > SYNC_HARD_SEEK_SEC
+                && nowPerf - lastHardSeekAt > HARD_SEEK_COOLDOWN_MS) {
                 performAdaptiveHardSeek(targetSec);
-            } else if (absDrift > SYNC_DEADBAND_SEC && driftSamples.length >= 2) {
-                triggerCalculatedMicroBurst(filteredDrift);
-            } else if (absDrift <= SYNC_DEADBAND_SEC) {
+            } else if (absRawDrift <= SYNC_DEADBAND_SEC) {
                 lockedStreakCount = Math.min(10, lockedStreakCount + 1);
             }
         }
