@@ -3934,8 +3934,16 @@
 :root:not([data-theme="dark"]) .bg-backdrop::before {
     inset: -35% !important;
     background:
-        linear-gradient(125deg, rgba(255, 55, 135, 0.36) 0%, rgba(125, 75, 255, 0.32) 35%, rgba(0, 195, 255, 0.34) 70%, rgba(16, 215, 165, 0.30) 100%),
-        conic-gradient(from 40deg at 50% 50%, rgba(255, 65, 140, 0.30), rgba(255, 175, 40, 0.25), rgba(0, 210, 170, 0.28), rgba(55, 130, 255, 0.32), rgba(175, 65, 255, 0.30), rgba(255, 65, 140, 0.30)) !important;
+        linear-gradient(125deg,
+            color-mix(in srgb, var(--artwork-color-a, #ff3d91) 42%, transparent) 0%,
+            color-mix(in srgb, var(--artwork-color-b, #3c9dff) 38%, transparent) 48%,
+            color-mix(in srgb, var(--artwork-color-c, #9635ff) 40%, transparent) 100%),
+        conic-gradient(from 40deg at 50% 50%,
+            color-mix(in srgb, var(--artwork-color-a, #ff3d91) 42%, transparent),
+            color-mix(in srgb, var(--artwork-color-b, #3c9dff) 40%, transparent),
+            color-mix(in srgb, var(--artwork-color-c, #9635ff) 42%, transparent),
+            color-mix(in srgb, var(--artwork-color-a, #ff3d91) 42%, transparent)) !important;
+    background-size: 200% 200%, 200% 200% !important;
     opacity: 0.74 !important;
     filter: none !important;
 }
@@ -3943,15 +3951,23 @@
 :root[data-theme="dark"] .bg-backdrop::before {
     inset: -35% !important;
     background:
-        linear-gradient(125deg, rgba(255, 40, 130, 0.32) 0%, rgba(110, 50, 255, 0.36) 38%, rgba(0, 200, 255, 0.32) 72%, rgba(0, 225, 175, 0.26) 100%),
-        conic-gradient(from 25deg at 50% 50%, rgba(0, 210, 255, 0.26), rgba(155, 60, 255, 0.30), rgba(255, 45, 145, 0.28), rgba(0, 230, 180, 0.24), rgba(0, 210, 255, 0.26)) !important;
+        linear-gradient(125deg,
+            color-mix(in srgb, var(--artwork-color-c, #9635ff) 38%, transparent) 0%,
+            color-mix(in srgb, var(--artwork-color-a, #ff3d91) 42%, transparent) 48%,
+            color-mix(in srgb, var(--artwork-color-b, #3c9dff) 40%, transparent) 100%),
+        conic-gradient(from 25deg at 50% 50%,
+            color-mix(in srgb, var(--artwork-color-b, #3c9dff) 40%, transparent),
+            color-mix(in srgb, var(--artwork-color-c, #9635ff) 42%, transparent),
+            color-mix(in srgb, var(--artwork-color-a, #ff3d91) 42%, transparent),
+            color-mix(in srgb, var(--artwork-color-b, #3c9dff) 40%, transparent)) !important;
+    background-size: 200% 200%, 200% 200% !important;
     opacity: 0.80 !important;
     filter: none !important;
 }
 
 /* Pure GPU transform-only animation: 60fps on PC, iPad, iPhone & Android */
 :root[data-perf="normal"] .bg-backdrop::before {
-    animation: termqLiveAuroraGpu 18s ease-in-out infinite alternate !important;
+    animation: termqLiveAuroraGpu 18s ease-in-out infinite alternate, termqPaletteShift 26s ease-in-out infinite alternate !important;
     animation-play-state: running !important;
     will-change: transform !important;
 }
@@ -3966,6 +3982,12 @@
     100% {
         transform: translate3d(-2%, 4%, 0) rotate(12deg) scale(1.04);
     }
+}
+
+@keyframes termqPaletteShift {
+    0% { background-position: 0% 50%, 0% 50%; }
+    50% { background-position: 50% 0%, 100% 50%; }
+    100% { background-position: 100% 50%, 0% 50%; }
 }
 
 :root[data-perf="battery"] .bg-backdrop::before {
@@ -4099,3 +4121,32 @@
 ::-webkit-scrollbar-thumb:hover { background: rgba(232, 93, 144, 0.56); }
 :root[data-theme="dark"] ::-webkit-scrollbar-thumb { background: rgba(180, 168, 230, 0.26); }
 :root[data-theme="dark"] ::-webkit-scrollbar-thumb:hover { background: rgba(240, 109, 157, 0.58); }
+
+
+/* New chat messages indicator — scoped only to the room chat. */
+.chat-new-messages {
+    align-self: flex-end;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    margin: 8px 2px 0 auto;
+    padding: 6px 11px;
+    border: 1px solid color-mix(in srgb, #ef4444 28%, var(--card-stroke));
+    border-radius: 999px;
+    color: var(--ink);
+    background: color-mix(in srgb, #ef4444 9%, var(--card-bg-strong));
+    font: inherit;
+    font-size: 11px;
+    font-weight: 800;
+    cursor: pointer;
+    box-shadow: 0 3px 12px rgba(239, 68, 68, .10);
+}
+.chat-new-messages[hidden] { display: none !important; }
+.chat-new-dot {
+    width: 7px;
+    height: 7px;
+    flex: 0 0 7px;
+    border-radius: 50%;
+    background: #ef4444;
+    box-shadow: 0 0 0 3px rgba(239, 68, 68, .13);
+}
