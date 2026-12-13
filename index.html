@@ -4449,6 +4449,34 @@
             } catch { }
         }
 
+        async function fetchVideoAiDisclosureMap(videoIds) {
+            const map = {};
+            const ytKey = (window.TERMQ_YOUTUBE_API_KEY || "").trim();
+            if (!ytKey || ytKey.includes("ใส่_YOUTUBE_API_KEY")) return map;
+            const ids = [...new Set((videoIds || []).filter(Boolean))];
+            for (let i = 0; i < ids.length; i += 50) {
+                const batch = ids.slice(i, i + 50);
+                try {
+                    const url = new URL("https://www.googleapis.com/youtube/v3/videos");
+                    url.searchParams.set("part", "status");
+                    url.searchParams.set("id", batch.join(","));
+                    url.searchParams.set("key", ytKey);
+                    const response = await fetch(url.toString());
+                    if (!response.ok) {
+                        console.warn("[TermQ] AI disclosure lookup failed:", response.status);
+                        continue;
+                    }
+                    const data = await response.json();
+                    for (const video of (data.items || [])) {
+                        map[video.id] = Boolean(video.status && video.status.containsSyntheticMedia);
+                    }
+                } catch (error) {
+                    console.warn("[TermQ] AI disclosure lookup error:", error);
+                }
+            }
+            return map;
+        }
+
         async function fetchVideoDurationsMap(videoIds) {
             const map = {};
             if (!Array.isArray(videoIds) || !videoIds.length || state.apiQuotaExhausted) return map;
@@ -4571,7 +4599,7 @@
             "Billkin official songs playlist",
             "Tattoo Colour official songs playlist"
         ];
-        const POPULAR_AUTODJ_POOL_KEY = "termq_popular_autodj_pool_v3";
+        const POPULAR_AUTODJ_POOL_KEY = "termq_popular_autodj_pool_v4";
         const POPULAR_AUTODJ_POOL_TTL_MS = 24 * 60 * 60 * 1000;
         const POPULAR_AUTODJ_POOL_LIMIT = 300;
         let popularAutoDjPoolPromise = null;
@@ -4659,8 +4687,11 @@
                         }
                     }
                 }
-                const items = Array.from(merged.values()).slice(0, POPULAR_AUTODJ_POOL_LIMIT);
+                let items = Array.from(merged.values()).slice(0, POPULAR_AUTODJ_POOL_LIMIT);
                 if (items.length) {
+                    // กรองเพลงที่เจ้าของวิดีโอแจ้ง YouTube ว่ามีเนื้อหาสังเคราะห์/AI
+                    const aiDisclosureMap = await fetchVideoAiDisclosureMap(items.map((item) => item.videoId));
+                    items = items.filter((item) => !aiDisclosureMap[item.videoId]);
                     const payload = { ts: getServerNow(), items };
                     safeSetStorage(POPULAR_AUTODJ_POOL_KEY, JSON.stringify({ ts: Date.now(), items }));
                     if (db) set(ref(db, "room/autoDjPopularPool"), payload).catch((err) => console.warn("[TermQ] Shared song pool save failed:", err));
