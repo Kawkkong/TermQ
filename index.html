@@ -3326,9 +3326,13 @@
         }
 
         function isCurrentTrackOwner(track) {
-            if (!track || track.isAutoDj) return false;
-            // New tracks use a stable device ID; fall back to name only for older room data.
-            if (track.addedById) return track.addedById === termqClientId;
+            if (!track) return false;
+            // Auto-DJ inherits playback ownership from the device that started the session.
+            const ownerId = track.isAutoDj
+                ? (track.playbackOwnerId || track.addedById || "")
+                : (track.addedById || "");
+            if (ownerId) return ownerId === termqClientId;
+            // Legacy room data fallback.
             return Boolean(state.currentUser && track.addedBy === state.currentUser);
         }
 
@@ -5037,6 +5041,9 @@
 
         async function advanceTrack(expectedInstanceId) {
             if (!db || !state.nowPlaying || isAdvancing) return;
+            // Only the device that owns the current track may advance the shared room.
+            // This prevents every listener from racing to replace an Auto-DJ track.
+            if (!isCurrentTrackOwner(state.nowPlaying)) return;
             if (presenceInitialized && onlinePresenceCount <= 0) {
                 await pauseRoomForNoListeners();
                 return;
@@ -5078,6 +5085,8 @@
                             channel: autoTrack.channel || "YouTube",
                             addedBy: "Auto-DJ",
                             isAutoDj: true,
+                            // Keep the original playback owner through the entire Auto-DJ chain.
+                            playbackOwnerId: finished.playbackOwnerId || finished.addedById || "",
                             isPlaying: true,
                             basePosition: 0,
                             startedAt: now,
@@ -5565,7 +5574,8 @@
 
                         // Native YouTube controls are open to everyone on Auto-DJ.
                         // A seek causes BUFFERING and moves local currentTime away from the shared clock.
-                        if (event.data === window.YT.PlayerState.BUFFERING && state.nowPlaying.isAutoDj && db && ytPlayer && ytPlayerReady) {
+                        if (event.data === window.YT.PlayerState.BUFFERING && state.nowPlaying.isAutoDj
+                            && isCurrentTrackOwner(state.nowPlaying) && db && ytPlayer && ytPlayerReady) {
                             const localPosition = Number(ytPlayer.getCurrentTime());
                             const previousLocalPosition = lastAutoDjObservedPosition;
                             const localJump = Number.isFinite(previousLocalPosition)
@@ -5593,7 +5603,8 @@
                         }
 
                         // Auto-DJ is continuous playback: immediately reject pause requests.
-                        if (event.data === window.YT.PlayerState.PAUSED && state.nowPlaying.isAutoDj && state.nowPlaying.isPlaying) {
+                        if (event.data === window.YT.PlayerState.PAUSED && state.nowPlaying.isAutoDj
+                            && isCurrentTrackOwner(state.nowPlaying) && state.nowPlaying.isPlaying) {
                             try { ytPlayer.playVideo(); } catch { }
                             updatePulseState();
                             scheduleNextSyncTick();
