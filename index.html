@@ -547,49 +547,50 @@
             }
         }
 
-        /* Android scroll stability: avoid backdrop-filter layer flicker while fast-scrolling. */
+        /* Mobile scroll stability: avoid rubber-band jumps and animated repaint work during fast swipes. */
         @media (max-width: 700px), (pointer: coarse) {
+            html,
+            body {
+                scroll-behavior: auto !important;
+                overscroll-behavior-y: none;
+            }
+
             :root[data-perf="normal"] .glass,
             :root[data-perf="normal"] .yt-header,
             :root[data-perf="normal"] .yt-search-sticky {
                 backdrop-filter: none !important;
                 -webkit-backdrop-filter: none !important;
             }
+
             .yt-header,
             .yt-search-sticky {
                 transform: none !important;
                 will-change: auto !important;
             }
-        }
 
-        /* Phone normal mode: retain fluid visuals while avoiding expensive full-screen filter repaints. */
-        @media (max-width: 700px), (pointer: coarse) {
-            :root[data-perf="normal"] .bg-backdrop::before {
-                animation: mobileBackdropDrift 42s ease-in-out infinite alternate !important;
-                filter: none !important;
-                will-change: transform;
+            /* Keep the background artwork, but stop continuous full-screen animation on phones. */
+            :root[data-perf="normal"] .bg-backdrop::before,
+            :root[data-perf="normal"] .bg-blob,
+            :root[data-perf="normal"] .bg-music-aura,
+            :root[data-perf="normal"] .bg-music-aura.is-active,
+            :root[data-perf="normal"] .player-pulse-aura {
+                animation: none !important;
+                will-change: auto !important;
             }
+
+            :root[data-perf="normal"] .bg-backdrop::before {
+                filter: none !important;
+            }
+
             :root[data-perf="normal"] .bg-blob {
                 filter: blur(20px) saturate(1.08) !important;
                 opacity: .24 !important;
                 mix-blend-mode: normal !important;
-                will-change: transform;
             }
-            :root[data-perf="normal"] .bg-blob-1 {
-                animation: mobileBlobDriftOne 38s ease-in-out infinite alternate !important;
-            }
-            :root[data-perf="normal"] .bg-blob-2,
-            :root[data-perf="normal"] .bg-blob-3 {
-                animation: none !important;
-                will-change: auto !important;
-            }
+
             :root[data-perf="normal"] .bg-music-aura {
                 filter: blur(22px) saturate(115%) !important;
                 mix-blend-mode: normal !important;
-                will-change: transform, opacity;
-            }
-            :root[data-perf="normal"] .bg-music-aura.is-active {
-                animation: musicAuraPulse var(--pulse-duration, 1.4s) ease-in-out infinite !important;
             }
         }
 
@@ -1245,8 +1246,9 @@
             aspect-ratio: 16 / 9;
             border-radius: 18px;
             overflow: hidden;
-            background: linear-gradient(135deg, rgba(255, 224, 238, 0.45), rgba(215, 236, 255, 0.45));
+            background: #000000;
             border: 1px solid var(--card-border);
+            box-sizing: border-box;
         }
 
         :root[data-theme="dark"] .player-stage {
@@ -2454,7 +2456,7 @@
             }
         }
 
-        /* Mobile layout guard: keep YouTube's inline iframe dimensions inside the 16:9 player. */
+        /* Keep the YouTube iframe aligned to the exact inner 16:9 player box. */
         #yt-player-host {
             position: absolute;
             inset: 0;
@@ -2463,6 +2465,7 @@
             min-width: 0;
             min-height: 0;
             overflow: hidden;
+            box-sizing: border-box;
         }
 
         #yt-player-host iframe {
