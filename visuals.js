@@ -119,7 +119,7 @@
         extractArtworkPalette(track || {}, getThumbUrl).then((colors) => {
             if (requestId !== artworkPaletteRequestId || String(getCurrentVideoId() || "") !== videoId) return;
             const monochrome = colors.every((value) => {
-                const match = String(value).match(/rgb\\(\\s*(\\d+)\\s+(\\d+)\\s+(\\d+)\\s*\\)/i);
+                const match = String(value).match(/rgb\(\s*(\d+)\s+(\d+)\s+(\d+)\s*\)/i);
                 return Boolean(match) && Math.abs(Number(match[1]) - Number(match[2])) <= 4
                     && Math.abs(Number(match[2]) - Number(match[3])) <= 4;
             });
@@ -320,6 +320,7 @@
         const root = document.documentElement;
         const aura = document.querySelector(".bg-music-aura");
         if (!track || isFullscreenActive()) {
+            if (!track) root.classList.remove("artwork-monochrome");
             if (aura) aura.classList.remove("is-active");
             root.classList.remove("music-playing");
             root.style.setProperty("--music-aura-opacity", "0");
