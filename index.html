@@ -3749,7 +3749,7 @@
             }
 
             if (isCurrentTrackOwner(state.nowPlaying)) {
-                if (performance.now() - lastOwnerWriteAt > 800 && typeof ytPlayer.getCurrentTime === "function") {
+                if (performance.now() - lastOwnerWriteAt > 550 && typeof ytPlayer.getCurrentTime === "function") {
                     const curSec = ytPlayer.getCurrentTime();
                     const expectedSec = getTargetPlaybackSec(state.nowPlaying);
                     if (Math.abs(curSec - expectedSec) > OWNER_DRIFT_BROADCAST_SEC) {
