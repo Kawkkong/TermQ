@@ -31,7 +31,8 @@ import { createTermQVisuals } from "./visuals.js";
             try {
                 const finePointer = window.matchMedia && window.matchMedia("(hover: hover) and (pointer: fine)").matches;
                 const mobileUa = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || "");
-                return Boolean(finePointer && !mobileUa);
+                const touchMac = navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1;
+                return Boolean(finePointer && !mobileUa && !touchMac);
             } catch {
                 return true;
             }
@@ -2482,7 +2483,7 @@ import { createTermQVisuals } from "./visuals.js";
         }
 
         function triggerCalculatedMicroBurst(signedDriftSec) {
-            if (!isDesktopDevice || !ytPlayer || !ytPlayerReady
+            if (!isDesktopDevice || IS_IOS_DEVICE || isAndroidDevice || !ytPlayer || !ytPlayerReady
                 || typeof ytPlayer.setPlaybackRate !== "function"
                 || typeof ytPlayer.getAvailablePlaybackRates !== "function") return false;
             const absDrift = Math.abs(signedDriftSec);
@@ -2493,7 +2494,7 @@ import { createTermQVisuals } from "./visuals.js";
                 || !availableRates.some(value => Math.abs(Number(value) - rate) < 0.001)) return false;
             const nowPerf = performance.now();
             if (nowPerf - lastMicroBurstAt < 1700 || burstActiveUntil > nowPerf) return false;
-            const burstMs = Math.min(1200, Math.max(100, Math.round((absDrift / 0.25) * 1000)));
+            const burstMs = Math.max(100, Math.round((absDrift / 0.25) * 1000));
 
             lockedStreakCount = 0;
             lastMicroBurstAt = nowPerf;
