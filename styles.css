@@ -4691,7 +4691,7 @@
     background-size: 100% 100% !important;
     filter: blur(58px) saturate(1.12) !important;
     opacity: .82 !important;
-    animation: termqSoftBackdropDrift 38s ease-in-out infinite alternate !important;
+    animation: none !important;
     will-change: transform !important;
 }
 :root[data-theme="dark"] .bg-backdrop::before {
@@ -4714,6 +4714,12 @@
         radial-gradient(ellipse 44% 40% at 22% 82%, color-mix(in srgb, var(--artwork-color-d, #f5c8d8) 38%, transparent), transparent 70%) !important;
     filter: blur(78px) saturate(125%) !important;
     will-change: transform, opacity !important;
+    animation: none !important;
+}
+:root[data-perf="normal"] .bg-backdrop::before {
+    animation: termqSoftBackdropDrift 38s ease-in-out infinite alternate !important;
+}
+:root[data-perf="normal"] .bg-music-aura.is-active {
     animation: termqSoftAuraDrift 24s ease-in-out infinite alternate !important;
 }
 @keyframes termqSoftAuraDrift {
