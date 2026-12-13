@@ -4018,13 +4018,34 @@
                 if (options.order) url += `&order=${encodeURIComponent(options.order)}`;
             }
 
-            const res = await fetch(url);
-            if (res.status === 403) {
-                state.apiQuotaExhausted = true;
-                return null;
+            let res;
+            try {
+                res = await fetch(url);
+            } catch (networkError) {
+                throw new Error("เชื่อมต่อ YouTube API ไม่ได้ (Network/CORS)");
             }
-            if (!res.ok) throw new Error("API error");
-            const data = await res.json();
+            let data;
+            try {
+                data = await res.json();
+            } catch {
+                throw new Error(`YouTube API ตอบกลับผิดรูปแบบ (HTTP ${res.status})`);
+            }
+            if (!res.ok) {
+                const apiError = data?.error;
+                const reason = apiError?.errors?.[0]?.reason || apiError?.status || "";
+                const message = apiError?.message || "";
+                if (res.status === 403 && /quota|dailyLimit/i.test(reason + " " + message)) {
+                    state.apiQuotaExhausted = true;
+                    return null;
+                }
+                if (res.status === 403 && /referer|ipReferer/i.test(reason + " " + message)) {
+                    throw new Error("API Key จำกัดเว็บไซต์ที่เรียกใช้ (HTTP 403)");
+                }
+                if (res.status === 400 && /keyInvalid|API key not valid/i.test(reason + " " + message)) {
+                    throw new Error("YouTube API Key ไม่ถูกต้อง (HTTP 400)");
+                }
+                throw new Error(`YouTube API ขัดข้อง (HTTP ${res.status}${reason ? ", " + reason : ""})`);
+            }
             let items = (data.items || []).map((it) => ({
                 videoId: it.id.videoId,
                 title: decodeHtmlEntities(it.snippet.title),
@@ -5312,9 +5333,11 @@
                 renderSearchItems(items, check.ok);
             } catch (err) {
                 console.error("TermQ YouTube search failed:", err);
-                elCatalogLabel.textContent = "ค้นหาไม่สำเร็จ — ตรวจสอบอินเทอร์เน็ตหรือ YouTube API Key แล้วลองอีกครั้ง";
+                const detail = err?.message || "ไม่ทราบสาเหตุ";
+                elCatalogLabel.textContent = "ค้นหาไม่สำเร็จ: " + detail;
                 currentSearchItems = [];
-                elSearchResults.innerHTML = '<li style="padding:8px;color:var(--muted);">เชื่อมต่อ YouTube ไม่สำเร็จ กรุณาลองใหม่</li>';
+                elSearchResults.innerHTML = '<li style="padding:8px;color:var(--muted);"></li>';
+                elSearchResults.firstElementChild.textContent = detail;
             }
         }
 
