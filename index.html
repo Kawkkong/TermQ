@@ -3105,6 +3105,8 @@
         const SHORT_TITLE_RE = /(#shorts?\b|\bshorts\b|\byoutube\s*shorts\b)/i;
         const LONG_TRACK_TITLE_RE = /(\b\d+\s*(hr|hrs|hour|hours)\b|\bfull\s*album\b|\bplaylist\b|\bnonstop\b|\bnon-stop\b|\bcompilation\b|รวมเพลง|ฟังยาว|ต่อเนื่อง|ยาวๆ|ทั้งอัลบั้ม|เมดเลย์|medley)/i;
         const AUTO_DJ_LIVE_RE = /(\blive\b|\blivestream\b|\blive\s*stream\b|\bstreaming\s*now\b|\bradio\b|\b24\s*\/\s*7\b|\bconcert\b|\blive\s*session\b|\bperformance\b|ไลฟ์|ถ่ายทอดสด|เพลงสด|คอนเสิร์ต|ร้องสด)/i;
+        // ไม่เอาเพลงที่ระบุว่าเป็นเพลงสร้างด้วย AI หรือ AI cover
+        const AUTO_DJ_AI_RE = /(\bai\s*(music|song|generated|cover)\b|\b(ai[- ]generated|generated\s+by\s+ai|made\s+with\s+ai)\b|\b(suno|udio|aiva)\b|\bai\s+cover\b|เพลง\s*ai|เอไอ|สร้างด้วย\s*ai|ปัญญาประดิษฐ์)/i;
 
         // ตรวจจับว่าเป็นคอมพิวเตอร์หรือไม่ (คอมใช้โหมดปกติจัดเต็มโดยอัตโนมัติ, มือถือเริ่มที่ประหยัดแบต)
         const isAndroidDevice = /Android/i.test(navigator.userAgent || "");
@@ -3872,6 +3874,7 @@
             if (SHORT_TITLE_RE.test(searchableText)) return false;
             if (LONG_TRACK_TITLE_RE.test(searchableText)) return false;
             if (AUTO_DJ_LIVE_RE.test(searchableText)) return false;
+            if (AUTO_DJ_AI_RE.test(searchableText)) return false;
             if (typeof item.durationSec === "number" && item.durationSec > 0) {
                 return item.durationSec >= MIN_AUTODJ_DURATION_SEC && item.durationSec <= MAX_AUTODJ_DURATION_SEC;
             }
@@ -4568,7 +4571,7 @@
             "Billkin official songs playlist",
             "Tattoo Colour official songs playlist"
         ];
-        const POPULAR_AUTODJ_POOL_KEY = "termq_popular_autodj_pool_v2";
+        const POPULAR_AUTODJ_POOL_KEY = "termq_popular_autodj_pool_v3";
         const POPULAR_AUTODJ_POOL_TTL_MS = 24 * 60 * 60 * 1000;
         const POPULAR_AUTODJ_POOL_LIMIT = 300;
         let popularAutoDjPoolPromise = null;
