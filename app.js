@@ -836,7 +836,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 if (lyricsRows[i].time <= time + 0.12) current = i;
                 else break;
             }
-            if (current === lyricsActiveIndex && !forceScroll) return;
+            if (current === lyricsActiveIndex && !forceScroll && performance.now() < lyricsUserScrollUntil) return;
             lyricsActiveIndex = current;
             const container = document.getElementById("lyrics-lines");
             if (!container) return;
