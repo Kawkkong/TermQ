@@ -4001,6 +4001,10 @@
                 const w=innerWidth,h=innerHeight;ctx.clearRect(0,0,w,h);
                 if(mode==="fire"){const g=ctx.createLinearGradient(0,h,0,h*.58);g.addColorStop(0,"rgba(245,95,35,.10)");g.addColorStop(1,"rgba(245,95,35,0)");ctx.fillStyle=g;ctx.fillRect(0,h*.58,w,h*.42);}
                 if(mode==="meadow"){ctx.fillStyle="rgba(40,120,75,.07)";ctx.fillRect(0,h*.88,w,h*.12);}
+                if(mode==="meadow"){
+                    ctx.strokeStyle="rgba(110,170,105,.20)";ctx.lineWidth=1;
+                    for(let x=0;x<w;x+=18){const sway=Math.sin(time*.0015+x*.035)*7;ctx.beginPath();ctx.moveTo(x,h);ctx.quadraticCurveTo(x+sway,h-24,x+sway*1.6,h-52-Math.abs(sway));ctx.stroke();}
+                }
                 for(const p of ambientCanvasParticles){
                     p.x+=p.vx*dt;p.y+=p.vy*dt;p.rot+=p.spin*dt;
                     if(mode==="rain"){if(p.y>h+12){p.y=-12;p.x=Math.random()*w;}}
@@ -4018,6 +4022,15 @@
             };
             ambientCanvasFrame=requestAnimationFrame(draw);
         }
+
+        :root.ambient-fx-active .bg-backdrop::after {
+            content:"";position:absolute;inset:0;pointer-events:none;opacity:.11;
+            background:radial-gradient(ellipse at 18% 80%,var(--ambient-tint-a),transparent 48%),
+                       radial-gradient(ellipse at 82% 20%,var(--ambient-tint-b),transparent 46%),
+                       radial-gradient(ellipse at 52% 54%,var(--ambient-tint-c),transparent 58%);
+            transition:opacity 1.4s ease;
+        }
+        :root.ambient-fx-active .player-stage-wrap { box-shadow:0 0 24px color-mix(in srgb,var(--ambient-tint-a) 12%,transparent); }
 
         function updatePulseState() {
             const wrap = document.getElementById("player-stage-wrap");
@@ -4927,7 +4940,7 @@
             "Billkin official songs playlist",
             "Tattoo Colour official songs playlist"
         ];
-        const POPULAR_AUTODJ_POOL_KEY = "termq_popular_autodj_pool_v9";
+        const POPULAR_AUTODJ_POOL_KEY = "termq_popular_autodj_pool_v10";
         const POPULAR_AUTODJ_POOL_TTL_MS = 24 * 60 * 60 * 1000;
         const AUTODJ_CUSTOM_PLAYLISTS_KEY = "termq_autodj_custom_playlists_v1";
         let autoDjCustomPlaylists = [];
@@ -4972,7 +4985,7 @@
                 try {
                     const snap = await get(ref(db, "room/autoDjPopularPool"));
                     const saved = snap.val();
-                    if (saved && saved.version === 9 && Array.isArray(saved.items)) {
+                    if (saved && saved.version === 10 && Array.isArray(saved.items)) {
                         localPool = saved.items;
                         if (!forceRefresh && getServerNow() - Number(saved.ts || 0) < POPULAR_AUTODJ_POOL_TTL_MS && hasHealthyPool(localPool)) {
                             safeSetStorage(POPULAR_AUTODJ_POOL_KEY, JSON.stringify({ ts: now, items: localPool }));
@@ -4990,7 +5003,7 @@
                     return localPool.filter(isAllowedAutoDjTrack);
                 }
                 const merged = new Map();
-                const playlistIds = [...new Set([...POPULAR_AUTODJ_PLAYLISTS,...autoDjCustomPlaylists.map(item=>item.id)])];
+                const playlistIds = [...new Set([...autoDjCustomPlaylists.map(item=>item.id),...POPULAR_AUTODJ_PLAYLISTS])];
                 // Auto-DJ ใช้เฉพาะ Playlist ID ที่กำหนดไว้ด้านบน
                 // ห้ามเรียก search.list ในเส้นทาง Auto-DJ เพื่อประหยัดโควตา YouTube API
                 for (const playlistId of playlistIds) {
@@ -5061,8 +5074,8 @@
                             ...(typeof meta?.durationSec === "number" ? { durationSec: meta.durationSec } : {})
                         };
                     });
-                    const payload = { version: 9, ts: getServerNow(), items };
-                    safeSetStorage(POPULAR_AUTODJ_POOL_KEY, JSON.stringify({ version: 9, ts: Date.now(), items }));
+                    const payload = { version: 10, ts: getServerNow(), items };
+                    safeSetStorage(POPULAR_AUTODJ_POOL_KEY, JSON.stringify({ version: 10, ts: Date.now(), items }));
                     if (db) set(ref(db, "room/autoDjPopularPool"), payload).catch((err) => console.warn("[TermQ] Shared song pool save failed:", err));
                     return items;
                 }
@@ -5169,6 +5182,19 @@
             next.lastChannel = String(byId.get(chosenId).channel || "").trim().toLowerCase();
             next.updatedAt = getServerNow();
             return { state: next, item: byId.get(chosenId) };
+        }
+
+        async function refreshAutoDjShuffleBagsForPool(pool) {
+            const byLanguage=new Map();
+            for(const item of pool||[]){const lang=detectTrackProfile(item.title,item.channel).lang;if(!byLanguage.has(lang))byLanguage.set(lang,[]);byLanguage.get(lang).push(item);}
+            for(const [lang,items] of byLanguage){
+                const ids=[...new Set(items.map(item=>item.videoId))];
+                if(db){
+                    try{const tx=await runTransaction(ref(db,"room/autoDjShuffleState/"+lang),current=>normalizeAutoDjShuffleState(current,ids));
+                        if(tx.committed&&tx.snapshot&&tx.snapshot.exists())saveAutoDjShuffleState(lang,tx.snapshot.val());
+                    }catch(error){console.warn("[TermQ] Shuffle bag refresh failed:",lang,error);}
+                }else saveAutoDjShuffleState(lang,normalizeAutoDjShuffleState(readAutoDjShuffleState(lang),ids));
+            }
         }
 
         async function reserveAutoDjShufflePick(pool, lang, preferredGenre, recentIds) {
@@ -6494,7 +6520,9 @@
         async function refreshAutoDjPoolAfterPlaylistChange(){
             popularAutoDjPoolPromise=null;safeSetStorage(POPULAR_AUTODJ_POOL_KEY,JSON.stringify({version:9,ts:0,items:[]}));
             if(db)await set(ref(db,"room/autoDjPopularPool"),{version:9,ts:0,items:[]}).catch(()=>{});
-            autoDjPoolItems=await loadPopularAutoDjSongPool(true);renderAutoDjCustomPlaylistList();renderAutoDjPoolList();
+            autoDjPoolItems=await loadPopularAutoDjSongPool(true);
+            await refreshAutoDjShuffleBagsForPool(autoDjPoolItems);
+            renderAutoDjCustomPlaylistList();renderAutoDjPoolList();
         }
         async function persistAutoDjCustomPlaylists(){
             safeSetStorage(AUTODJ_CUSTOM_PLAYLISTS_KEY,JSON.stringify(autoDjCustomPlaylists));
@@ -7590,7 +7618,7 @@
                 const next=normalizeAutoDjCustomPlaylists(remote);
                 const changed=JSON.stringify(next.map(x=>x.id))!==JSON.stringify(autoDjCustomPlaylists.map(x=>x.id));
                 autoDjCustomPlaylists=next;safeSetStorage(AUTODJ_CUSTOM_PLAYLISTS_KEY,JSON.stringify(next));renderAutoDjCustomPlaylistList();
-                if(changed){popularAutoDjPoolPromise=null;loadPopularAutoDjSongPool(true).then(items=>{autoDjPoolItems=items;renderAutoDjPoolList();}).catch(err=>console.warn("[TermQ] Shared custom playlist refresh failed:",err));}
+                if(changed){popularAutoDjPoolPromise=null;loadPopularAutoDjSongPool(true).then(async items=>{autoDjPoolItems=items;await refreshAutoDjShuffleBagsForPool(items);renderAutoDjPoolList();}).catch(err=>console.warn("[TermQ] Shared custom playlist refresh failed:",err));}
             },handleFirebaseListenerError("room/autoDjCustomPlaylists"));
 
             onValue(ref(db, ".info/connected"), (snap) => {
