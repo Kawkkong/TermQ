@@ -3,7 +3,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             getDatabase, ref, set, get, push, remove, onValue, onDisconnect, runTransaction, query, limitToLast
         } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
 
-        const MAX_QUOTA = 3;
+        const MAX_QUOTA = 5;
         const COOLDOWN_MS = 5 * 60 * 1000;
         const MIN_AUTODJ_DURATION_SEC = 75; // กันคลิป YouTube Shorts (<= 60-74 วิ)
         const MIN_SEARCH_DURATION_SEC = 65; // กรองคลิป Short ออกจากการค้นหาด้วย
@@ -44,14 +44,14 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         // เครื่องที่เพิ่มเพลงเป็น Master; เครื่องอื่นตรวจเวลาเป็นช่วง ๆ และแก้เฉพาะเมื่อคลาดมาก
         const IS_IOS_DEVICE = /iPad|iPhone|iPod/i.test(navigator.userAgent || "")
             || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-        const SYNC_FAST_MS = IS_IOS_DEVICE ? 1200 : (isAndroidDevice ? 950 : 850);
-        const SYNC_LOCKED_BATTERY_MS = 2200;
-        const SYNC_LOCKED_NORMAL_MS = 1800;
+        const SYNC_FAST_MS = IS_IOS_DEVICE ? 1100 : (isAndroidDevice ? 900 : 800);
+        const SYNC_LOCKED_BATTERY_MS = 2000;
+        const SYNC_LOCKED_NORMAL_MS = 1600;
         const SYNC_OWNER_MS = 850;
-        const SYNC_DEADBAND_SEC = (IS_IOS_DEVICE || isAndroidDevice) ? 0.22 : 0.18;
-        const SYNC_HARD_SEEK_SEC = (IS_IOS_DEVICE || isAndroidDevice) ? 1.20 : 1.10;
-        const SYNC_SOFT_SEEK_SEC = (IS_IOS_DEVICE || isAndroidDevice) ? 0.65 : 0.55;
-        const HARD_SEEK_COOLDOWN_MS = (IS_IOS_DEVICE || isAndroidDevice) ? 4000 : 3500;
+        const SYNC_DEADBAND_SEC = (IS_IOS_DEVICE || isAndroidDevice) ? 0.20 : 0.16;
+        const SYNC_HARD_SEEK_SEC = (IS_IOS_DEVICE || isAndroidDevice) ? 1.15 : 1.00;
+        const SYNC_SOFT_SEEK_SEC = (IS_IOS_DEVICE || isAndroidDevice) ? 0.55 : 0.48;
+        const HARD_SEEK_COOLDOWN_MS = (IS_IOS_DEVICE || isAndroidDevice) ? 3800 : 3200;
         const BURST_SETTLE_MS = 260;
         const OWNER_DRIFT_BROADCAST_SEC = 0.35;
 
@@ -151,12 +151,18 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         let currentSearchItems = [];
         let selectedSearchIndex = -1;
 
-        // Monotonic Server Clock
+        // Monotonic Server Clock with 5-Sample Median Calibration
         let clockAnchorServerMs = Date.now();
         let clockAnchorPerfMs = performance.now();
+        let serverOffsetSamples = [];
 
         function updateServerClockOffset(offsetMs) {
-            clockAnchorServerMs = Date.now() + Number(offsetMs || 0);
+            const val = Number(offsetMs || 0);
+            serverOffsetSamples.push(val);
+            if (serverOffsetSamples.length > 5) serverOffsetSamples.shift();
+            const sorted = [...serverOffsetSamples].sort((a, b) => a - b);
+            const medianOffset = sorted[Math.floor(sorted.length / 2)];
+            clockAnchorServerMs = Date.now() + medianOffset;
             clockAnchorPerfMs = performance.now();
         }
 
@@ -1940,7 +1946,6 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     onlinePresenceCount = activeCount;
                     presenceInitialized = true;
                     if (activeCount >= 1) {
-                        // มีคนฟังอย่างน้อย 1 คน -> ห้ามหยุด และถ้าห้องเพิ่งว่างมาก่อน ให้เล่นต่อจากวินาทีล่าสุด
                         resumeRoomForListener();
                     } else if (previousCount > 0) {
                         pauseRoomForNoListeners();
@@ -2028,7 +2033,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             const rec = getMyRecord();
             if (rec.cooldownUntil && getServerNow() < rec.cooldownUntil) {
                 const rem = Math.ceil((rec.cooldownUntil - getServerNow()) / 1000);
-                return { ok: false, reason: `ครบโควตา 3 เพลงแล้ว คูลดาวน์อีก ${formatTime(rem)} นาที` };
+                return { ok: false, reason: `ครบโควตา 5 เพลงแล้ว คูลดาวน์อีก ${formatTime(rem)} นาที` };
             }
             if ((rec.usedInCycle || 0) >= MAX_QUOTA && state.queue.length > 0) {
                 return { ok: false, reason: `คุณเพิ่มครบ ${MAX_QUOTA}/${MAX_QUOTA} เพลงแล้ว รอให้คิวว่างก่อนจึงเพิ่มเพลงต่อได้` };
@@ -2495,7 +2500,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 const st = typeof ytPlayer.getPlayerState === "function" ? ytPlayer.getPlayerState() : -1;
                 const blocked = st === -1 || st === window.YT.PlayerState.CUED || st === window.YT.PlayerState.PAUSED;
                 const el = document.getElementById("tap-unmute-overlay");
-                if (el) el.hidden = !blocked;
+                if (el) el.hidden = true;
             }, 1100);
         }
 
@@ -2604,7 +2609,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     try { ytPlayer.pauseVideo(); } catch { }
                 }
                 const joinOverlay = document.getElementById("tap-unmute-overlay");
-                if (joinOverlay) joinOverlay.hidden = false;
+                if (joinOverlay) joinOverlay.hidden = true;
                 updateSyncIndicator(Math.abs((Number(ytPlayer.getCurrentTime()) || 0) - targetSec));
                 return;
             }
@@ -2624,21 +2629,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 try { ytPlayer.playVideo(); } catch { }
             }
 
-            const tapOverlay = document.getElementById("tap-unmute-overlay");
-            if (playerState === window.YT.PlayerState.PLAYING || playerState === window.YT.PlayerState.BUFFERING) {
-                clearTimeout(unmuteCheckTimer);
-                unmuteCheckTimer = null;
-                if (tapOverlay) tapOverlay.hidden = true;
-            } else if (!unmuteCheckTimer) {
-                unmuteCheckTimer = setTimeout(() => {
-                    unmuteCheckTimer = null;
-                    if (!ytPlayer || !ytPlayerReady || !state.nowPlaying || !state.nowPlaying.isPlaying) return;
-                    const st = typeof ytPlayer.getPlayerState === "function" ? ytPlayer.getPlayerState() : -1;
-                    const stuck = st === -1 || st === window.YT.PlayerState.CUED || st === window.YT.PlayerState.PAUSED;
-                    const el = document.getElementById("tap-unmute-overlay");
-                    if (el) el.hidden = !stuck;
-                }, 3000);
-            }
+            const tapOverlay = document.getElementById("tap-unmute-overlay"); if (tapOverlay) tapOverlay.hidden = true;
 
             const nowPerf = performance.now();
 
@@ -2843,7 +2834,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 if (playerPlaybackRecoveryAttempts >= (IS_IOS_DEVICE ? 3 : 4)) {
                     if (IS_IOS_DEVICE) {
                         const overlay = document.getElementById("tap-unmute-overlay");
-                        if (overlay) overlay.hidden = false;
+                        if (overlay) overlay.hidden = true;
                     }
                     console.warn("[TermQ] Playback recovery limit reached for", instanceId);
                     return;
@@ -2858,7 +2849,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 }
                 if (IS_IOS_DEVICE && playerPlaybackRecoveryAttempts >= 2) {
                     const overlay = document.getElementById("tap-unmute-overlay");
-                    if (overlay) overlay.hidden = false;
+                    if (overlay) overlay.hidden = true;
                 }
                 scheduleTrackPlaybackRecovery(instanceId, IS_IOS_DEVICE ? 1500 : 2200 + playerPlaybackRecoveryAttempts * 900);
             }, delay);
@@ -3184,7 +3175,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             });
             elAutoDjPoolList.replaceChildren();
             if (elAutoDjPoolCount) elAutoDjPoolCount.textContent = `${autoDjPoolItems.length.toLocaleString("th-TH")} เพลงในคลัง`;
-            if (elAutoDjPoolSummary) elAutoDjPoolSummary.textContent = `แสดง ${visible.length.toLocaleString("th-TH")} เพลง • กรองตามภาษาและแนวเพลง`;
+            if (elAutoDjPoolSummary) elAutoDjPoolSummary.hidden = true;
             if (!visible.length) {
                 const empty = document.createElement("div");
                 empty.className = "autodj-pool-loading";
@@ -3203,10 +3194,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 title.textContent = item.title || "ไม่ทราบชื่อเพลง";
                 const channel = document.createElement("span");
                 channel.textContent = item.channel || "YouTube";
-                const meta = document.createElement("small");
-                const status = recentIds.has(item.videoId) ? "เพิ่งเล่นไปแล้ว" : "ยังไม่เล่นในช่วงล่าสุด";
-                meta.textContent = `${profile.lang.toUpperCase()} · ${profile.genre.toUpperCase()} · ${status}`;
-                info.append(title, channel, meta);
+                info.append(title, channel);
                 const add = document.createElement("button");
                 add.type = "button";
                 add.className = "btn btn-queue-sm autodj-pool-add";
