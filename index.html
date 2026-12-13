@@ -2433,8 +2433,8 @@
             <!-- Room Chat (Daily Reset) -->
             <section class="chat-panel glass" id="chat-panel">
                 <div class="section-header-row" style="margin-bottom:0;">
-                    <h2 class="section-header">แชทห้อง</h2>
-                    <span class="section-sub-badge" id="chat-date-badge">รีเซ็ตทุกเที่ยงคืน</span>
+                    <h2 class="section-header">แชท</h2>
+                    <span class="section-sub-badge" id="chat-date-badge"></span>
                 </div>
 
                 <div class="chat-messages" id="chat-messages">
@@ -3232,7 +3232,11 @@
             if (!elChatDateBadge || !dateKey) return;
             const parts = dateKey.split("-");
             if (parts.length === 3) {
-                elChatDateBadge.textContent = `แชทวันนี้ (${parts[2]}/${parts[1]}) • รีเซ็ตเที่ยงคืน`;
+                const months = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
+                const day = Number(parts[2]);
+                const month = Number(parts[1]);
+                const year = Number(parts[0]) + 543;
+                elChatDateBadge.textContent = day && month >= 1 && month <= 12 ? `${day} ${months[month - 1]} ${year}` : "";
             }
         }
 
@@ -5004,7 +5008,7 @@
 
             const directId = extractYouTubeId(q);
             if (directId) {
-                elCatalogLabel.textContent = "พบลิงก์ YouTube (กด ↓ แล้ว Enter เพื่อต่อคิว)";
+                elCatalogLabel.textContent = "พบลิงก์ YouTube";
                 elCacheBadge.hidden = false;
                 const meta = await fetchYouTubeOEmbed(directId);
                 renderSearchItems([meta], check.ok);
@@ -5013,7 +5017,7 @@
 
             const freeHits = searchLocalSuggestions(q);
             if (freeHits.length > 0) {
-                elCatalogLabel.textContent = `เพลงที่เคยค้นหา/เปิดในห้อง (${freeHits.length}) — กด Enter ค้นหาเพิ่ม หรือ ↑↓ เลือกเลย`;
+                elCatalogLabel.textContent = `เพลงที่เคยค้นหา/เปิดในห้อง (${freeHits.length})`;
                 elCacheBadge.hidden = false;
                 renderSearchItems(freeHits, check.ok);
             } else {
@@ -5054,7 +5058,7 @@
 
             const localHit = readLocalSearchCache(qKey);
             if (localHit) {
-                elCatalogLabel.textContent = `ผลการค้นหา (${localHit.length}) — ใช้ ↑↓ เลือกแล้วกด Enter ต่อคิว`;
+                elCatalogLabel.textContent = `ผลการค้นหา (${localHit.length})`;
                 elCacheBadge.hidden = false;
                 renderSearchItems(localHit, check.ok);
                 return;
@@ -5063,7 +5067,7 @@
             const sharedHit = await readSharedSearchCache(qKey);
             if (sharedHit) {
                 writeLocalSearchCache(qKey, sharedHit);
-                elCatalogLabel.textContent = `ผลการค้นหา (${sharedHit.length}) — ใช้ ↑↓ เลือกแล้วกด Enter ต่อคิว`;
+                elCatalogLabel.textContent = `ผลการค้นหา (${sharedHit.length})`;
                 elCacheBadge.hidden = false;
                 renderSearchItems(sharedHit, check.ok);
                 return;
@@ -5089,7 +5093,7 @@
                 }
                 writeLocalSearchCache(qKey, items);
                 writeSharedSearchCache(qKey, items);
-                elCatalogLabel.textContent = `ผลการค้นหาจาก YouTube (${items.length}) — ใช้ ↑↓ เลือกแล้วกด Enter ต่อคิว`;
+                elCatalogLabel.textContent = `ผลการค้นหาจาก YouTube (${items.length})`;
                 renderSearchItems(items, check.ok);
             } catch (err) {
                 console.error("TermQ YouTube search failed:", err);
