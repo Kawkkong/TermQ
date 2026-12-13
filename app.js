@@ -948,319 +948,186 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 .map(text => ({ text }));
         }
 
-        async function fetchLrclibSyncedRows(title, artist, duration, signal) {
-            if (!title) return [];
-            try {
-                const url = new URL("https://lrclib.net/api/search");
-                url.searchParams.set("q", [title, artist].filter(Boolean).join(" "));
-                const response = await fetch(url, {
-                    signal,
-                    headers: { "User-Agent": "TermQ/1.0 (https://termqueue.vercel.app)" }
-                });
-                if (!response.ok) return [];
-                const results = await response.json();
-                if (!Array.isArray(results)) return [];
-                const normalize = value => String(value || "").toLocaleLowerCase().replace(/[^\\p{L}\\p{N}]+/gu, "");
-                const wantedTitle = normalize(title);
-                const wantedArtist = normalize(artist);
-                const ranked = results.filter(item => typeof item?.syncedLyrics === "string" && item.syncedLyrics.trim())
-                    .map(item => {
-                        const resultTitle = normalize(item.trackName);
-                        const resultArtist = normalize(item.artistName);
-                        const titleMatch = resultTitle === wantedTitle ? 3 : (resultTitle.includes(wantedTitle) || wantedTitle.includes(resultTitle) ? 1 : 0);
-                        const artistMatch = !wantedArtist ? 0 : (resultArtist === wantedArtist ? 2 : (resultArtist.includes(wantedArtist) || wantedArtist.includes(resultArtist) ? 1 : 0));
-                        const durationDiff = Number(duration) > 0 && Number(item.duration) > 0
-                            ? Math.abs(Number(item.duration) - Number(duration)) : 0;
-                        return { item, score: titleMatch + artistMatch - (durationDiff > 12 ? 2 : durationDiff > 5 ? 1 : 0), durationDiff };
-                    })
-                    .filter(entry => entry.score >= (wantedArtist ? 3 : 2))
-                    .sort((a, b) => b.score - a.score || a.durationDiff - b.durationDiff);
-                for (const entry of ranked) {
-                    const rows = parseLrcLyrics(entry.item.syncedLyrics);
-                    const uniqueTimes = new Set(rows.map(row => Math.round(row.time * 10)));
-                    if (rows.length > 1 && rows.some(row => row.time > 0) && uniqueTimes.size > 1) return rows;
+        async function fetchLrclibLyrics(track, signal) {
+            const search = getLyricsSearchTerms(track);
+            const duration = Number(track?.duration || track?.durationSec) || 0;
+            const cleanQuery = value => String(value || "")
+                .replace(/\\b(?:ft|feat|featuring|prod)\\.?\\s+[^()[\\]{}|]+/ig, " ")
+                .replace(/\\([^)]*\\)|\\[[^\\]]*\\]/g, " ")
+                .replace(/\\b(?:official\\s*(?:mv|music video|video)|lyric(?:s)?\\s*video|audio|visualizer)\\b/ig, " ")
+                .replace(/\\s+/g, " ").trim();
+            const normalize = value => cleanQuery(value).toLocaleLowerCase().replace(/[^\\p{L}\\p{N}]+/gu, "");
+            const titles = [...new Set([search.title, ...(search.candidates || [])].map(cleanQuery).filter(Boolean))];
+            const queries = [];
+            if (search.title) queries.push([search.title, search.artist].filter(Boolean).join(" "));
+            for (const title of titles) queries.push(title);
+            let hadError = false;
+            const allResults = [];
+            for (const queryText of [...new Set(queries)]) {
+                if (!queryText) continue;
+                try {
+                    const url = new URL("https://lrclib.net/api/search");
+                    url.searchParams.set("q", queryText);
+                    const response = await fetch(url, { signal });
+                    if (!response.ok) { if (response.status >= 500 || response.status === 429) hadError = true; continue; }
+                    const results = await response.json();
+                    if (Array.isArray(results)) allResults.push(...results);
+                } catch (error) {
+                    hadError = true;
+                    if (error?.name === "AbortError") throw error;
                 }
-                return [];
+                if (allResults.length && allResults.some(item => item?.syncedLyrics || item?.plainLyrics)) break;
+            }
+            const wantedTitle = normalize(search.title);
+            const wantedArtist = normalize(search.artist);
+            const ranked = [...new Map(allResults.map(item => [String(item?.id ?? JSON.stringify([item?.trackName,item?.artistName,item?.duration])), item])).values()]
+                .map(item => {
+                    const resultTitle = normalize(item.trackName);
+                    const resultArtist = normalize(item.artistName);
+                    const titleMatch = resultTitle === wantedTitle ? 4 : (wantedTitle && (resultTitle.includes(wantedTitle) || wantedTitle.includes(resultTitle)) ? 2 : 0);
+                    const artistMatch = !wantedArtist ? 0 : (resultArtist === wantedArtist ? 2 : (resultArtist.includes(wantedArtist) || wantedArtist.includes(resultArtist) ? 1 : 0));
+                    const durationDiff = duration > 0 && Number(item.duration) > 0 ? Math.abs(Number(item.duration) - duration) : 0;
+                    return { item, score: titleMatch + artistMatch - (durationDiff > 12 ? 2 : durationDiff > 5 ? 1 : 0), durationDiff };
+                })
+                .filter(entry => entry.score >= (wantedArtist ? 3 : 2))
+                .sort((a,b) => b.score-a.score || a.durationDiff-b.durationDiff);
+            let syncedRows = [];
+            let plainRows = [];
+            for (const {item} of ranked) {
+                if (!syncedRows.length && typeof item.syncedLyrics === "string") {
+                    const rows = parseLrcLyrics(item.syncedLyrics);
+                    const uniqueTimes = new Set(rows.map(row => Math.round(row.time * 10)));
+                    if (rows.length > 1 && rows.some(row => row.time > 0) && uniqueTimes.size > 1) syncedRows = rows;
+                }
+                if (!plainRows.length && typeof item.plainLyrics === "string" && item.plainLyrics.trim()) {
+                    plainRows = parsePlainLyrics(item.plainLyrics);
+                }
+                if (syncedRows.length && plainRows.length) break;
+            }
+            return { syncedRows, plainRows, hadError };
+        }
+
+        async function fetchLyricsRequest(url, parser) {
+            const controller = new AbortController();
+            const timer = setTimeout(() => controller.abort(), 9000);
+            try {
+                const response = await fetch(url, { signal: controller.signal });
+                if (!response.ok) return { rows: [], failed: response.status >= 500 || response.status === 429 };
+                return { rows: await parser(response), failed: false };
             } catch (error) {
-                if (error?.name === "AbortError") throw error;
-                console.warn("[TermQ] LRCLIB synced lookup failed:", error);
-                return [];
+                return { rows: [], failed: true, error };
+            } finally {
+                clearTimeout(timer);
             }
         }
 
-
-        const HAN_CHAR_RE = /[\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF]/;
-        const THAI_CHAR_RE = /[\u0E00-\u0E7F]/;
-        const HAN_RUN_RE = /[\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF\u3000-\u303F\uFF00-\uFFEF]+/g;
-
-        function isThaiTrack(track) {
-            const title = String(track?.title || "");
-            const channel = String(track?.channel || track?.artist || "");
-            return THAI_CHAR_RE.test(title) || THAI_CHAR_RE.test(channel)
-                || detectTrackProfile(title, channel).lang === "th";
+        function applyPreloadedLyricsToCurrentTrack(track, result) {
+            if (!track || !result || state.nowPlaying?.videoId !== track.videoId) return;
+            const key = getLyricsTrackKey(state.nowPlaying);
+            if (lyricsTrackKey !== key) ensureLyricsTrack(state.nowPlaying);
+            if (lyricsTrackKey !== getLyricsTrackKey(state.nowPlaying)) return;
+            lyricsRows = result.rows || [];
+            lyricsSynced = Boolean(result.synced);
+            if (result.found) renderLyricsRows();
+            else {
+                const status = document.getElementById("lyrics-status");
+                const list = document.getElementById("lyrics-lines");
+                if (status) status.textContent = "ไม่มีเนื้อเพลง";
+                if (list) { list.innerHTML = '<div class="lyrics-empty">ไม่มีเนื้อเพลง</div>'; list.classList.add("is-empty"); }
+            }
         }
 
-        function sanitizeLyricsRowsForTrack(rows, track) {
-            if (!Array.isArray(rows) || !isThaiTrack(track)) return rows;
-            const source = rows.filter(row => row && typeof row.text === "string");
-            if (!source.length) return [];
-            const hanLines = source.filter(row => HAN_CHAR_RE.test(row.text)).length;
-            const thaiLines = source.filter(row => THAI_CHAR_RE.test(row.text)).length;
-            const hanRatio = hanLines / source.length;
-            const thaiRatio = thaiLines / source.length;
-            if (hanRatio > 0.40 && thaiRatio < 0.10) return [];
-            return source
-                .map(row => {
-                    if (!HAN_CHAR_RE.test(row.text)) return row;
-                    if (!THAI_CHAR_RE.test(row.text)) return null;
-                    return { ...row, text: row.text.replace(HAN_RUN_RE, "").trim() };
-                })
-                .filter(row => row && row.text.length > 0);
-        }
-
-        async function preloadLyricsForTrack(track, timeoutMs = 2800) {
+        async function preloadLyricsForTrack(track) {
             const videoId = String(track?.videoId || "").trim();
-            if (!videoId) return { rows: [], synced: false, found: false };
+            if (!videoId) return { rows: [], synced: false, found: false, pending: false };
             if (lyricsCache.has(videoId)) return lyricsCache.get(videoId);
             if (lyricsInFlight.has(videoId)) return lyricsInFlight.get(videoId);
             const task = (async () => {
-                const controller = new AbortController();
-                const timer = setTimeout(() => controller.abort(), Math.max(250, timeoutMs));
-                const signal = controller.signal;
                 const search = getLyricsSearchTerms(track);
-                const save = (rows, synced) => {
+                let hadError = false;
+                const save = (rows, synced, cacheEmpty = false) => {
                     const cleanRows = sanitizeLyricsRowsForTrack(rows || [], track);
                     const value = { rows: cleanRows || [], synced: Boolean(synced), found: Boolean(cleanRows?.length) };
-                    lyricsCache.set(videoId, value);
-                    if (lyricsCache.size > 60) lyricsCache.delete(lyricsCache.keys().next().value);
+                    if (value.found || cacheEmpty) {
+                        lyricsCache.set(videoId, value);
+                        if (lyricsCache.size > 60) lyricsCache.delete(lyricsCache.keys().next().value);
+                    }
                     return value;
                 };
-                try {
-                    if (/^[A-Za-z0-9_-]{11}$/.test(videoId)) {
-                        try {
-                            const u = new URL("https://api.liriqo-alfarrizi.my.id/v1/lyrics"); u.searchParams.set("v", videoId); u.searchParams.set("full", "1");
-                            const r = await fetch(u, { signal }); if (r.ok) { const rows = extractLiriqoTimedRows(await r.json()); if (rows.length) { const clean = sanitizeLyricsRowsForTrack(rows, track); if (clean.length) return save(clean, true); } }
-                        } catch (e) { if (signal.aborted) throw e; }
-                        try {
-                            const u = new URL("https://api.liriqo-alfarrizi.my.id/v1/lrc"); u.searchParams.set("v", videoId);
-                            const r = await fetch(u, { signal }); if (r.ok) { const rows = sanitizeLyricsRowsForTrack(parseLrcLyrics(await r.text()), track); if (rows.length) return save(rows, true); }
-                        } catch (e) { if (signal.aborted) throw e; }
-                    }
-                    const synced = await fetchLrclibSyncedRows(search.title, search.artist, track?.duration || track?.durationSec, signal);
-                    if (synced.length) { const clean = sanitizeLyricsRowsForTrack(synced, track); if (clean.length) return save(clean, true); }
-                    if (/^[A-Za-z0-9_-]{11}$/.test(videoId)) {
-                        try {
-                            const u = new URL("https://api.liriqo-alfarrizi.my.id/v1/plain"); u.searchParams.set("v", videoId);
-                            const r = await fetch(u, { signal });
-                            if (r.ok) {
-                                const ct = r.headers.get("content-type") || "";
-                                const data = ct.includes("application/json") ? await r.json() : { plain: await r.text() };
-                                const rows = sanitizeLyricsRowsForTrack(parsePlainLyrics(extractLiriqoPlainLyrics(data)), track); if (rows.length) return save(rows, false);
-                            }
-                        } catch (e) { if (signal.aborted) throw e; }
-                    }
-                    const urls = [];
-                    if (search.title) {
-                        const t = new URL("https://api.liriqo-alfarrizi.my.id/v1/lyrics"); t.searchParams.set("title", search.title);
-                        if (search.artist) t.searchParams.set("artist", search.artist);
-                        if (Number(track?.duration || track?.durationSec) > 0) t.searchParams.set("duration", String(Math.round(Number(track.duration || track.durationSec))));
-                        t.searchParams.set("full", "1"); urls.push(t);
-                        const q = new URL("https://api.liriqo-alfarrizi.my.id/v1/lyrics"); q.searchParams.set("Q", [search.title, search.artist].filter(Boolean).join(" "));
-                        q.searchParams.set("full", "1"); urls.push(q);
-                    }
-                    for (const u of urls) {
-                        const r = await fetch(u, { signal }); if (!r.ok) continue;
-                        const data = await r.json(); if (data?.error) continue;
-                        const timed = sanitizeLyricsRowsForTrack(extractLiriqoTimedRows(data), track); if (timed.length) return save(timed, true);
-                        const plain = sanitizeLyricsRowsForTrack(parsePlainLyrics(extractLiriqoPlainLyrics(data)), track); if (plain.length) return save(plain, false);
-                    }
-                    return save([], false);
-                } catch { return save([], false); }
-                finally { clearTimeout(timer); }
+                const validVideoId = /^[A-Za-z0-9_-]{11}$/.test(videoId);
+                const makeUrl = (path, params = {}) => {
+                    const url = new URL("https://api.liriqo-alfarrizi.my.id" + path);
+                    Object.entries(params).forEach(([key,value]) => url.searchParams.set(key, String(value)));
+                    return url;
+                };
+                const parseJsonRows = async response => {
+                    const data = await response.json();
+                    return extractLiriqoTimedRows(data);
+                };
+                const phaseOneTasks = [];
+                if (validVideoId) {
+                    phaseOneTasks.push(fetchLyricsRequest(makeUrl("/v1/lyrics",{v:videoId,full:1}), parseJsonRows));
+                    phaseOneTasks.push(fetchLyricsRequest(makeUrl("/v1/lrc",{v:videoId}), async response => parseLrcLyrics(await response.text())));
+                }
+                const lrclibPromise = fetchLrclibLyrics(track, undefined).catch(error => ({syncedRows:[],plainRows:[],hadError:true,error}));
+                phaseOneTasks.push(lrclibPromise.then(result => ({rows:result.syncedRows || [], plainRows:result.plainRows || [], failed:Boolean(result.hadError)})));
+                const phaseOne = await Promise.allSettled(phaseOneTasks);
+                const lrclibResult = await lrclibPromise;
+                for (const result of phaseOne) {
+                    if (result.status === "rejected") { hadError = true; continue; }
+                    const value = result.value || {};
+                    if (value.failed) hadError = true;
+                    const clean = sanitizeLyricsRowsForTrack(value.rows || [], track);
+                    if (clean.length) return save(clean, true);
+                }
+                const lrclibPlain = sanitizeLyricsRowsForTrack(lrclibResult.plainRows || [], track);
+                if (lrclibPlain.length) return save(lrclibPlain, false);
+
+                const phaseTwoTasks = [];
+                if (validVideoId) {
+                    phaseTwoTasks.push(fetchLyricsRequest(makeUrl("/v1/plain",{v:videoId}), async response => {
+                        const ct = response.headers.get("content-type") || "";
+                        const data = ct.includes("application/json") ? await response.json() : {plain:await response.text()};
+                        return parsePlainLyrics(extractLiriqoPlainLyrics(data));
+                    }));
+                }
+                const candidates = [...new Set([search.title, ...(search.candidates || [])].filter(Boolean))];
+                for (const title of candidates) {
+                    phaseTwoTasks.push(fetchLyricsRequest(makeUrl("/v1/lyrics",{title, ...(search.artist ? {artist:search.artist}:{}), full:1}), async response => {
+                        const data = await response.json();
+                        return extractLiriqoTimedRows(data).length ? extractLiriqoTimedRows(data) : parsePlainLyrics(extractLiriqoPlainLyrics(data));
+                    }));
+                    phaseTwoTasks.push(fetchLyricsRequest(makeUrl("/v1/lyrics",{Q:[title,search.artist].filter(Boolean).join(" "),full:1}), async response => {
+                        const data = await response.json();
+                        return extractLiriqoTimedRows(data).length ? extractLiriqoTimedRows(data) : parsePlainLyrics(extractLiriqoPlainLyrics(data));
+                    }));
+                }
+                const artist = String(search.artist || "").trim();
+                const title = String(search.title || candidates[0] || "").trim();
+                if (artist && title) {
+                    const ovh = "https://api.lyrics.ovh/v1/" + encodeURIComponent(artist) + "/" + encodeURIComponent(title);
+                    phaseTwoTasks.push(fetchLyricsRequest(ovh, async response => {
+                        const data = await response.json();
+                        return parsePlainLyrics(data?.lyrics || "");
+                    }));
+                }
+                const phaseTwo = await Promise.allSettled(phaseTwoTasks);
+                for (const result of phaseTwo) {
+                    if (result.status === "rejected") { hadError = true; continue; }
+                    const value = result.value || {};
+                    if (value.failed) hadError = true;
+                    const clean = sanitizeLyricsRowsForTrack(value.rows || [], track);
+                    if (clean.length) return save(clean, false);
+                }
+                return save([], false, !hadError);
             })();
             lyricsInFlight.set(videoId, task);
             try { return await task; } finally { lyricsInFlight.delete(videoId); }
         }
 
-        async function fetchLyricsForTrack(track) {
-            const key = getLyricsTrackKey(track);
-            const targetVideoId = String(track?.videoId || "");
-            if (!key || lyricsFetchKey === key) return;
-            if (lyricsFetchController) lyricsFetchController.abort();
-            lyricsFetchKey = key;
-            lyricsTrackKey = key;
-            lyricsRows = [];
-            lyricsSynced = true;
-            lyricsActiveIndex = -1;
-            lyricsFetchController = new AbortController();
-            const signal = lyricsFetchController.signal;
-            const requestId = ++lyricsRequestId;
-            const isCurrentRequest = () => !signal.aborted
-                && requestId === lyricsRequestId
-                && lyricsTrackKey === key
-                && String(state.nowPlaying?.videoId || "") === targetVideoId;
-            const status = document.getElementById("lyrics-status");
-            const list = document.getElementById("lyrics-lines");
-            if (status) status.textContent = "กำลังค้นหาเนื้อเพลงจาก LiriQo…";
-            if (list) {
-                list.classList.remove("is-empty");
-                list.innerHTML = '<div class="lyrics-empty">กำลังค้นหาเนื้อเพลง…</div>';
-            }
 
-            const videoId = String(track?.videoId || "").trim();
-            const search = getLyricsSearchTerms(track);
-            try {
-                // Prefer LiriQo's normalized timed JSON (line/word timing) before any plain-text endpoint.
-                if (/^[A-Za-z0-9_-]{11}$/.test(videoId)) {
-                    try {
-                        const timedUrl = new URL("https://api.liriqo-alfarrizi.my.id/v1/lyrics");
-                        timedUrl.searchParams.set("v", videoId);
-                        timedUrl.searchParams.set("full", "1");
-                        const timedResponse = await fetch(timedUrl, { signal });
-                        if (timedResponse.ok) {
-                            const timedData = await timedResponse.json();
-                            const timedRows = sanitizeLyricsRowsForTrack(extractLiriqoTimedRows(timedData), track);
-                            if (timedRows.length && isCurrentRequest()) {
-                                lyricsRows = timedRows;
-                                lyricsSynced = true;
-                                renderLyricsRows();
-                                return;
-                            }
-                        }
-                    } catch (timedError) {
-                        if (timedError.name === "AbortError") throw timedError;
-                        console.warn("[TermQ] LiriQo normalized timed lookup failed; trying LRC:", timedError);
-                    }
-                }
 
-                // Second choice: line-synced LRC export for this exact YouTube video.
-                if (/^[A-Za-z0-9_-]{11}$/.test(videoId)) {
-                    try {
-                        const lrcUrl = new URL("https://api.liriqo-alfarrizi.my.id/v1/lrc");
-                        lrcUrl.searchParams.set("v", videoId);
-                        const lrcResponse = await fetch(lrcUrl, { signal });
-                        if (lrcResponse.ok) {
-                            const lrc = await lrcResponse.text();
-                            const syncedRows = sanitizeLyricsRowsForTrack(parseLrcLyrics(lrc), track);
-                            if (syncedRows.length) {
-                                if (!isCurrentRequest()) return;
-                                lyricsRows = syncedRows;
-                                lyricsSynced = true;
-                                renderLyricsRows();
-                                return;
-                            }
-                        }
-                    } catch (lrcError) {
-                        if (lrcError.name === "AbortError") throw lrcError;
-                        console.warn("[TermQ] LiriQo video-ID LRC lookup failed; trying title search:", lrcError);
-                    }
-                }
-
-                // Third choice: LRCLIB synced LRC, only after LiriQo's exact-video LRC failed.
-                const lrclibRows = sanitizeLyricsRowsForTrack(await fetchLrclibSyncedRows(search.title, search.artist, track?.duration, signal), track);
-                if (lrclibRows.length) {
-                    if (!isCurrentRequest()) return;
-                    lyricsRows = lrclibRows;
-                    lyricsSynced = true;
-                    renderLyricsRows();
-                    return;
-                }
-
-                // LiriQo provides a dedicated plain-text endpoint. Try it directly by
-                // YouTube video ID before metadata search; these rows are intentionally unsynced.
-                let plainRows = [];
-                if (/^[A-Za-z0-9_-]{11}$/.test(videoId)) {
-                    try {
-                        const plainUrl = new URL("https://api.liriqo-alfarrizi.my.id/v1/plain");
-                        plainUrl.searchParams.set("v", videoId);
-                        const plainResponse = await fetch(plainUrl, { signal });
-                        if (plainResponse.ok) {
-                            const contentType = plainResponse.headers.get("content-type") || "";
-                            const plainData = contentType.includes("application/json")
-                                ? await plainResponse.json()
-                                : { plain: await plainResponse.text() };
-                            plainRows = sanitizeLyricsRowsForTrack(parsePlainLyrics(extractLiriqoPlainLyrics(plainData)), track);
-                        }
-                    } catch (plainError) {
-                        if (plainError.name === "AbortError") throw plainError;
-                        console.warn("[TermQ] LiriQo plain endpoint failed; trying lyrics search:", plainError);
-                    }
-                    if (plainRows.length) {
-                        if (!isCurrentRequest()) return;
-                        lyricsRows = plainRows;
-                        lyricsSynced = false;
-                        renderLyricsRows();
-                        return;
-                    }
-                }
-
-                // If /plain has no result, ask LiriQo to resolve the YouTube video itself.
-                const lookupUrls = [];
-                if (/^[A-Za-z0-9_-]{11}$/.test(videoId)) {
-                    const byVideo = new URL("https://api.liriqo-alfarrizi.my.id/v1/lyrics");
-                    byVideo.searchParams.set("v", videoId);
-                    byVideo.searchParams.set("full", "1");
-                    lookupUrls.push(byVideo);
-                }
-
-                // If video resolution has no lyrics, retry with explicit metadata and a combined query.
-                const title = search.title || "";
-                const artist = search.artist || "";
-                if (title) {
-                    const byTitle = new URL("https://api.liriqo-alfarrizi.my.id/v1/lyrics");
-                    byTitle.searchParams.set("title", title);
-                    if (artist) byTitle.searchParams.set("artist", artist);
-                    if (Number(track?.duration) > 0) byTitle.searchParams.set("duration", String(Math.round(Number(track.duration))));
-                    byTitle.searchParams.set("full", "1");
-                    lookupUrls.push(byTitle);
-
-                    const byQuery = new URL("https://api.liriqo-alfarrizi.my.id/v1/lyrics");
-                    byQuery.searchParams.set("Q", [title, artist].filter(Boolean).join(" "));
-                    byQuery.searchParams.set("full", "1");
-                    lookupUrls.push(byQuery);
-                }
-
-                for (const lyricsUrl of lookupUrls) {
-                    if (!isCurrentRequest()) return;
-                    try {
-                        const lyricsResponse = await fetch(lyricsUrl, { signal });
-                        if (!lyricsResponse.ok) continue;
-                        const data = await lyricsResponse.json();
-                        if (data?.error) continue;
-                        const plain = extractLiriqoPlainLyrics(data);
-                        plainRows = sanitizeLyricsRowsForTrack(parsePlainLyrics(plain), track);
-                        if (plainRows.length) break;
-                    } catch (lookupError) {
-                        if (lookupError.name === "AbortError") throw lookupError;
-                        console.warn("[TermQ] LiriQo lyrics lookup failed; trying next query:", lyricsUrl.toString(), lookupError);
-                    }
-                }
-
-                if (!isCurrentRequest()) return;
-                if (plainRows.length) {
-                    lyricsRows = plainRows;
-                    lyricsSynced = false;
-                    renderLyricsRows();
-                    return;
-                }
-
-                if (status) status.textContent = "ไม่มีเนื้อเพลง";
-                if (list) {
-                    list.innerHTML = '<div class="lyrics-empty">ไม่มีเนื้อเพลง</div>';
-                    list.classList.add("is-empty");
-                }
-            } catch (error) {
-                if (error.name === "AbortError" || !isCurrentRequest()) return;
-                console.warn("[TermQ] LiriQo lyrics lookup failed:", error);
-                if (status) status.textContent = "ไม่มีเนื้อเพลง";
-                if (list) {
-                    list.innerHTML = '<div class="lyrics-empty">ไม่มีเนื้อเพลง</div>';
-                    list.classList.add("is-empty");
-                }
-            }
-        }
-
-                function setLyricsOpen(open, track = state.nowPlaying) {
+        function setLyricsOpen(open, track = state.nowPlaying) {
             lyricsOpen = Boolean(open);
             bindLyricsManualScrollGuard();
             const panel = document.getElementById("lyrics-panel");
