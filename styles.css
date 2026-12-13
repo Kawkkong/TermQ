@@ -4364,3 +4364,43 @@
     .lyrics-toggle { margin-top: 6px; }
     .lyrics-panel { margin-left: 11px; }
 }
+
+
+/* Cover-reactive color field: three dominant artwork colors blend smoothly. */
+@property --artwork-color-a {
+    syntax: "<color>";
+    inherits: true;
+    initial-value: #ff3d91;
+}
+@property --artwork-color-b {
+    syntax: "<color>";
+    inherits: true;
+    initial-value: #3c9dff;
+}
+@property --artwork-color-c {
+    syntax: "<color>";
+    inherits: true;
+    initial-value: #9635ff;
+}
+:root {
+    transition:
+        --artwork-color-a 1.8s cubic-bezier(.22,1,.36,1),
+        --artwork-color-b 1.8s cubic-bezier(.22,1,.36,1),
+        --artwork-color-c 1.8s cubic-bezier(.22,1,.36,1);
+}
+:root:not([data-theme="dark"]) .bg-backdrop::before {
+    background:
+        radial-gradient(ellipse 58% 52% at 12% 18%, color-mix(in srgb, var(--artwork-color-a) 68%, transparent), transparent 76%),
+        radial-gradient(ellipse 54% 56% at 88% 20%, color-mix(in srgb, var(--artwork-color-b) 64%, transparent), transparent 76%),
+        radial-gradient(ellipse 62% 54% at 70% 88%, color-mix(in srgb, var(--artwork-color-c) 66%, transparent), transparent 78%),
+        linear-gradient(125deg, color-mix(in srgb, var(--artwork-color-a) 22%, transparent), color-mix(in srgb, var(--artwork-color-b) 24%, transparent) 52%, color-mix(in srgb, var(--artwork-color-c) 24%, transparent)) !important;
+    background-size: 160% 160%, 160% 160%, 170% 170%, 200% 200% !important;
+}
+:root[data-theme="dark"] .bg-backdrop::before {
+    background:
+        radial-gradient(ellipse 58% 52% at 12% 18%, color-mix(in srgb, var(--artwork-color-a) 54%, transparent), transparent 76%),
+        radial-gradient(ellipse 54% 56% at 88% 20%, color-mix(in srgb, var(--artwork-color-b) 52%, transparent), transparent 76%),
+        radial-gradient(ellipse 62% 54% at 70% 88%, color-mix(in srgb, var(--artwork-color-c) 56%, transparent), transparent 78%),
+        linear-gradient(125deg, color-mix(in srgb, var(--artwork-color-a) 18%, transparent), color-mix(in srgb, var(--artwork-color-b) 20%, transparent) 52%, color-mix(in srgb, var(--artwork-color-c) 18%, transparent)) !important;
+    background-size: 160% 160%, 160% 160%, 170% 170%, 200% 200% !important;
+}
