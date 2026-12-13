@@ -10,17 +10,17 @@
     <script>
         // Firebase project configuration (apiKey และ appId อยู่ใน object นี้)
         window.TERMQ_FIREBASE_CONFIG = {
-            apiKey: "AIzaSyDAYFhUK9sszZvxfNy42txYseb0OF4OrJU",
+            apiKey: "",
             authDomain: "termq-party.firebaseapp.com",
             databaseURL: "https://termq-party-default-rtdb.asia-southeast1.firebasedatabase.app",
             projectId: "termq-party",
             storageBucket: "termq-party.firebasestorage.app",
             messagingSenderId: "806091431228",
-            appId: "1:806091431228:web:9dfca407cf76db38319239"
+            appId: ""
         };
 
         // ใส่ค่า YouTube Data API v3 Key ตรงบรรทัดที่ 21
-        window.TERMQ_YOUTUBE_API_KEY = "AIzaSyCBjWCUFdRGSO8Ks-MWcwGh8HB9Uw-PBRA";
+        window.TERMQ_YOUTUBE_API_KEY = "";
     </script>
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -36,9 +36,9 @@
         <div class="bg-music-aura"></div>
         <canvas class="termq-ambient-canvas" id="termq-ambient-canvas" aria-hidden="true"></canvas>
         <div class="termq-genre-fx" id="termq-genre-fx"></div>
-        <div class="bg-blob bg-blob-1"></div>
-        <div class="bg-blob bg-blob-2"></div>
-        <div class="bg-blob bg-blob-3"></div>
+        
+        
+        
     </div>
 
     <!-- Header -->
@@ -79,7 +79,7 @@
                         title="สลับโหมดมืด / สว่าง">☀️ สว่าง</button>
                     <button type="button" class="status-pill toggle-pill" id="perf-toggle-pill"
                         title="สลับโหมดปกติ (อะนิเมชันจัดเต็ม) / ประหยัดแบต">⚡ โหมดปกติ</button>
-                    <span class="status-pill quota-pill" id="quota-indicator">0 / 3 เพลง</span>
+                    <span class="status-pill quota-pill" id="quota-indicator">0 / 5 เพลง</span>
                 </div>
             </div>
 
@@ -247,11 +247,11 @@
                     </select>
                 </label>
             </div>
-            <div class="autodj-pool-summary" id="autodj-pool-summary">ระบบสุ่มแยกตามภาษาและแนวเพลง</div>
+            <div class="autodj-pool-summary" id="autodj-pool-summary" hidden></div>
             <div class="autodj-pool-quota" id="autodj-pool-quota" role="status" aria-live="polite" hidden></div>
             <form class="autodj-playlist-add" id="autodj-playlist-form">
                 <input id="autodj-playlist-input" type="text" inputmode="url" autocomplete="off"
-                    placeholder="วางลิงก์ YouTube Playlist หรือ Playlist ID">
+                    placeholder="วางลิ้งค์ที่นี่">
                 <button type="submit" class="btn btn-soft" id="autodj-playlist-add-btn">+ เพิ่มเพลย์ลิสต์</button>
             </form>
             <div class="autodj-custom-playlists" id="autodj-custom-playlists" aria-live="polite"></div>
@@ -287,7 +287,7 @@
                     </svg>
                 </div>
                 <h2 class="modal-title">ยินดีต้อนรับสู่ เติมQ!</h2>
-                <p class="welcome-sub">ใส่ชื่อเล่นก่อนเริ่มต่อคิวเพลง เพิ่มได้คนละ 3 เพลง และลบได้เฉพาะเพลงของตัวเองนะ
+                <p class="welcome-sub">ใส่ชื่อเล่นก่อนเริ่มต่อคิวเพลง เพิ่มได้คนละ 5 เพลง และลบได้เฉพาะเพลงของตัวเองนะ
                 </p>
             </div>
 
@@ -316,9 +316,9 @@
 
             <form class="form-stack" id="add-song-form" novalidate>
                 <div class="field">
-                    <label for="yt-url">วางลิงก์เพลง YouTube (ดึงชื่อเพลงอัตโนมัติ ฟรีไม่จำกัด)</label>
+                    <label for="yt-url">วางลิ้งค์ที่นี่</label>
                     <input type="text" id="yt-url" class="input"
-                        placeholder="https://youtu.be/... หรือ youtube.com/watch?v=..." required autocomplete="off">
+                        placeholder="วางลิ้งค์ที่นี่" required autocomplete="off">
                 </div>
 
                 <div class="preview-strip" id="yt-preview" hidden>
