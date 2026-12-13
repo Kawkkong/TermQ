@@ -4759,3 +4759,15 @@
     .bg-backdrop::before, .bg-music-aura { animation: none !important; }
     .np-added-row .np-actions-right { transition: none !important; }
 }
+
+/* Keep the softened radial field in both themes, overriding older artwork presets. */
+:root:not([data-theme="dark"]) .bg-backdrop::before {
+    background:
+        radial-gradient(ellipse 48% 42% at 14% 22%, color-mix(in srgb, var(--artwork-color-a, #9bbcff) 58%, transparent), transparent 70%),
+        radial-gradient(ellipse 46% 44% at 82% 18%, color-mix(in srgb, var(--artwork-color-b, #c2a6ff) 54%, transparent), transparent 70%),
+        radial-gradient(ellipse 50% 46% at 76% 82%, color-mix(in srgb, var(--artwork-color-c, #9de5d6) 50%, transparent), transparent 70%),
+        radial-gradient(ellipse 44% 42% at 18% 78%, color-mix(in srgb, var(--artwork-color-d, #f5c8d8) 46%, transparent), transparent 70%) !important;
+    filter: blur(58px) saturate(1.12) !important;
+}
+:root[data-perf="normal"] .bg-backdrop::before { filter: blur(58px) saturate(1.12) !important; }
+:root[data-perf="battery"] .bg-backdrop::before { filter: blur(46px) saturate(1.05) !important; }
