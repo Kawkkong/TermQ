@@ -3132,8 +3132,9 @@
         const SYNC_LOCKED_NORMAL_MS = IS_IOS_DEVICE ? 5000 : 2000;
         const SYNC_OWNER_MS = 1000;
         const SYNC_DEADBAND_SEC = IS_IOS_DEVICE ? 0.35 : 0.20;
-        const SYNC_HARD_SEEK_SEC = IS_IOS_DEVICE ? 4.0 : 2.25;
-        const HARD_SEEK_COOLDOWN_MS = IS_IOS_DEVICE ? 30000 : 12000;
+        // iOS WebKit/Chrome cannot reliably nudge playbackRate; correct meaningful drift with controlled seeks.
+        const SYNC_HARD_SEEK_SEC = IS_IOS_DEVICE ? 0.85 : 2.25;
+        const HARD_SEEK_COOLDOWN_MS = IS_IOS_DEVICE ? 8000 : 12000;
         const BURST_SETTLE_MS = 320;
         const OWNER_DRIFT_BROADCAST_SEC = 0.35;
 
@@ -5236,8 +5237,10 @@
                 mode = "checking"; label = "กำลังตรวจสอบ"; detail = "เครื่องเล่นยังไม่อยู่ในสถานะเล่น";
             } else if (absDriftSec > SYNC_HARD_SEEK_SEC) {
                 mode = "drifting"; label = "ไม่ตรง"; detail = `คลาดประมาณ ${(absDriftSec).toFixed(2)} วินาที`;
-            } else if (absDriftSec > SYNC_DEADBAND_SEC) {
-                mode = "nudging"; label = "กำลังปรับ"; detail = `คลาดประมาณ ${(absDriftSec).toFixed(2)} วินาที`;
+            } else if (absDriftSec > SYNC_DEADBAND_SEC && absDriftSec <= SYNC_HARD_SEEK_SEC) {
+                mode = "nudging"; label = "คลาดเล็กน้อย"; detail = `คลาดประมาณ ${(absDriftSec).toFixed(2)} วินาที ยังอยู่ในช่วงยอมรับได้`;
+            } else if (absDriftSec > SYNC_HARD_SEEK_SEC) {
+                mode = "drifting"; label = "กำลังแก้เวลา"; detail = `คลาดประมาณ ${(absDriftSec).toFixed(2)} วินาที กำลังเลื่อนกลับไปตำแหน่งกลาง`;
             } else {
                 mode = "ok"; label = "ตรงกัน"; detail = `คลาดประมาณ ${(absDriftSec).toFixed(2)} วินาที`;
             }
@@ -5467,6 +5470,7 @@
 
             if (absRawDrift > SYNC_HARD_SEEK_SEC
                 && nowPerf - lastHardSeekAt > HARD_SEEK_COOLDOWN_MS) {
+                // On iOS, correct drift above 0.85s every 8s; avoid playbackRate changes that cause stutter.
                 performAdaptiveHardSeek(targetSec);
             } else if (absRawDrift <= SYNC_DEADBAND_SEC) {
                 lockedStreakCount = Math.min(10, lockedStreakCount + 1);
