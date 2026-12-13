@@ -2958,6 +2958,23 @@
         .autodj-pool-info span, .autodj-pool-info small { color:var(--muted); font-size:10px; }
         .autodj-pool-loading { margin:auto; padding:28px 12px; text-align:center; color:var(--muted); font-size:13px; }
         .autodj-pool-open { padding:5px 9px; font-size:11px; white-space:nowrap; }
+        .autodj-pool-quota { padding:9px 11px; border:1px solid var(--card-stroke); border-radius:12px; color:var(--muted); background:var(--surface-input); font-size:11px; font-weight:750; }
+        .autodj-pool-quota.is-locked { color:var(--danger,#d94b63); border-color:color-mix(in srgb,var(--danger,#d94b63) 35%,var(--card-stroke)); }
+        .autodj-playlist-add { display:flex; gap:8px; width:100%; }
+        .autodj-playlist-add input { flex:1; min-width:0; padding:9px 11px; border:1px solid var(--card-stroke); border-radius:12px; color:var(--ink); background:var(--surface-input); font:inherit; font-size:11px; }
+        .autodj-playlist-add button { white-space:nowrap; }
+        .autodj-custom-playlists { display:flex; gap:6px; flex-wrap:wrap; max-height:76px; overflow:auto; }
+        .autodj-playlist-chip { display:inline-flex; align-items:center; gap:7px; padding:5px 8px; border:1px solid var(--card-stroke); border-radius:999px; background:var(--surface-input); color:var(--muted); font-size:10px; max-width:100%; }
+        .autodj-playlist-chip span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:220px; }
+        .autodj-playlist-chip button { border:0; background:transparent; color:var(--muted); cursor:pointer; font-size:14px; line-height:1; padding:0 2px; }
+        .termq-ambient-canvas { position:absolute; inset:0; z-index:1; width:100%; height:100%; pointer-events:none; opacity:.26; }
+        .bg-backdrop > .bg-music-aura, .bg-backdrop > .termq-genre-fx, .bg-backdrop > .bg-blob { z-index:2; }
+        .ambient-fx-fire .bg-music-aura { filter:saturate(1.15); }
+        .ambient-fx-leaves .bg-music-aura { filter:hue-rotate(-18deg) saturate(1.12); }
+        .ambient-fx-rain .bg-music-aura { filter:hue-rotate(32deg) saturate(.92); }
+        .ambient-fx-meadow .bg-music-aura { filter:hue-rotate(88deg) saturate(1.05); }
+        .ambient-fx-clouds .bg-music-aura { filter:hue-rotate(-34deg) saturate(1.04); }
+        @media (max-width:1024px), (pointer:coarse) { .termq-ambient-canvas { display:none !important; } .autodj-playlist-add { flex-wrap:wrap; } .autodj-playlist-add input { flex-basis:100%; } }
         @media (min-width:720px) { .autodj-pool-backdrop { align-items:center; } }
         @media (max-width:1024px), (pointer:coarse) {
             .autodj-pool-backdrop { -webkit-backdrop-filter:blur(6px); backdrop-filter:blur(6px); }
@@ -2974,6 +2991,7 @@
 <body>
     <div class="bg-backdrop" aria-hidden="true">
         <div class="bg-music-aura"></div>
+        <canvas class="termq-ambient-canvas" id="termq-ambient-canvas" aria-hidden="true"></canvas>
         <div class="termq-genre-fx" id="termq-genre-fx"></div>
         <div class="bg-blob bg-blob-1"></div>
         <div class="bg-blob bg-blob-2"></div>
@@ -3176,6 +3194,12 @@
                 </label>
             </div>
             <div class="autodj-pool-summary" id="autodj-pool-summary">ระบบสุ่มแยกตามภาษาและแนวเพลง</div>
+            <div class="autodj-pool-quota" id="autodj-pool-quota" role="status" aria-live="polite" hidden></div>
+            <form class="autodj-playlist-add" id="autodj-playlist-form">
+                <input id="autodj-playlist-input" type="text" inputmode="url" autocomplete="off" placeholder="วางลิงก์ YouTube Playlist หรือ Playlist ID">
+                <button type="submit" class="btn btn-soft" id="autodj-playlist-add-btn">+ เพิ่มเพลย์ลิสต์</button>
+            </form>
+            <div class="autodj-custom-playlists" id="autodj-custom-playlists" aria-live="polite"></div>
             <div class="autodj-pool-list" id="autodj-pool-list">
                 <div class="autodj-pool-loading">กำลังอ่านคลังเพลง…</div>
             </div>
@@ -3926,49 +3950,32 @@
             return `<div class="section-header-row np-heading-row" style="margin-bottom:0;">
                 <h2 class="section-header">กำลังเล่นอยู่</h2>
                 <div class="np-heading-actions">
-                    <select class="ambient-mode-select" id="ambient-mode-select" aria-label="รูปแบบแสงพื้นหลัง">
-                        <option value="auto" ${selectedAmbientFxMode === "auto" ? "selected" : ""}>อัตโนมัติ</option>
-                        <option value="pop" ${selectedAmbientFxMode === "pop" ? "selected" : ""}>Pop</option>
-                        <option value="rock" ${selectedAmbientFxMode === "rock" ? "selected" : ""}>Rock</option>
-                        <option value="chill" ${selectedAmbientFxMode === "chill" ? "selected" : ""}>Chill</option>
-                        <option value="dance" ${selectedAmbientFxMode === "dance" ? "selected" : ""}>Dance</option>
-                        <option value="lukthung" ${selectedAmbientFxMode === "lukthung" ? "selected" : ""}>ลูกทุ่ง</option>
-                    </select>
                     <button type="button" class="sync-indicator-btn" id="manual-sync-btn" title="กำลังตรวจสอบการซิงก์" aria-label="กำลังตรวจสอบการซิงก์">
                         <span class="sync-dot checking" id="sync-dot" aria-hidden="true"></span><span class="sr-only" id="sync-status">กำลังตรวจสอบ</span>
                     </button>
                 </div>
-            </div>`;
+            </div>`; 
         }
 
         function updateAmbientFxMode(track, profile) {
-            const root = document.documentElement;
-            const active = Boolean(isDesktopDevice && state.perfMode === "normal" && track && track.isPlaying);
-            root.classList.toggle("ambient-fx-active", active);
-            root.classList.remove("ambient-fx-pop", "ambient-fx-rock", "ambient-fx-rain", "ambient-fx-dance", "ambient-fx-bokeh");
-            if (active) {
-                const chosen = selectedAmbientFxMode === "auto"
-                    ? ((profile && profile.genre === "rock") ? "rock"
-                        : (profile && profile.genre === "chill") ? "chill"
-                        : (profile && (profile.genre === "dance" || profile.genre === "hiphop")) ? "dance"
-                        : (profile && profile.genre === "lukthung") ? "lukthung" : "pop")
-                    : selectedAmbientFxMode;
-                const modeClass = chosen === "rock" ? "ambient-fx-rock"
-                    : chosen === "chill" ? "ambient-fx-rain"
-                    : chosen === "dance" ? "ambient-fx-dance"
-                    : chosen === "lukthung" ? "ambient-fx-bokeh" : "ambient-fx-pop";
-                root.classList.add(modeClass);
-            }
-            const selector = document.getElementById("ambient-mode-select");
-            if (selector && selector.value !== selectedAmbientFxMode) selector.value = selectedAmbientFxMode;
-            const eq = document.getElementById("np-mini-eq");
-            if (eq) eq.classList.toggle("is-active", Boolean(track && track.isPlaying && state.perfMode === "normal"));
-        }
-
-        function setAmbientFxMode(mode) {
-            selectedAmbientFxMode = ["auto", "pop", "rock", "chill", "dance", "lukthung"].includes(mode) ? mode : "auto";
-            safeSetStorage("termq_ambient_fx", selectedAmbientFxMode);
-            updatePulseState();
+            const root=document.documentElement;
+            const active=Boolean(isDesktopDevice && state.perfMode==="normal" && track && track.isPlaying);
+            const genre=String(profile&&profile.genre||"").toLowerCase();
+            const title=String(track&&track.title||"").toLowerCase();
+            let mode="clouds";
+            if(/metal|hardcore|punk|rock/.test(genre+" "+title)) mode="fire";
+            else if(/indie|folk|lukthung|ลูกทุ่ง/.test(genre+" "+title)) mode="leaves";
+            else if(/sad|ballad|lofi|lo-fi|เศร้า/.test(genre+" "+title)) mode="rain";
+            else if(/chill|acoustic|relax|ambient/.test(genre+" "+title)) mode="meadow";
+            root.classList.toggle("ambient-fx-active",active);
+            root.classList.remove("ambient-fx-pop","ambient-fx-rock","ambient-fx-rain","ambient-fx-dance","ambient-fx-bokeh","ambient-fx-fire","ambient-fx-leaves","ambient-fx-meadow","ambient-fx-clouds");
+            if(active) root.classList.add("ambient-fx-"+mode);
+            const palettes={fire:["#ff8a3d","#e84b35","#ffc45c"],leaves:["#c8793d","#e4a84d","#8d6545"],rain:["#426fbd","#6878c9","#91b7d8"],meadow:["#319b70","#8abf70","#e5c879"],clouds:["#8b83d8","#e59cbe","#78b9df"]};
+            const colors=palettes[mode];
+            root.style.setProperty("--ambient-tint-a",colors[0]);root.style.setProperty("--ambient-tint-b",colors[1]);root.style.setProperty("--ambient-tint-c",colors[2]);
+            if(typeof setAmbientCanvasMode==="function") setAmbientCanvasMode(active?mode:"");
+            const eq=document.getElementById("np-mini-eq");
+            if(eq) eq.classList.toggle("is-active",Boolean(track&&track.isPlaying&&state.perfMode==="normal"));
         }
 
         function updatePulseState() {
