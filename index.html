@@ -4199,9 +4199,15 @@
         }
 
         function scheduleNextSyncTick() {
-            stopSyncLoop();
-            if (document.hidden && state.perfMode === "battery") return;
-            if (!state.nowPlaying || !state.nowPlaying.isPlaying || !ytPlayer || !ytPlayerReady) return;
+            if ((document.hidden && state.perfMode === "battery")
+                || !state.nowPlaying || !state.nowPlaying.isPlaying || !ytPlayer || !ytPlayerReady) {
+                stopSyncLoop();
+                return;
+            }
+
+            // Keep one pending timer. Repeated Firebase snapshots must not cancel and restart
+            // the loop before its next tick can run.
+            if (syncTimerId !== null) return;
 
             const lockedDelay = state.perfMode === "normal"
                 ? SYNC_LOCKED_NORMAL_MS
