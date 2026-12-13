@@ -3108,7 +3108,7 @@
         // ไม่เอาเพลงที่ระบุว่าเป็นเพลงสร้างด้วย AI หรือ AI cover
         const AUTO_DJ_AI_RE = /(\bai\s*(music|song|generated|cover)\b|\b(ai[- ]generated|generated\s+by\s+ai|made\s+with\s+ai)\b|\b(suno|udio|aiva)\b|\bai\s+cover\b|เพลง\s*ai|เอไอ|สร้างด้วย\s*ai|ปัญญาประดิษฐ์)/i;
         // ช่องที่ระบุว่ามีป้าย AI บน YouTube แต่ API ไม่ส่งป้ายดังกล่าวมาให้
-        const AUTO_DJ_AI_CHANNEL_BLOCK_RE = /\\bmeowx\\b/i;
+        const AUTO_DJ_AI_CHANNEL_BLOCK_RE = /meowx/i;
 
         // ตรวจจับว่าเป็นคอมพิวเตอร์หรือไม่ (คอมใช้โหมดปกติจัดเต็มโดยอัตโนมัติ, มือถือเริ่มที่ประหยัดแบต)
         const isAndroidDevice = /Android/i.test(navigator.userAgent || "");
@@ -4608,7 +4608,7 @@
             "Billkin official songs playlist",
             "Tattoo Colour official songs playlist"
         ];
-        const POPULAR_AUTODJ_POOL_KEY = "termq_popular_autodj_pool_v6";
+        const POPULAR_AUTODJ_POOL_KEY = "termq_popular_autodj_pool_v7";
         const POPULAR_AUTODJ_POOL_TTL_MS = 24 * 60 * 60 * 1000;
         const POPULAR_AUTODJ_POOL_LIMIT = 300;
         let popularAutoDjPoolPromise = null;
@@ -4715,15 +4715,15 @@
             }
         }
 
-        // Auto-DJ: ล็อกภาษา/แนวเพลง และกันซ้ำเฉพาะ 10 เพลงล่าสุดของห้อง
+        // Auto-DJ: ล็อกภาษา/แนวเพลง และกันซ้ำ 15 เพลงล่าสุดของห้อง
         async function pickAutoDjTrack(finishedTrack) {
             const profile = detectTrackProfile(finishedTrack.title, finishedTrack.channel);
             // state.history เรียงจากเก่าไปใหม่ตาม lastPlayedAt อยู่แล้ว
-            const lastTen = state.history.slice(-10).map((h) => h && h.videoId).filter(Boolean);
-            if (finishedTrack.videoId && !lastTen.includes(finishedTrack.videoId)) {
-                lastTen.push(finishedTrack.videoId);
+            const lastFifteen = state.history.slice(-15).map((h) => h && h.videoId).filter(Boolean);
+            if (finishedTrack.videoId && !lastFifteen.includes(finishedTrack.videoId)) {
+                lastFifteen.push(finishedTrack.videoId);
             }
-            const recentIds = new Set(lastTen.slice(-10));
+            const recentIds = new Set(lastFifteen.slice(-15));
             const pickRandom = (arr) => arr[Math.floor(Math.random() * arr.length)];
             // ล็อกภาษาให้ตรงกับเพลงที่เพิ่งจบ: เพลงไทยสุ่มไทย เพลงอังกฤษสุ่มอังกฤษ
             // คลังรวมเก็บหลายภาษาได้ แต่ห้ามสุ่มข้ามภาษา
