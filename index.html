@@ -4654,15 +4654,23 @@
                 finishedTrack.videoId
             ]);
             const pickRandom = (arr) => arr[Math.floor(Math.random() * arr.length)];
-            // เลือกจากคลังเพลงยอดนิยมที่เตรียมไว้ก่อน ไม่เรียก Search API ทุกครั้งที่เพลงจบ
+            // ล็อกภาษาให้ตรงกับเพลงที่เพิ่งจบ: เพลงไทยสุ่มไทย เพลงอังกฤษสุ่มอังกฤษ
+            // คลังรวมเก็บหลายภาษาได้ แต่ห้ามสุ่มข้ามภาษา
             let popularPool = await loadPopularAutoDjSongPool();
-            let popularFresh = popularPool.filter(isAllowedAutoDjTrack).filter((it) => !recentIds.has(it.videoId));
+            const sameLanguagePool = popularPool
+                .filter(isAllowedAutoDjTrack)
+                .filter((it) => detectTrackProfile(it.title, it.channel).lang === profile.lang);
+            const sameGenrePool = sameLanguagePool.filter((it) =>
+                detectTrackProfile(it.title, it.channel).genre === profile.genre
+            );
+            const popularCandidates = sameGenrePool.length ? sameGenrePool : sameLanguagePool;
+            const popularFresh = popularCandidates.filter((it) => !recentIds.has(it.videoId));
             if (popularFresh.length) {
                 return pickRandom(popularFresh);
             }
-            const popularRepeat = popularPool.filter(isAllowedAutoDjTrack).filter((it) => it.videoId !== finishedTrack.videoId);
+            const popularRepeat = popularCandidates.filter((it) => it.videoId !== finishedTrack.videoId);
             if (popularRepeat.length) {
-                console.warn("[TermQ] Popular song pool exhausted; cycling through the pool again.");
+                console.warn("[TermQ] Same-language popular pool exhausted; cycling within the same language.");
                 return pickRandom(popularRepeat);
             }
             const queries = buildAutoDjQueries(profile.lang, profile.genre, finishedTrack);
@@ -4723,7 +4731,9 @@
             if (freshCandidates.length) return pickRandom(freshCandidates);
 
             // Last resort: repeat a valid cached song rather than leave playback stuck.
-            const fallback = uniqueById(repeatPool);
+            const fallback = uniqueById(repeatPool).filter((it) =>
+                detectTrackProfile(it.title, it.channel).lang === profile.lang
+            );
             if (fallback.length) {
                 console.warn("[TermQ] Auto-DJ using repeat fallback; no fresh candidates were found.");
                 return pickRandom(fallback);
