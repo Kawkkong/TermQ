@@ -3688,7 +3688,6 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             if (!forceRecreate && ytPlayer && ytPlayerReady && typeof ytPlayer.loadVideoById === "function") {
                 resetSyncRuntime();
                 currentLoadedInstanceId = track.instanceId;
-            playerBufferingStallCount = 0;
                 playerBufferingStallCount = 0;
                 initialPrecisionSeekInstanceId = null; // loadVideoById accepts fractional startSeconds.
                 currentPlayerOwnerMode = ownerMode;
@@ -3726,6 +3725,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             // ถ้า player กำลังรอ onReady อยู่ ให้อัปเดต instanceId เป้าหมายแล้วให้ onReady โหลดเพลงล่าสุด
             if (!forceRecreate && ytPlayer && !ytPlayerReady) {
                 currentLoadedInstanceId = track.instanceId;
+                playerBufferingStallCount = 0;
                 currentPlayerOwnerMode = ownerMode;
                 return;
             }
@@ -3738,6 +3738,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             }
 
             currentLoadedInstanceId = track.instanceId;
+            playerBufferingStallCount = 0;
             currentPlayerOwnerMode = ownerMode;
             initialPrecisionSeekInstanceId = track.instanceId;
 
@@ -3769,7 +3770,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                         playerReadyWatchdogTimer = null;
                         playerReadyRecoveryAttempts = 0;
                         ytPlayerReady = true;
-                        if (IS_IOS_DEVICE && state.nowPlaying && state.nowPlaying.isPlaying) {
+                        if (IS_IOS_DEVICE && state.nowPlaying && state.nowPlaying.isPlaying
+                            && (state.isMuted || state.volume <= 0 || !audioUnlocked)) {
                             try { ytPlayer.mute(); } catch { }
                         } else {
                             applyVolumeToPlayer();
