@@ -1654,7 +1654,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 const playlistResults = await Promise.all(playlistIds.map(async (playlistId) => {
                     const collected = [];
                     let pageToken = "";
-                    for (let page = 0; page < 2; page++) {
+                    while (true) {
                         const url = new URL("https://www.googleapis.com/youtube/v3/playlistItems");
                         url.searchParams.set("part", "snippet");
                         url.searchParams.set("playlistId", playlistId);
