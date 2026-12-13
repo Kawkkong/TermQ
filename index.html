@@ -3245,6 +3245,8 @@
         let onlinePresenceCount = 0;
         let presenceInitialized = false;
         let playbackWatchdogId = null;
+        let autoDjRetryTimer = null;
+        let autoDjRetryAttempts = 0;
         let ytApiReady = false;
         let ytPlayer = null;
         let ytPlayerReady = false;
@@ -4895,7 +4897,34 @@
                             playStartedAt: null,
                             updatedAt: now
                         };
+                    } else {
+                        // Search can temporarily return no candidates (API quota/network/cache).
+                        // Keep the finished track as the transaction target and retry a few times.
+                        if (autoDjRetryTimer !== null) clearTimeout(autoDjRetryTimer);
+                        const retryInstanceId = finished.instanceId;
+                        autoDjRetryAttempts++;
+                        if (autoDjRetryAttempts <= 4) {
+                            autoDjRetryTimer = setTimeout(() => {
+                                autoDjRetryTimer = null;
+                                if (state.nowPlaying?.instanceId === retryInstanceId && db) {
+                                    advanceTrack(retryInstanceId);
+                                } else {
+                                    autoDjRetryAttempts = 0;
+                                }
+                            }, 8000);
+                            showKbToast("กำลังค้นหาเพลงสุ่มใหม่อีกครั้ง…");
+                        } else {
+                            autoDjRetryAttempts = 0;
+                            showKbToast("ยังหาเพลงสุ่มไม่เจอ ลองกดสุ่มอีกครั้ง");
+                        }
+                        return;
                     }
+                }
+
+                if (nextPayload?.isAutoDj) {
+                    autoDjRetryAttempts = 0;
+                    if (autoDjRetryTimer !== null) clearTimeout(autoDjRetryTimer);
+                    autoDjRetryTimer = null;
                 }
 
                 const tx = await runTransaction(ref(db, "room/nowPlaying"), (cur) => {
