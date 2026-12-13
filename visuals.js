@@ -8,6 +8,8 @@
     let ambientCanvasLastTime = 0;
     let ambientCanvasParticles = [];
     let ambientCanvasResizeHandler = null;
+    const isTabletDevice = /iPad/i.test(navigator.userAgent || "")
+        || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 
     function isFullscreenActive() {
         return Boolean(document.fullscreenElement || document.webkitFullscreenElement);
@@ -137,7 +139,7 @@
 
     function setAmbientCanvasMode(mode, state, isDesktopDevice) {
         const canvas = document.getElementById("termq-ambient-canvas");
-        if (!canvas || !isDesktopDevice || state.perfMode !== "normal" || !state.nowPlaying || !state.nowPlaying.isPlaying || !mode || isFullscreenActive()) {
+        if (!canvas || !(isDesktopDevice || isTabletDevice) || state.perfMode !== "normal" || !state.nowPlaying || !state.nowPlaying.isPlaying || !mode || isFullscreenActive()) {
             if (ambientCanvasFrame) cancelAnimationFrame(ambientCanvasFrame);
             ambientCanvasFrame = 0;
             ambientCanvasMode = "";
@@ -176,7 +178,7 @@
             aurora: ["rgba(255,80,170,.24)", "rgba(0,210,255,.22)"]
         };
         const colors = palettes[mode] || palettes.aurora;
-        const count = mode === "rain" ? 105 : mode === "leaves" ? 34 : mode === "fire" ? 50 : mode === "meadow" ? 40 : 34;
+        const count = mode === "rain" ? 105 : mode === "leaves" ? 34 : mode === "fire" ? 50 : mode === "meadow" ? 40 : (isTabletDevice ? 18 : 34);
 
         const seed = () => ({
             x: Math.random() * window.innerWidth,
@@ -294,7 +296,7 @@
 
     function updateAmbientFxMode(track, profile, state, isDesktopDevice) {
         const root = document.documentElement;
-        const active = Boolean(isDesktopDevice && state.perfMode === "normal" && track && track.isPlaying && !isFullscreenActive());
+        const active = Boolean((isDesktopDevice || isTabletDevice) && state.perfMode === "normal" && track && track.isPlaying && !isFullscreenActive());
         const genre = String((profile && profile.genre) || "").toLowerCase();
         const title = String((track && track.title) || "").toLowerCase();
         let mode = "aurora";
