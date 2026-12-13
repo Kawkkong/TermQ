@@ -2986,6 +2986,15 @@
             .autodj-pool-open, .autodj-pool-item button { touch-action:manipulation; }
         }
 
+            :root.ambient-fx-active .bg-backdrop::after {
+            content:"";position:absolute;inset:0;pointer-events:none;opacity:.11;
+            background:radial-gradient(ellipse at 18% 80%,var(--ambient-tint-a),transparent 48%),
+                       radial-gradient(ellipse at 82% 20%,var(--ambient-tint-b),transparent 46%),
+                       radial-gradient(ellipse at 52% 54%,var(--ambient-tint-c),transparent 58%);
+            transition:opacity 1.4s ease;
+        }
+        :root.ambient-fx-active .player-stage-wrap { box-shadow:0 0 24px color-mix(in srgb,var(--ambient-tint-a) 12%,transparent); }
+
     </style>
 </head>
 
@@ -4022,15 +4031,6 @@
             };
             ambientCanvasFrame=requestAnimationFrame(draw);
         }
-
-        :root.ambient-fx-active .bg-backdrop::after {
-            content:"";position:absolute;inset:0;pointer-events:none;opacity:.11;
-            background:radial-gradient(ellipse at 18% 80%,var(--ambient-tint-a),transparent 48%),
-                       radial-gradient(ellipse at 82% 20%,var(--ambient-tint-b),transparent 46%),
-                       radial-gradient(ellipse at 52% 54%,var(--ambient-tint-c),transparent 58%);
-            transition:opacity 1.4s ease;
-        }
-        :root.ambient-fx-active .player-stage-wrap { box-shadow:0 0 24px color-mix(in srgb,var(--ambient-tint-a) 12%,transparent); }
 
         function updatePulseState() {
             const wrap = document.getElementById("player-stage-wrap");
