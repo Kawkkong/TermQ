@@ -1225,6 +1225,12 @@
             display: flex; justify-content: space-between; color: var(--muted); font-size: 11px;
             font-weight: 800; font-variant-numeric: tabular-nums;
         }
+        .song-seek-shared-hint {
+            color: var(--pink, #ec4899);
+            font-size: 10px;
+            font-weight: 800;
+            text-align: center;
+        }
         .song-seek-slider {
             -webkit-appearance: none; appearance: none; width: 100%; height: 7px; border-radius: 99px;
             outline: none; cursor: pointer; touch-action: pan-y;
@@ -4639,7 +4645,12 @@
                 const elChip = document.getElementById("np-added-chip");
                 const elShield = document.getElementById("viewer-shield");
                 const elSkipSlot = document.getElementById("np-skip-slot");
+                const elSeekHint = document.getElementById("song-seek-shared-hint");
 
+                if (elSeekHint) {
+                    elSeekHint.textContent = isAutoDj ? "Auto-DJ • ทุกคนเลื่อนเวลาได้" : "";
+                    elSeekHint.hidden = !isAutoDj;
+                }
                 if (elTitle) elTitle.textContent = track.title || "";
                 if (elChannel) elChannel.textContent = track.channel || "YouTube";
                 if (elAvatar) elAvatar.textContent = initial;
@@ -4678,6 +4689,7 @@
         <div class="song-seek-control" aria-label="แถบเลื่อนเวลาเพลง">
           <div class="song-seek-times">
             <span id="song-seek-current">0:00</span>
+            <span id="song-seek-shared-hint" class="song-seek-shared-hint" ${isAutoDj ? "" : "hidden"}>${isAutoDj ? "Auto-DJ • ทุกคนเลื่อนเวลาได้" : ""}</span>
             <span id="song-seek-duration">--:--</span>
           </div>
           <input type="range" id="song-seek-slider" class="song-seek-slider" min="0" max="100" value="0" step="1" aria-label="เลือกช่วงเวลาเพลง">
