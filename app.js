@@ -713,6 +713,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         let lyricsRows = [];
         let lyricsFetchKey = "";
         let lyricsFetchController = null;
+        let lyricsRequestId = 0;
         let lyricsTicker = null;
         let lyricsActiveIndex = -1;
         let lyricsSynced = true;
@@ -824,7 +825,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             stopLyricsTicker();
             if (!lyricsOpen) return;
             updateLyricsHighlight(true);
-            lyricsTicker = setInterval(updateLyricsHighlight, 280);
+            lyricsTicker = setInterval(updateLyricsHighlight, 100);
         }
 
         function extractLiriqoPlainLyrics(data) {
@@ -885,6 +886,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             if (lyricsFetchController) lyricsFetchController.abort();
             lyricsFetchController = new AbortController();
             const signal = lyricsFetchController.signal;
+            const requestId = ++lyricsRequestId;
             const status = document.getElementById("lyrics-status");
             const list = document.getElementById("lyrics-lines");
             if (status) status.textContent = "กำลังค้นหาเนื้อเพลงจาก LiriQo…";
@@ -906,7 +908,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                             const lrc = await lrcResponse.text();
                             const syncedRows = parseLrcLyrics(lrc);
                             if (syncedRows.length) {
-                                if (signal.aborted || lyricsTrackKey !== key) return;
+                                if (signal.aborted || lyricsTrackKey !== key || lyricsRequestId !== requestId) return;
                                 lyricsRows = syncedRows;
                                 lyricsSynced = true;
                                 renderLyricsRows();
@@ -939,7 +941,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                         console.warn("[TermQ] LiriQo plain endpoint failed; trying lyrics search:", plainError);
                     }
                     if (plainRows.length) {
-                        if (signal.aborted || lyricsTrackKey !== key) return;
+                        if (signal.aborted || lyricsTrackKey !== key || lyricsRequestId !== requestId) return;
                         lyricsRows = plainRows;
                         lyricsSynced = false;
                         renderLyricsRows();
@@ -974,7 +976,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 }
 
                 for (const lyricsUrl of lookupUrls) {
-                    if (signal.aborted || lyricsTrackKey !== key) return;
+                    if (signal.aborted || lyricsTrackKey !== key || lyricsRequestId !== requestId) return;
                     try {
                         const lyricsResponse = await fetch(lyricsUrl, { signal });
                         if (!lyricsResponse.ok) continue;
@@ -989,7 +991,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     }
                 }
 
-                if (signal.aborted || lyricsTrackKey !== key) return;
+                if (signal.aborted || lyricsTrackKey !== key || lyricsRequestId !== requestId) return;
                 if (plainRows.length) {
                     lyricsRows = plainRows;
                     lyricsSynced = false;
@@ -1003,7 +1005,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     list.classList.add("is-empty");
                 }
             } catch (error) {
-                if (error.name === "AbortError" || lyricsTrackKey !== key) return;
+                if (error.name === "AbortError" || lyricsTrackKey !== key || lyricsRequestId !== requestId) return;
                 console.warn("[TermQ] LiriQo lyrics lookup failed:", error);
                 if (status) status.textContent = "ไม่มีเนื้อเพลง";
                 if (list) {
@@ -1034,6 +1036,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             if (!track) {
                 lyricsFetchKey = "";
                 lyricsTrackKey = "";
+                lyricsRequestId++;
                 lyricsRows = [];
                 lyricsActiveIndex = -1;
                 if (lyricsFetchController) lyricsFetchController.abort();
@@ -1049,6 +1052,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 if (lyricsFetchController) lyricsFetchController.abort();
                 lyricsTrackKey = key;
                 lyricsFetchKey = "";
+                lyricsRequestId++;
                 lyricsRows = [];
                 lyricsActiveIndex = -1;
                 const list = document.getElementById("lyrics-lines");
