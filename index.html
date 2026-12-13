@@ -529,6 +529,27 @@
         }
 
         /* Search Bar */
+        .yt-search-sticky {
+            position: sticky;
+            top: var(--termq-header-height, 64px);
+            z-index: 75;
+            background: var(--header-bg);
+            border-bottom: 1px solid var(--card-stroke);
+            box-shadow: 0 4px 14px rgba(139, 114, 190, 0.06);
+            isolation: isolate;
+        }
+
+        :root[data-perf="normal"] .yt-search-sticky {
+            backdrop-filter: blur(16px) saturate(135%);
+            -webkit-backdrop-filter: blur(16px) saturate(135%);
+        }
+
+        .yt-search-sticky-inner {
+            max-width: 1160px;
+            margin: 0 auto;
+            padding: 8px 16px;
+        }
+
         .yt-search-area {
             position: relative;
             display: flex;
@@ -1817,13 +1838,16 @@
             }
 
             .brand-bar {
-                flex: 0 0 auto;
+                flex: 1 1 auto;
+            }
+
+            .yt-search-sticky-inner {
+                display: flex;
+                justify-content: center;
             }
 
             .yt-search-area {
-                flex: 1 1 420px;
-                max-width: 520px;
-                margin: 0 auto;
+                max-width: 720px;
             }
 
             .modal-backdrop {
@@ -1902,6 +1926,11 @@
                 </div>
             </div>
 
+        </div>
+    </header>
+
+    <div class="yt-search-sticky" id="search-sticky">
+        <div class="yt-search-sticky-inner">
             <div class="yt-search-area" id="search-area">
                 <div class="yt-search-box">
                     <span class="yt-search-icon" aria-hidden="true">
@@ -1930,7 +1959,7 @@
                 </div>
             </div>
         </div>
-    </header>
+    </div>
 
     <div class="system-banner" id="system-banner" role="alert" hidden></div>
 
@@ -2112,6 +2141,7 @@
         const LONG_TRACK_TITLE_RE = /(\b\d+\s*(hr|hrs|hour|hours)\b|\bfull\s*album\b|\bplaylist\b|\bnonstop\b|\bnon-stop\b|\bcompilation\b|รวมเพลง|ฟังยาว|ต่อเนื่อง|ยาวๆ|ทั้งอัลบั้ม|เมดเลย์|medley)/i;
 
         // ตรวจจับว่าเป็นคอมพิวเตอร์หรือไม่ (คอมใช้โหมดปกติจัดเต็มโดยอัตโนมัติ, มือถือเริ่มที่ประหยัดแบต)
+        const isAndroidDevice = /Android/i.test(navigator.userAgent || "");
         const isDesktopDevice = (() => {
             try {
                 const finePointer = window.matchMedia && window.matchMedia("(hover: hover) and (pointer: fine)").matches;
@@ -2131,7 +2161,7 @@
         const SYNC_FAST_MS = 250;
         const SYNC_LOCKED_BATTERY_MS = 1200;
         const SYNC_LOCKED_NORMAL_MS = 450;
-        const SYNC_OWNER_MS = 1000;
+        const SYNC_OWNER_MS = 650;
         const SYNC_DEADBAND_SEC = 0.07;
         const SYNC_HARD_SEEK_SEC = 0.85;
         const HARD_SEEK_COOLDOWN_MS = 2200;
@@ -2590,8 +2620,31 @@
             return null;
         }
         function getThumbUrl(videoId) {
-            return `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
+            const connection = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+            const effectiveType = connection && connection.effectiveType;
+            const downlink = connection && Number(connection.downlink);
+            const saveData = Boolean(connection && connection.saveData);
+            const isSlow = saveData || effectiveType === "slow-2g" || effectiveType === "2g" || (downlink > 0 && downlink < 1.2);
+            const isMedium = effectiveType === "3g" || (downlink > 0 && downlink < 3);
+            const quality = isSlow ? "default" : (isMedium ? "mqdefault" : "hqdefault");
+            return `https://i.ytimg.com/vi/${videoId}/${quality}.jpg`;
         }
+
+        function refreshAdaptiveImages() {
+            document.querySelectorAll("img[data-video-id]").forEach((img) => {
+                const videoId = img.dataset.videoId;
+                if (videoId) {
+                    const nextSrc = getThumbUrl(videoId);
+                    if (img.src !== nextSrc) img.src = nextSrc;
+                }
+            });
+        }
+
+        const networkConnection = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+        if (networkConnection && typeof networkConnection.addEventListener === "function") {
+            networkConnection.addEventListener("change", refreshAdaptiveImages);
+        }
+        window.addEventListener("online", refreshAdaptiveImages);
         function parseIsoDurationToSec(iso) {
             if (!iso || typeof iso !== "string") return null;
             const m = iso.match(/^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/);
@@ -3677,7 +3730,7 @@
 
             const lockedDelay = (state.perfMode === "normal" || isDesktopDevice)
                 ? SYNC_LOCKED_NORMAL_MS
-                : SYNC_LOCKED_BATTERY_MS;
+                : (isAndroidDevice ? 500 : SYNC_LOCKED_BATTERY_MS);
 
             let delay = SYNC_FAST_MS;
             if (isCurrentTrackOwner(state.nowPlaying)) {
@@ -4170,7 +4223,7 @@
 
                 li.innerHTML = `
           <span class="queue-num">${idx + 1}</span>
-          <div class="queue-thumb"><img src="${getThumbUrl(track.videoId)}" alt="${escapeHtml(track.title)}" loading="lazy" decoding="async"></div>
+          <div class="queue-thumb"><img src="${getThumbUrl(track.videoId)}" data-video-id="${track.videoId}" alt="${escapeHtml(track.title)}" loading="lazy" decoding="async"></div>
           <div class="queue-info">
             <p class="queue-title">${escapeHtml(track.title)}</p>
             <p class="queue-channel">${escapeHtml(track.channel)}</p>
@@ -4360,7 +4413,7 @@
                 const li = document.createElement("li");
                 li.className = "search-row";
                 li.innerHTML = `
-          <div class="search-thumb"><img src="${getThumbUrl(item.videoId)}" alt="${escapeHtml(item.title)}" loading="lazy" decoding="async"></div>
+          <div class="search-thumb"><img src="${getThumbUrl(item.videoId)}" data-video-id="${item.videoId}" alt="${escapeHtml(item.title)}" loading="lazy" decoding="async"></div>
           <div class="search-info">
             <p class="search-title">${escapeHtml(item.title)}</p>
             <p class="search-meta">${escapeHtml(item.channel)}</p>
@@ -4711,6 +4764,19 @@
                 }
             }
         });
+
+        // Keep the identity/status strip pinned independently from the sticky music search bar.
+        const termqTopHeader = document.querySelector(".yt-header");
+        const updateTermqHeaderHeight = () => {
+            if (!termqTopHeader) return;
+            document.documentElement.style.setProperty("--termq-header-height", `${Math.ceil(termqTopHeader.getBoundingClientRect().height)}px`);
+        };
+        updateTermqHeaderHeight();
+        if (typeof ResizeObserver !== "undefined" && termqTopHeader) {
+            new ResizeObserver(updateTermqHeaderHeight).observe(termqTopHeader);
+        } else {
+            window.addEventListener("resize", updateTermqHeaderHeight, { passive: true });
+        }
 
         // Render initial UI
         renderNowPlaying(false);
