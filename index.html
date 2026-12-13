@@ -1874,6 +1874,13 @@
             }
         }
     
+        /* Search uses the rounded search-box focus treatment, not a rectangular input ring */
+        :root[data-perf="normal"] .yt-search-input:focus,
+        :root[data-perf="normal"] .yt-search-input:focus-visible {
+            outline: none !important;
+            box-shadow: none !important;
+        }
+
         /* Prevent Android/Chromium's default blue tap flash */
         :root {
             -webkit-tap-highlight-color: transparent;
