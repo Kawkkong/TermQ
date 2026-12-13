@@ -838,7 +838,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 const plain = typeof candidate === "string" ? candidate
                     : (candidate.plain || candidate.lyrics || candidate.text || candidate.content || "");
                 if (typeof plain === "string" && plain.trim()) {
-                    return plain.replace(/\\r/g, "").trim();
+                    return plain.replace(/\r/g, "").trim();
                 }
 
                 // Some providers return line-timed rows without a separate plain field.
@@ -847,7 +847,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     const lines = candidate.timed
                         .map((line) => String(line?.text || "").trim())
                         .filter(Boolean);
-                    if (lines.length) return lines.join("\\n");
+                    if (lines.length) return lines.join("\n");
                 }
             }
 
@@ -858,8 +858,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
 
         function parsePlainLyrics(plain) {
             return String(plain || "")
-                .replace(/\\r/g, "")
-                .split("\\n")
+                .replace(/\r/g, "")
+                .split("\n")
                 .map((text) => text.trim())
                 .filter(Boolean)
                 .map((text) => ({ text }));
