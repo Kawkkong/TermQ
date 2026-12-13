@@ -2899,7 +2899,6 @@
         @keyframes termqFxFloat { from { transform:translate3d(0,2%,0) scale(.98); } to { transform:translate3d(0,-2%,0) scale(1.025); } }
 
         @media (min-width:1025px) and (pointer:fine) {
-            .ambient-mode-select { max-width:116px; border:1px solid var(--card-stroke); border-radius:var(--radius-pill); padding:5px 8px; color:var(--muted); background:var(--surface-input); font:700 11px var(--font); }
             .watch-shell { max-width:1400px; }
             .yt-header-inner { max-width:1360px; }
             .chat-messages { min-height:300px; max-height:520px; }
@@ -2907,7 +2906,7 @@
             #yt-player-host iframe { inset:-1px !important; width:calc(100% + 2px) !important; height:calc(100% + 2px) !important; max-width:none !important; max-height:none !important; }
         }
         @media (max-width:1024px), (pointer:coarse) {
-            .ambient-mode-select, .termq-genre-fx { display:none !important; }
+            .termq-genre-fx { display:none !important; }
             .np-heading-actions { gap:6px; }
             .player-stage { isolation:isolate; overflow:hidden; -webkit-mask-image:-webkit-radial-gradient(white,black); }
             #yt-player-host { position:absolute !important; inset:0 !important; width:100% !important; height:100% !important; overflow:hidden !important; }
@@ -2968,6 +2967,8 @@
         .autodj-playlist-chip span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:220px; }
         .autodj-playlist-chip button { border:0; background:transparent; color:var(--muted); cursor:pointer; font-size:14px; line-height:1; padding:0 2px; }
         .termq-ambient-canvas { position:absolute; inset:0; z-index:1; width:100%; height:100%; pointer-events:none; opacity:.26; }
+        .player-transition-loading { position:absolute; inset:0; z-index:4; display:grid; place-items:center; color:rgba(255,255,255,.78); font-size:12px; font-weight:700; background:rgba(12,16,28,.12); pointer-events:none; }
+        .player-transition-loading[hidden] { display:none !important; }
         .bg-backdrop > .bg-music-aura, .bg-backdrop > .termq-genre-fx, .bg-backdrop > .bg-blob { z-index:2; }
         .ambient-fx-fire .bg-music-aura { filter:saturate(1.15); }
         .ambient-fx-leaves .bg-music-aura { filter:hue-rotate(-18deg) saturate(1.12); }
@@ -5989,12 +5990,8 @@
                 try { ytPlayer.playVideo(); } catch { }
             }
 
-            if (!audioUnlocked) {
-                scheduleUnmutePromptIfNeeded();
-            } else {
-                const tapOverlay = document.getElementById("tap-unmute-overlay");
-                if (tapOverlay && !tapOverlay.hidden) tapOverlay.hidden = true;
-            }
+            if (!audioUnlocked) {scheduleUnmutePromptIfNeeded();}
+            else {const tapOverlay=document.getElementById("tap-unmute-overlay");if(tapOverlay)tapOverlay.hidden=playerState===window.YT.PlayerState.PLAYING;}
 
             const nowPerf = performance.now();
 
@@ -6225,18 +6222,9 @@
             const track = state.nowPlaying;
             const hostEl = document.getElementById("yt-player-host");
 
-            if (!track || !hostEl) {
-                clearTimeout(unmuteCheckTimer);
-                resetSyncRuntime();
-                if (ytPlayer && typeof ytPlayer.destroy === "function") {
-                    ytPlayer.destroy();
-                    ytPlayer = null;
-                    ytPlayerReady = false;
-                    currentLoadedInstanceId = null;
-                    currentPlayerOwnerMode = null;
-                }
-                return;
-            }
+            if(!hostEl)return;
+            if(!track){clearTimeout(unmuteCheckTimer);resetSyncRuntime();if(ytPlayer&&ytPlayerReady){try{ytPlayer.pauseVideo();}catch{}}
+                const loading=document.getElementById("player-transition-loading");if(loading)loading.hidden=false;return;}
 
             const ownerMode = isCurrentTrackOwner(track);
             const startSec = Math.max(0, getTargetPlaybackSec(track));
@@ -6667,18 +6655,15 @@
             const track = state.nowPlaying;
 
             if (!track) {
-                clearTimeout(unmuteCheckTimer);
-                resetSyncRuntime();
-                currentLoadedInstanceId = null;
-                initialPrecisionSeekInstanceId = null;
-                currentPlayerOwnerMode = null;
-                if (ytPlayer && typeof ytPlayer.destroy === "function") {
-                    ytPlayer.destroy();
-                    ytPlayer = null;
-                    ytPlayerReady = false;
+                clearTimeout(unmuteCheckTimer);resetSyncRuntime();initialPrecisionSeekInstanceId=null;currentPlayerOwnerMode=null;
+                if(document.getElementById("yt-player-host")){
+                    updatePulseState();const titleEl=document.getElementById("np-title");if(titleEl)titleEl.textContent="กำลังรอเพลงถัดไป…";
+                    const loading=document.getElementById("player-transition-loading");if(loading)loading.hidden=false;
+                    const shield=document.getElementById("viewer-shield");if(shield)shield.hidden=true;return;
                 }
-                updatePulseState();
-                elNowPlaying.innerHTML = `
+                currentLoadedInstanceId=null;
+                if(ytPlayer&&typeof ytPlayer.destroy==="function"){ytPlayer.destroy();ytPlayer=null;ytPlayerReady=false;}
+                updatePulseState();elNowPlaying.innerHTML = `
           ${playerHeadingMarkup()}
           <div class="player-stage-wrap" id="player-stage-wrap">
             <div class="player-pulse-aura"></div>
@@ -6707,7 +6692,7 @@
                 : `โดย ${escapeHtml(track.addedBy)}${controllerMode ? " (คุณ)" : ""}`;
 
             // ถ้ามี #yt-player-host อยู่แล้ว และไม่ได้บังคับสร้างใหม่ ให้อัปเดต DOM เฉพาะจุดเพื่อรักษา iframe เดิมไว้ (เพลงใหม่เล่นต่อเองเลย)
-            if (!forceRebuild && document.getElementById("yt-player-host") && document.getElementById("np-title")) {
+            if (document.getElementById("yt-player-host") && document.getElementById("np-title")) {
                 const elTitle = document.getElementById("np-title");
                 const elChannel = document.getElementById("np-channel");
                 const elAvatar = document.getElementById("np-channel-avatar");
@@ -6720,6 +6705,7 @@
                 if (elSharedSeek) elSharedSeek.hidden = !(controllerMode || isAutoDj);
 
                 if (elTitle) elTitle.textContent = track.title || "";
+                const transitionLoading=document.getElementById("player-transition-loading");if(transitionLoading)transitionLoading.hidden=true;
                 if (elChannel) elChannel.textContent = track.channel || "YouTube";
                 if (elAvatar) elAvatar.textContent = initial;
                 if (elChip) {
@@ -6751,6 +6737,7 @@
           <div class="player-pulse-aura"></div>
           <div class="player-stage" id="player-stage">
             <div id="yt-player-host"></div>
+            <div class="player-transition-loading" id="player-transition-loading" hidden>กำลังโหลดเพลงถัดไป…</div>
             <div class="viewer-shield" id="viewer-shield" aria-hidden="true"></div>
             <button type="button" class="fs-exit-btn" id="fs-exit-btn">✕ ออกจากเต็มจอ</button>
             <div class="tap-unmute-overlay" id="tap-unmute-overlay" hidden>
@@ -7294,6 +7281,7 @@
         // Global Keyboard-Only Controller (Works with Thai/EN layout)
         // =========================================================
         document.addEventListener("keydown", (e) => {
+            if(elAutoDjPoolModal&&!elAutoDjPoolModal.hidden)return;
             audioUnlocked = true;
             if (e.ctrlKey || e.metaKey || e.altKey) return;
 
@@ -7536,8 +7524,10 @@
             const track = state.nowPlaying;
             if (track && ytPlayer && ytPlayerReady) {
                 lockedStreakCount = 0;
-                if (!isCurrentTrackOwner(track)) applyViewerSync(true);
-                else if (track.isPlaying) {
+                if (!isCurrentTrackOwner(track)) {
+                    const target=getTargetPlaybackSec(track),current=Number(ytPlayer.getCurrentTime())||0;
+                    applyViewerSync(Math.abs(current-target)>SYNC_SOFT_SEEK_SEC);
+                } else if (track.isPlaying) {
                     const playerState = typeof ytPlayer.getPlayerState === "function" ? ytPlayer.getPlayerState() : -1;
                     if (playerState !== window.YT.PlayerState.PLAYING
                         && playerState !== window.YT.PlayerState.BUFFERING) {
