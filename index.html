@@ -5044,7 +5044,7 @@
 
         function normalizeAutoDjShuffleState(current, poolIds) {
             const poolSet = new Set(poolIds);
-            const hasSavedCycle = Boolean(current && current.version === 1
+            const hasSavedCycle = Boolean(current && current.version === 2
                 && Array.isArray(current.bag) && Array.isArray(current.cyclePlayedIds));
             const previous = hasSavedCycle ? current : {};
             let cyclePlayedIds = Array.isArray(previous.cyclePlayedIds)
@@ -5072,7 +5072,7 @@
                 if (other > 0) [bag[0], bag[other]] = [bag[other], bag[0]];
             }
             return {
-                version: 1, poolIds, bag, cyclePlayedIds,
+                version: 2, poolIds, bag, cyclePlayedIds,
                 lastChannel: String(previous.lastChannel || ""),
                 lastVideoId: String(previous.lastVideoId || ""),
                 updatedAt: Number(previous.updatedAt || 0)
