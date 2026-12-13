@@ -870,7 +870,26 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 throw new Error("No lyrics");
             } catch (error) {
                 if (error.name === "AbortError" || lyricsTrackKey !== key) return;
-                if (status) status.textContent = "ยังไม่พบเนื้อเพลงแบบซิงค์สำหรับเพลงนี้";
+                // Secondary provider: plain lyrics only, never fabricate timestamps.
+                if (terms.artist) {
+                    try {
+                        const fallbackUrl = `https://api.lyrics.ovh/v1/${encodeURIComponent(terms.artist)}/${encodeURIComponent(terms.title)}`;
+                        const fallbackResponse = await fetch(fallbackUrl, { signal, headers: { "Accept": "application/json" } });
+                        if (fallbackResponse.ok) {
+                            const fallbackData = await fallbackResponse.json();
+                            if (fallbackData.lyrics && lyricsTrackKey === key) {
+                                lyricsRows = String(fallbackData.lyrics).split(/\\r?\\n/).map(text => text.trim()).filter(Boolean)
+                                    .map(text => ({ time: null, text }));
+                                lyricsSynced = false;
+                                renderLyricsRows();
+                                return;
+                            }
+                        }
+                    } catch (fallbackError) {
+                        if (fallbackError.name === "AbortError") return;
+                    }
+                }
+                if (status) status.textContent = "ยังไม่พบเนื้อเพลงสำหรับเพลงนี้";
                 if (list) list.innerHTML = '<div class="lyrics-empty">ไม่พบเนื้อเพลงที่ตรงกับเพลงนี้ ลองอีกครั้งเมื่อเปลี่ยนเพลง</div>';
             }
         }
