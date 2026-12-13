@@ -739,15 +739,18 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
 
         function bindLyricsManualScrollGuard() {
             if (lyricsScrollGuardBound) return;
-            const container = document.getElementById("lyrics-lines");
-            if (!container) return;
-            const pauseAutoScroll = () => { lyricsUserScrollUntil = performance.now() + 4000; };
-            container.addEventListener("wheel", pauseAutoScroll, { passive: true });
-            container.addEventListener("touchstart", pauseAutoScroll, { passive: true });
-            container.addEventListener("pointerdown", pauseAutoScroll, { passive: true });
-            container.addEventListener("scroll", () => {
-                if (performance.now() > lyricsProgrammaticScrollUntil) pauseAutoScroll();
-            }, { passive: true });
+            const isLyricsTarget = target => target instanceof Element && Boolean(target.closest("#lyrics-lines"));
+            const pauseAutoScroll = event => {
+                if (isLyricsTarget(event.target)) lyricsUserScrollUntil = performance.now() + 4000;
+            };
+            document.addEventListener("wheel", pauseAutoScroll, { passive: true, capture: true });
+            document.addEventListener("touchstart", pauseAutoScroll, { passive: true, capture: true });
+            document.addEventListener("pointerdown", pauseAutoScroll, { passive: true, capture: true });
+            document.addEventListener("scroll", event => {
+                if (isLyricsTarget(event.target) && performance.now() > lyricsProgrammaticScrollUntil) {
+                    lyricsUserScrollUntil = performance.now() + 4000;
+                }
+            }, { passive: true, capture: true });
             lyricsScrollGuardBound = true;
         }
 
