@@ -44,14 +44,14 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         // เครื่องที่เพิ่มเพลงเป็น Master; เครื่องอื่นตรวจเวลาเป็นช่วง ๆ และแก้เฉพาะเมื่อคลาดมาก
         const IS_IOS_DEVICE = /iPad|iPhone|iPod/i.test(navigator.userAgent || "")
             || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-        const SYNC_FAST_MS = IS_IOS_DEVICE ? 1100 : (isAndroidDevice ? 900 : 800);
+        const SYNC_FAST_MS = IS_IOS_DEVICE ? 1100 : (isAndroidDevice ? 900 : 750);
         const SYNC_LOCKED_BATTERY_MS = 2000;
         const SYNC_LOCKED_NORMAL_MS = 1600;
         const SYNC_OWNER_MS = 850;
         const SYNC_DEADBAND_SEC = (IS_IOS_DEVICE || isAndroidDevice) ? 0.20 : 0.16;
         const SYNC_HARD_SEEK_SEC = (IS_IOS_DEVICE || isAndroidDevice) ? 1.15 : 1.00;
         const SYNC_SOFT_SEEK_SEC = (IS_IOS_DEVICE || isAndroidDevice) ? 0.55 : 0.48;
-        const HARD_SEEK_COOLDOWN_MS = (IS_IOS_DEVICE || isAndroidDevice) ? 3800 : 3200;
+        const HARD_SEEK_COOLDOWN_MS = (IS_IOS_DEVICE || isAndroidDevice) ? 4000 : 3500;
         const BURST_SETTLE_MS = 260;
         const OWNER_DRIFT_BROADCAST_SEC = 0.35;
 
@@ -151,6 +151,27 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         let currentSearchItems = [];
         let selectedSearchIndex = -1;
 
+        // Realtime Per-Device Sync Offset (-2000ms to +2000ms) via Sync Dot Popover
+        const SYNC_OFFSET_STORAGE_KEY = "termq_sync_offset_ms";
+        let syncOffsetMs = (() => {
+            const raw = Number(safeGetStorage(SYNC_OFFSET_STORAGE_KEY));
+            return Number.isFinite(raw) ? Math.max(-2000, Math.min(2000, Math.round(raw))) : 0;
+        })();
+
+        function setRealtimeSyncOffsetMs(nextMs) {
+            syncOffsetMs = Math.max(-2000, Math.min(2000, Math.round(Number(nextMs || 0))));
+            safeSetStorage(SYNC_OFFSET_STORAGE_KEY, String(syncOffsetMs));
+            const valEl = document.getElementById("sync-popover-val");
+            const rangeEl = document.getElementById("sync-offset-range");
+            if (valEl) valEl.textContent = `${syncOffsetMs >= 0 ? "+" : ""}${syncOffsetMs} ms`;
+            if (rangeEl) rangeEl.value = String(syncOffsetMs);
+            if (state.nowPlaying && !isCurrentTrackOwner(state.nowPlaying) && ytPlayer && ytPlayerReady) {
+                lockedStreakCount = 0;
+                const target = getTargetPlaybackSec(state.nowPlaying);
+                try { ytPlayer.seekTo(Math.max(0, target), true); } catch { }
+            }
+        }
+
         // Monotonic Server Clock with 5-Sample Median Calibration
         let clockAnchorServerMs = Date.now();
         let clockAnchorPerfMs = performance.now();
@@ -204,7 +225,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         let lastSyncTitleMsBucket = -1;
         let driftSamples = [];
         let lastHardSeekAt = 0;
-        let adaptiveSeekLeadSec = IS_IOS_DEVICE ? 0.40 : (isAndroidDevice ? 0.35 : 0.20);
+        let adaptiveSeekLeadSec = IS_IOS_DEVICE ? 0.38 : (isAndroidDevice ? 0.32 : 0.18);
         let pendingSeekCheck = null;
         let adaptiveSeekCheckTimer = null;
         let initialPrecisionSeekInstanceId = null;
@@ -301,10 +322,11 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         function getTargetPlaybackSec(track) {
             if (!track) return 0;
             const base = Number(track.basePosition || 0);
+            const offsetSec = (syncOffsetMs || 0) / 1000;
             if (!track.isPlaying) return Math.max(0, base);
             const refTime = Number(track.updatedAt || track.startedAt || getServerNow());
             const elapsed = Math.max(0, (getServerNow() - refTime) / 1000);
-            return base + elapsed;
+            return Math.max(0, base + elapsed + offsetSec);
         }
 
         // Volume Control Helpers (Per-Device) — Apple-style SVG Icons
@@ -560,8 +582,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 return;
             }
             const safeCurrent = Math.max(0, Math.min(duration, current || 0));
-            slider.max = String(Math.floor(duration));
-            slider.value = String(Math.floor(safeCurrent));
+            slider.max = String(duration.toFixed(1));
+            slider.value = String(safeCurrent.toFixed(1));
             slider.disabled = false;
             currentLabel.textContent = formatTime(safeCurrent);
             durationLabel.textContent = formatTime(duration);
@@ -593,14 +615,49 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         }
 
                 function playerHeadingMarkup() {
+            const sign = syncOffsetMs >= 0 ? "+" : "";
             return `<div class="section-header-row np-heading-row" style="margin-bottom:0;">
                 <h2 class="section-header">กำลังเล่นอยู่</h2>
                 <div class="np-heading-actions">
-                    <button type="button" class="sync-indicator-btn" id="manual-sync-btn" title="สถานะการซิงก์อัตโนมัติ" aria-label="สถานะการซิงก์อัตโนมัติ">
+                    <button type="button" class="sync-indicator-btn" id="manual-sync-btn" title="คลิกเพื่อปรับเวลาซิงก์แบบ Realtime" aria-label="ปรับเวลาซิงก์">
                         <span class="sync-dot checking" id="sync-dot" aria-hidden="true"></span><span class="sr-only" id="sync-status">กำลังตรวจสอบ</span>
                     </button>
+                    <div class="sync-popover" id="sync-popover" hidden>
+                        <div class="sync-popover-head">
+                            <span>ปรับจูนซิงก์ Realtime</span>
+                            <span class="sync-popover-val" id="sync-popover-val">${sign}${syncOffsetMs} ms</span>
+                        </div>
+                        <input type="range" class="sync-offset-range" id="sync-offset-range" min="-2000" max="2000" step="25" value="${syncOffsetMs}" aria-label="ปรับเวลาซิงก์">
+                        <div class="sync-popover-btns">
+                            <button type="button" data-sync-delta="-250">-250</button>
+                            <button type="button" data-sync-delta="-50">-50</button>
+                            <button type="button" data-sync-reset="1">0</button>
+                            <button type="button" data-sync-delta="50">+50</button>
+                            <button type="button" data-sync-delta="250">+250</button>
+                        </div>
+                    </div>
                 </div>
             </div>`;
+        }
+
+        function bindSyncPopoverControls() {
+            const btn = document.getElementById("manual-sync-btn");
+            const pop = document.getElementById("sync-popover");
+            const range = document.getElementById("sync-offset-range");
+            if (!btn || !pop) return;
+            btn.addEventListener("click", (e) => {
+                e.stopPropagation();
+                pop.hidden = !pop.hidden;
+            });
+            pop.addEventListener("click", (e) => e.stopPropagation());
+            if (range) {
+                range.addEventListener("input", () => setRealtimeSyncOffsetMs(Number(range.value)));
+            }
+            pop.querySelectorAll("button[data-sync-delta]").forEach((b) => {
+                b.addEventListener("click", () => setRealtimeSyncOffsetMs(syncOffsetMs + Number(b.dataset.syncDelta)));
+            });
+            pop.querySelector("button[data-sync-reset]")?.addEventListener("click", () => setRealtimeSyncOffsetMs(0));
+            document.addEventListener("click", () => { if (pop && !pop.hidden) pop.hidden = true; });
         }
 
         function updatePulseState() {
@@ -1805,9 +1862,9 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         // Keep the language locked and exhaust its shared shuffle bag before repeating.
         async function pickAutoDjTrack(finishedTrack) {
             const profile = detectTrackProfile(finishedTrack.title, finishedTrack.channel);
-            const recent = state.history.slice(-30).map((item) => item && item.videoId).filter(Boolean);
+            const recent = state.history.slice(-50).map((item) => item && item.videoId).filter(Boolean);
             if (finishedTrack.videoId && !recent.includes(finishedTrack.videoId)) recent.push(finishedTrack.videoId);
-            const recentIds = new Set([...recent.slice(-30), ...sessionPlayedIds.slice(-30)]);
+            const recentIds = new Set([...recent.slice(-50), ...sessionPlayedIds.slice(-50)]);
             const popularPool = await Promise.race([
                 loadPopularAutoDjSongPool(),
                 new Promise(resolve => setTimeout(() => resolve([]), 12000))
@@ -2891,7 +2948,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 }
                 const loadOpts = {
                     videoId: track.videoId,
-                    startSeconds: startSec
+                    startSeconds: startSec > 1.5 ? Math.max(0, startSec + adaptiveSeekLeadSec) : Math.max(0, startSec)
                 };
                 if (state.videoQuality && state.videoQuality !== "default") {
                     loadOpts.suggestedQuality = state.videoQuality;
@@ -3008,8 +3065,14 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                                 && lastFollowerJoinSyncInstanceId !== state.nowPlaying.instanceId) {
                                 lastFollowerJoinSyncInstanceId = state.nowPlaying.instanceId;
                                 if (state.isMuted || state.volume <= 0) { try { ytPlayer.mute(); } catch { } }
-                                // Re-align once after each new song actually begins buffering/playing.
-                                applyViewerSync(true);
+                                // Fast intro sync: only seek if actual drift > 0.45s (prevents fullscreen double-buffer stutter!)
+                                const curPos = Number(ytPlayer.getCurrentTime()) || 0;
+                                const tgtPos = getTargetPlaybackSec(state.nowPlaying);
+                                if (Math.abs(curPos - tgtPos) > 0.45) {
+                                    applyViewerSync(true);
+                                } else {
+                                    updateSyncIndicator(Math.abs(curPos - tgtPos));
+                                }
                             }
                             clearTimeout(unmuteCheckTimer);
                             audioUnlocked = true;
@@ -3396,7 +3459,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             <span id="song-seek-current">0:00</span>
             <span id="song-seek-duration">--:--</span>
           </div>
-          <input type="range" class="song-seek-slider" id="song-seek-slider" min="0" max="100" step="1" value="0" aria-label="เลื่อนเวลาเพลง">
+          <input type="range" class="song-seek-slider" id="song-seek-slider" min="0" max="100" step="0.1" value="0" aria-label="เลื่อนเวลาเพลง">
         </div>
 
         <div class="np-meta-block">
@@ -3471,7 +3534,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
 
             document.getElementById("fullscreen-btn").addEventListener("click", togglePlayerFullscreen);
             document.getElementById("fs-exit-btn").addEventListener("click", togglePlayerFullscreen);
-            document.getElementById("manual-sync-btn").addEventListener("click", handleManualSync);
+            bindSyncPopoverControls();
 
             if (canSkip) {
                 document.getElementById("owner-skip-btn").addEventListener("click", () => advanceTrack(track.instanceId));
@@ -4193,6 +4256,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         window.addEventListener("pageshow", resyncAfterForegroundReturn, { passive: true });
         window.addEventListener("focus", resyncAfterForegroundReturn, { passive: true });
         window.addEventListener("online", resyncAfterForegroundReturn, { passive: true });
+        document.addEventListener("fullscreenchange", updatePulseState);
+        document.addEventListener("webkitfullscreenchange", updatePulseState);
 
         // เช็ครีเซ็ตแชทเที่ยงคืนแบบเบา ๆ ทุก 30 วินาที
         setInterval(() => {
