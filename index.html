@@ -341,6 +341,27 @@
             animation: none !important;
         }
 
+        /* Keep animated background effects still until music is actually playing. */
+        :root[data-perf="normal"] .bg-backdrop::before,
+        :root[data-perf="normal"] .bg-blob {
+            animation-play-state: paused !important;
+        }
+        :root[data-perf="normal"].music-playing .bg-backdrop::before,
+        :root[data-perf="normal"].music-playing .bg-blob {
+            animation-play-state: running !important;
+        }
+
+        /* Softer rainbow colors in the light theme. */
+        :root:not([data-theme="dark"]) .bg-backdrop::before {
+            opacity: .62;
+        }
+        :root:not([data-theme="dark"]) .bg-blob {
+            opacity: .34;
+        }
+        :root:not([data-theme="dark"]).music-playing .bg-blob {
+            opacity: .42;
+        }
+
         /* Battery mode restores the original plain theme background: no rainbow layers */
         :root[data-perf="battery"] .bg-backdrop::before {
             display: none !important;
@@ -3256,6 +3277,7 @@
             if (!track) {
                 if (wrap) wrap.classList.remove("is-pulsing");
                 if (aura) aura.classList.remove("is-active");
+                root.classList.remove("music-playing");
                 root.style.setProperty("--music-aura-opacity", "0");
                 return;
             }
@@ -3273,6 +3295,7 @@
             root.style.setProperty("--music-aura-c", `hsla(${(hue + 225) % 360}, 95%, 68%, 0.25)`);
 
             const active = state.perfMode === "normal" && Boolean(track.isPlaying);
+            root.classList.toggle("music-playing", active);
             root.style.setProperty("--music-aura-opacity", active ? "1" : "0");
             if (aura) aura.classList.toggle("is-active", active);
             if (wrap) wrap.classList.toggle("is-pulsing", active);
