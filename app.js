@@ -839,122 +839,43 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             const signal = lyricsFetchController.signal;
             const status = document.getElementById("lyrics-status");
             const list = document.getElementById("lyrics-lines");
-            if (status) status.textContent = "กำลังค้นหาเนื้อเพลงจากหลายแหล่ง…";
+            if (status) status.textContent = "กำลังค้นหาเนื้อเพลงจาก LiriQo…";
             if (list) list.innerHTML = '<div class="lyrics-empty">กำลังค้นหาเนื้อเพลง…</div>';
 
-            const terms = getLyricsSearchTerms(track);
-            if (!terms.title) {
-                if (status) status.textContent = "ไม่พบชื่อเพลงสำหรับค้นหา";
+            const videoId = String(track?.videoId || "").trim();
+            if (!/^[A-Za-z0-9_-]{11}$/.test(videoId)) {
+                if (status) status.textContent = "ไม่พบรหัสวิดีโอสำหรับค้นหาเนื้อเพลง";
+                if (list) list.innerHTML = '<div class="lyrics-empty">ไม่สามารถค้นหาเนื้อเพลงจากวิดีโอนี้ได้</div>';
                 return;
             }
 
             try {
-                // LiriQo resolves lyrics from the exact YouTube video ID first.
-                // Its /lrc endpoint returns normalized line timestamps; LRCLIB
-                // remains the fallback if the video has no usable timed lyrics.
-                const videoId = String(track?.videoId || "").trim();
-                if (/^[A-Za-z0-9_-]{11}$/.test(videoId)) {
-                    try {
-                        const url = new URL("https://api.liriqo-alfarrizi.my.id/v1/lrc");
-                        url.searchParams.set("v", videoId);
-                        const response = await fetch(url, {
-                            signal,
-                            headers: {
-                                "Accept": "text/plain",
-                                "X-Client-ID": termqClientId
-                            }
-                        });
-                        if (response.ok) {
-                            const lrc = await response.text();
-                            const rows = parseLrcLyrics(lrc);
-                            if (rows.length && !signal.aborted && lyricsTrackKey === key) {
-                                lyricsRows = rows;
-                                lyricsSynced = true;
-                                renderLyricsRows();
-                                return;
-                            }
-                        }
-                    } catch (error) {
-                        if (error.name === "AbortError") throw error;
-                        console.warn("[TermQ] LiriQo lookup failed; trying LRCLIB:", error);
+                const url = new URL("https://api.liriqo-alfarrizi.my.id/v1/lrc");
+                url.searchParams.set("v", videoId);
+                const response = await fetch(url, {
+                    signal,
+                    headers: {
+                        "Accept": "text/plain",
+                        "X-Client-ID": termqClientId
                     }
-                }
-
-                const queries = [...new Set([
-                    [terms.title, terms.artist].filter(Boolean).join(" "),
-                    terms.title,
-                    ...terms.candidates
-                ])].slice(0, 3);
-                const resultsById = new Map();
-                for (const q of queries) {
-                    const query = new URLSearchParams({ q });
-                    const response = await fetch(`https://lrclib.net/api/search?${query.toString()}`, {
-                        signal, headers: { "Accept": "application/json" }
-                    });
-                    if (!response.ok) continue;
-                    const results = await response.json();
-                    if (Array.isArray(results)) {
-                        results.forEach((item, index) => {
-                            const id = item.id || `${item.trackName || ""}|${item.artistName || ""}|${index}`;
-                            if (!resultsById.has(id)) resultsById.set(id, item);
-                        });
-                    }
-                    const current = [...resultsById.values()];
-                    const norm = value => String(value || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
-                    const wantedTitles = terms.candidates.map(norm);
-                    const matched = current.filter(item => wantedTitles.includes(norm(item.trackName)));
-                    if (matched.some(item => item.syncedLyrics || item.plainLyrics)) break;
-                }
-                if (signal.aborted || lyricsTrackKey !== key) return;
-                const normalized = value => String(value || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
-                const wantedTitles = terms.candidates.map(normalized);
-                const wantedArtists = terms.artistCandidates.map(normalized);
-                const ranked = [...resultsById.values()].sort((a, b) => {
-                    const score = item => (wantedTitles.includes(normalized(item.trackName)) ? 8 : 0)
-                        + (wantedArtists.some(name => name && normalized(item.artistName).includes(name)) ? 4 : 0)
-                        + (item.syncedLyrics ? 2 : 0)
-                        + (item.plainLyrics ? 1 : 0);
-                    return score(b) - score(a);
                 });
-                const timed = ranked.find(item => item.syncedLyrics && parseLrcLyrics(item.syncedLyrics).length);
-                if (timed) {
-                    lyricsRows = parseLrcLyrics(timed.syncedLyrics);
-                    lyricsSynced = true;
-                    renderLyricsRows();
-                    return;
-                }
-                const plain = ranked.find(item => item.plainLyrics);
-                if (plain) {
-                    lyricsRows = String(plain.plainLyrics).split(/\r?\n/).map(text => text.trim()).filter(Boolean)
-                        .map(text => ({ time: null, text }));
-                    lyricsSynced = false;
-                    renderLyricsRows();
-                    return;
+                if (!response.ok) {
+                    throw new Error(`LiriQo returned HTTP ${response.status}`);
                 }
 
-                // Lyrics.ovh is a final plain-text fallback.
-                const pairs = [];
-                for (const artist of terms.artistCandidates) {
-                    for (const title of terms.candidates) pairs.push([artist, title]);
-                }
-                for (const [artist, title] of pairs.slice(0, 3)) {
-                    const url = `https://api.lyrics.ovh/v1/${encodeURIComponent(artist)}/${encodeURIComponent(title)}`;
-                    const response = await fetch(url, { signal, headers: { "Accept": "application/json" } });
-                    if (!response.ok) continue;
-                    const data = await response.json();
-                    if (data.lyrics && lyricsTrackKey === key) {
-                        lyricsRows = String(data.lyrics).split(/\r?\n/).map(text => text.trim()).filter(Boolean)
-                            .map(text => ({ time: null, text }));
-                        lyricsSynced = false;
-                        renderLyricsRows();
-                        return;
-                    }
-                }
-                throw new Error("No lyrics");
+                const lrc = await response.text();
+                const rows = parseLrcLyrics(lrc);
+                if (!rows.length) throw new Error("LiriQo returned no usable LRC lyrics");
+                if (signal.aborted || lyricsTrackKey !== key) return;
+
+                lyricsRows = rows;
+                lyricsSynced = true;
+                renderLyricsRows();
             } catch (error) {
                 if (error.name === "AbortError" || lyricsTrackKey !== key) return;
-                if (status) status.textContent = "ยังไม่พบเนื้อเพลงสำหรับเพลงนี้";
-                if (list) list.innerHTML = '<div class="lyrics-empty">ไม่พบเนื้อเพลงที่ตรงกับเพลงนี้ ลองอีกครั้งเมื่อเปลี่ยนเพลง</div>';
+                console.warn("[TermQ] LiriQo lyrics lookup failed:", error);
+                if (status) status.textContent = "ไม่พบเนื้อเพลงจาก LiriQo";
+                if (list) list.innerHTML = '<div class="lyrics-empty">LiriQo ไม่พบเนื้อเพลงที่ตรงกับวิดีโอนี้</div>';
             }
         }
 
