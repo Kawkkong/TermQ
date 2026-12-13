@@ -1,4 +1,4 @@
-// TermQ v12 Visual Engine — Harmonious Aurora/Liquid Flow + PC Genre Canvas FX
+// TermQ v13 Visual Engine — Vivid High-Contrast Aurora + PC Genre FX (Zero Ovals, Auto-Pause in Fullscreen)
 (function () {
     const artworkPaletteCache = new Map();
     let artworkPaletteRequestId = 0;
@@ -9,14 +9,18 @@
     let ambientCanvasParticles = [];
     let ambientCanvasResizeHandler = null;
 
+    function isFullscreenActive() {
+        return Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+    }
+
     function fallbackArtworkPalette(track) {
         const key = String((track && (track.videoId || track.instanceId || track.title)) || "termq");
         let hue = 0;
         for (let i = 0; i < key.length; i++) hue = (hue * 31 + key.charCodeAt(i)) % 360;
         return [
-            `hsl(${hue} 68% 64%)`,
-            `hsl(${(hue + 42) % 360} 64% 62%)`,
-            `hsl(${(hue + 96) % 360} 66% 64%)`
+            `hsl(${hue} 88% 60%)`,
+            `hsl(${(hue + 135) % 360} 85% 58%)`,
+            `hsl(${(hue + 240) % 360} 86% 62%)`
         ];
     }
 
@@ -91,7 +95,7 @@
 
     function setAmbientCanvasMode(mode, state, isDesktopDevice) {
         const canvas = document.getElementById("termq-ambient-canvas");
-        if (!canvas || !isDesktopDevice || state.perfMode !== "normal" || !state.nowPlaying || !state.nowPlaying.isPlaying || !mode) {
+        if (!canvas || !isDesktopDevice || state.perfMode !== "normal" || !state.nowPlaying || !state.nowPlaying.isPlaying || !mode || isFullscreenActive()) {
             if (ambientCanvasFrame) cancelAnimationFrame(ambientCanvasFrame);
             ambientCanvasFrame = 0;
             ambientCanvasMode = "";
@@ -123,30 +127,30 @@
         window.addEventListener("resize", resize, { passive: true });
 
         const palettes = {
-            fire: ["rgba(245,110,45,.78)", "rgba(250,195,85,.72)"],
-            leaves: ["rgba(205,115,55,.72)", "rgba(232,175,78,.68)"],
-            rain: ["rgba(110,165,235,.55)", "rgba(170,205,245,.42)"],
-            meadow: ["rgba(85,190,120,.65)", "rgba(245,220,120,.75)"],
-            clouds: ["rgba(255,255,255,.32)", "rgba(210,195,245,.26)"]
+            fire: ["rgba(255,95,30,.85)", "rgba(255,205,70,.80)"],
+            leaves: ["rgba(225,105,40,.78)", "rgba(245,180,60,.74)"],
+            rain: ["rgba(95,165,255,.62)", "rgba(170,210,255,.46)"],
+            meadow: ["rgba(65,215,125,.72)", "rgba(255,225,105,.84)"],
+            aurora: ["rgba(255,80,170,.24)", "rgba(0,210,255,.22)"]
         };
-        const colors = palettes[mode] || palettes.clouds;
-        const count = mode === "rain" ? 105 : mode === "leaves" ? 34 : mode === "fire" ? 50 : mode === "meadow" ? 40 : 14;
+        const colors = palettes[mode] || palettes.aurora;
+        const count = mode === "rain" ? 105 : mode === "leaves" ? 34 : mode === "fire" ? 50 : mode === "meadow" ? 40 : 12;
 
         const seed = () => ({
             x: Math.random() * window.innerWidth,
             y: Math.random() * window.innerHeight,
-            vx: mode === "rain" ? -42 : mode === "leaves" ? (Math.random() - 0.3) * 30 : mode === "clouds" ? 10 + Math.random() * 14 : (Math.random() - 0.5) * 22,
-            vy: mode === "rain" ? 270 + Math.random() * 170 : mode === "leaves" ? 32 + Math.random() * 42 : mode === "fire" ? -(42 + Math.random() * 78) : mode === "clouds" ? 0 : -(12 + Math.random() * 22),
-            size: mode === "leaves" ? 7 + Math.random() * 7 : mode === "clouds" ? 42 + Math.random() * 52 : mode === "fire" ? 2 + Math.random() * 3.5 : 2 + Math.random() * 3,
+            vx: mode === "rain" ? -42 : mode === "leaves" ? (Math.random() - 0.3) * 30 : mode === "aurora" ? 14 + Math.random() * 18 : (Math.random() - 0.5) * 22,
+            vy: mode === "rain" ? 270 + Math.random() * 170 : mode === "leaves" ? 32 + Math.random() * 42 : mode === "fire" ? -(42 + Math.random() * 78) : mode === "aurora" ? 0 : -(12 + Math.random() * 22),
+            size: mode === "leaves" ? 7 + Math.random() * 7 : mode === "aurora" ? 140 + Math.random() * 180 : mode === "fire" ? 2 + Math.random() * 3.5 : 2 + Math.random() * 3,
             rot: Math.random() * 6.28,
             spin: (Math.random() - 0.5) * 1.6,
-            alpha: mode === "clouds" ? 0.14 + Math.random() * 0.16 : 0.32 + Math.random() * 0.42,
+            alpha: mode === "aurora" ? 0.14 + Math.random() * 0.14 : 0.34 + Math.random() * 0.44,
             colorIdx: Math.random() < 0.5 ? 0 : 1
         });
         for (let i = 0; i < count; i++) ambientCanvasParticles.push(seed());
 
         const draw = (time) => {
-            if (!ambientCanvasMode || document.hidden || state.perfMode !== "normal" || !state.nowPlaying || !state.nowPlaying.isPlaying) {
+            if (!ambientCanvasMode || document.hidden || isFullscreenActive() || state.perfMode !== "normal" || !state.nowPlaying || !state.nowPlaying.isPlaying) {
                 ambientCanvasFrame = 0;
                 return;
             }
@@ -157,20 +161,20 @@
             ctx.clearRect(0, 0, w, h);
 
             if (mode === "fire") {
-                const g = ctx.createLinearGradient(0, h, 0, h * 0.58);
-                g.addColorStop(0, "rgba(245,85,25,.22)");
-                g.addColorStop(0.5, "rgba(245,145,45,.08)");
-                g.addColorStop(1, "rgba(245,95,35,0)");
+                const g = ctx.createLinearGradient(0, h, 0, h * 0.56);
+                g.addColorStop(0, "rgba(255,80,20,.26)");
+                g.addColorStop(0.5, "rgba(255,145,35,.10)");
+                g.addColorStop(1, "rgba(255,95,35,0)");
                 ctx.fillStyle = g;
-                ctx.fillRect(0, h * 0.58, w, h * 0.42);
+                ctx.fillRect(0, h * 0.56, w, h * 0.44);
             }
             if (mode === "meadow") {
                 const mg = ctx.createLinearGradient(0, h, 0, h * 0.84);
-                mg.addColorStop(0, "rgba(35,130,75,.18)");
-                mg.addColorStop(1, "rgba(35,130,75,0)");
+                mg.addColorStop(0, "rgba(25,145,80,.22)");
+                mg.addColorStop(1, "rgba(25,145,80,0)");
                 ctx.fillStyle = mg;
                 ctx.fillRect(0, h * 0.84, w, h * 0.16);
-                ctx.strokeStyle = "rgba(85,180,110,.32)";
+                ctx.strokeStyle = "rgba(80,200,115,.36)";
                 ctx.lineWidth = 1.4;
                 for (let x = 0; x < w; x += 16) {
                     const sway = Math.sin(time * 0.0018 + x * 0.035) * 8;
@@ -193,9 +197,9 @@
                     if (p.x < -30) p.x = w + 30;
                     if (p.x > w + 30) p.x = -30;
                 } else if (mode === "fire") {
-                    if (p.y < h * 0.38) { p.y = h + Math.random() * 20; p.x = Math.random() * w; }
-                } else if (mode === "clouds") {
-                    if (p.x > w + p.size * 3) { p.x = -p.size * 3; p.y = Math.random() * h * 0.65; }
+                    if (p.y < h * 0.36) { p.y = h + Math.random() * 20; p.x = Math.random() * w; }
+                } else if (mode === "aurora") {
+                    if (p.x > w + p.size) { p.x = -p.size; p.y = Math.random() * h * 0.7; }
                 } else {
                     if (p.y < -20) { p.y = h + 20; p.x = Math.random() * w; }
                     if (p.x < -20) p.x = w + 20;
@@ -204,7 +208,7 @@
                 ctx.save();
                 ctx.globalAlpha = p.alpha;
                 ctx.translate(p.x, p.y);
-                ctx.rotate(mode === "clouds" || mode === "rain" ? 0 : p.rot);
+                ctx.rotate(mode === "aurora" || mode === "rain" ? 0 : p.rot);
                 ctx.fillStyle = colors[p.colorIdx];
                 if (mode === "rain") {
                     ctx.strokeStyle = colors[0];
@@ -215,16 +219,22 @@
                     ctx.stroke();
                 } else if (mode === "leaves") {
                     ctx.beginPath();
-                    ctx.ellipse(0, 0, p.size, p.size * 0.45, 0, 0, Math.PI * 2);
+                    ctx.moveTo(-p.size, 0);
+                    ctx.quadraticCurveTo(0, -p.size * 0.65, p.size, 0);
+                    ctx.quadraticCurveTo(0, p.size * 0.65, -p.size, 0);
                     ctx.fill();
                 } else if (mode === "fire" || mode === "meadow") {
                     ctx.beginPath();
                     ctx.arc(0, 0, p.size, 0, Math.PI * 2);
                     ctx.fill();
                 } else {
-                    ctx.beginPath();
-                    ctx.ellipse(0, 0, p.size * 2.2, p.size * 0.85, 0, 0, Math.PI * 2);
-                    ctx.fill();
+                    // Flowing aurora light ribbon (NO ovals!)
+                    const grad = ctx.createLinearGradient(-p.size, 0, p.size, 0);
+                    grad.addColorStop(0, "transparent");
+                    grad.addColorStop(0.5, colors[p.colorIdx]);
+                    grad.addColorStop(1, "transparent");
+                    ctx.fillStyle = grad;
+                    ctx.fillRect(-p.size, -18, p.size * 2, 36);
                 }
                 ctx.restore();
             }
@@ -235,10 +245,10 @@
 
     function updateAmbientFxMode(track, profile, state, isDesktopDevice) {
         const root = document.documentElement;
-        const active = Boolean(isDesktopDevice && state.perfMode === "normal" && track && track.isPlaying);
+        const active = Boolean(isDesktopDevice && state.perfMode === "normal" && track && track.isPlaying && !isFullscreenActive());
         const genre = String((profile && profile.genre) || "").toLowerCase();
         const title = String((track && track.title) || "").toLowerCase();
-        let mode = "clouds";
+        let mode = "aurora";
         if (/metal|hardcore|punk|rock/.test(genre + " " + title)) mode = "fire";
         else if (/indie|folk|lukthung|ลูกทุ่ง/.test(genre + " " + title)) mode = "leaves";
         else if (/sad|ballad|lofi|lo-fi|เศร้า/.test(genre + " " + title)) mode = "rain";
@@ -247,16 +257,16 @@
         root.classList.toggle("ambient-fx-active", active);
         root.classList.remove(
             "ambient-fx-pop", "ambient-fx-rock", "ambient-fx-rain", "ambient-fx-dance",
-            "ambient-fx-bokeh", "ambient-fx-fire", "ambient-fx-leaves", "ambient-fx-meadow", "ambient-fx-clouds"
+            "ambient-fx-bokeh", "ambient-fx-fire", "ambient-fx-leaves", "ambient-fx-meadow", "ambient-fx-clouds", "ambient-fx-aurora"
         );
         if (active) root.classList.add("ambient-fx-" + mode);
 
         const palettes = {
-            fire: ["#e87e42", "#d94f3d", "#ebb963"],
-            leaves: ["#bd7742", "#d6a054", "#8c6548"],
-            rain: ["#4c72b5", "#6979bd", "#8db0cf"],
-            meadow: ["#3a946e", "#82b36e", "#d6be7a"],
-            clouds: ["#8a82cf", "#d694b4", "#7bb2d6"]
+            fire: ["#ff6b2b", "#ff2e63", "#ffc93c"],
+            leaves: ["#e86a2c", "#f5b041", "#9b4dca"],
+            rain: ["#2563eb", "#06b6d4", "#8b5cf6"],
+            meadow: ["#10b981", "#38bdf8", "#facc15"],
+            aurora: ["#ff3e9d", "#00d2ff", "#8b5cf6"]
         };
         const colors = palettes[mode];
         root.style.setProperty("--ambient-tint-a", colors[0]);
@@ -269,7 +279,7 @@
         const track = state.nowPlaying;
         const root = document.documentElement;
         const aura = document.querySelector(".bg-music-aura");
-        if (!track) {
+        if (!track || isFullscreenActive()) {
             if (aura) aura.classList.remove("is-active");
             root.classList.remove("music-playing");
             root.style.setProperty("--music-aura-opacity", "0");
@@ -278,7 +288,7 @@
         }
         const profile = detectTrackProfile(track.title, track.channel);
         updateAmbientFxMode(track, profile, state, isDesktopDevice);
-        root.style.setProperty("--pulse-duration", "10s");
+        root.style.setProperty("--pulse-duration", "9s");
         root.style.setProperty("--pulse-c1", profile.pulseColors[0]);
         root.style.setProperty("--pulse-c2", profile.pulseColors[1]);
 
