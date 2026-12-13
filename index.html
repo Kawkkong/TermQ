@@ -3336,10 +3336,13 @@
             return Boolean(state.currentUser && track.addedBy === state.currentUser);
         }
 
-        // Auto-DJ uses the shared Firebase clock, but keeps one coordinator for track advancement.
+        // Auto-DJ can be advanced by any connected client. Firebase's instanceId
+        // transaction is the single-winner lock, so playback won't depend on the
+        // device that originally started the Auto-DJ session staying online.
         function isCurrentTrackAdvancer(track) {
             if (!track) return false;
-            if (track.isAutoDj || track.isCentralClock) {
+            if (track.isAutoDj) return true;
+            if (track.isCentralClock) {
                 const ownerId = track.playbackOwnerId || track.addedById || "";
                 return ownerId ? ownerId === termqClientId : false;
             }
@@ -5100,7 +5103,9 @@
                             channel: autoTrack.channel || "YouTube",
                             addedBy: "Auto-DJ",
                             isAutoDj: true,
-                            // Keep the original playback owner through the entire Auto-DJ chain.
+                            isCentralClock: true,
+                            // Keep the original playback owner as metadata; any connected
+                            // client may advance Auto-DJ through the Firebase transaction.
                             playbackOwnerId: finished.playbackOwnerId || finished.addedById || "",
                             isPlaying: true,
                             basePosition: 0,
@@ -5830,7 +5835,7 @@
 
             const ownerMode = isCurrentTrackOwner(track);
             const isAutoDj = Boolean(track.isAutoDj);
-            const canSkip = ownerMode;
+            const canSkip = ownerMode || isAutoDj;
             const initial = (track.channel || "Y").trim().charAt(0).toUpperCase();
 
             const skipBtnHtml = canSkip
@@ -6530,7 +6535,7 @@
                     showKbToast("ยังไม่มีเพลงที่กำลังเล่น");
                     return;
                 }
-                const canSkip = isCurrentTrackOwner(state.nowPlaying);
+                const canSkip = isCurrentTrackOwner(state.nowPlaying) || state.nowPlaying.isAutoDj;
                 if (canSkip) {
                     showKbToast("⏭ กำลังข้ามเพลง...");
                     advanceTrack(state.nowPlaying.instanceId);
