@@ -388,14 +388,7 @@
             }
         }
 
-        @keyframes pulseAuraBeat {
-
-            0%,
-            100% {
-                opacity: 0.42;
-                transform: scale(0.992);
-                filter: blur(22px);
-            }
+        
 
             45% {
                 opacity: 0.92;
@@ -1121,22 +1114,9 @@
             min-width: 0;
         }
 
-        .player-pulse-aura {
-            display: none;
-            position: absolute;
-            inset: -6px;
-            z-index: 0;
-            border-radius: 24px;
-            background: radial-gradient(circle at 28% 35%, var(--pulse-c1), transparent 62%),
-                radial-gradient(circle at 75% 68%, var(--pulse-c2), transparent 62%);
-            pointer-events: none;
-            will-change: transform, opacity;
-        }
+        
 
-        :root[data-perf="normal"] .player-stage-wrap.is-pulsing .player-pulse-aura {
-            display: block;
-            animation: pulseAuraBeat var(--pulse-duration) ease-in-out infinite;
-        }
+        :root[data-perf="normal"] .player-stage-wrap.is-pulsing 
 
         .player-stage {
             position: relative;
@@ -2764,10 +2744,7 @@
             :root[data-perf="normal"] .bg-blob,
             :root[data-perf="normal"] .bg-music-aura,
             :root[data-perf="normal"] .bg-music-aura.is-active,
-            :root[data-perf="normal"] .player-pulse-aura {
-                animation: none !important;
-                will-change: auto !important;
-            }
+            :root[data-perf="normal"] 
             :root[data-perf="normal"] .bg-backdrop::before { filter: none !important; }
             :root[data-perf="normal"] .bg-blob {
                 filter: blur(18px) saturate(1.08) !important;
