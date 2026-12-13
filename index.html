@@ -2267,7 +2267,7 @@
 
         // Adaptive Precision Sync Constants
         const SYNC_FAST_MS = 250;
-        const SYNC_LOCKED_BATTERY_MS = 1200;
+        const SYNC_LOCKED_BATTERY_MS = 500;
         const SYNC_LOCKED_NORMAL_MS = 250;
         const SYNC_OWNER_MS = 500;
         const SYNC_DEADBAND_SEC = 0.07;
@@ -3856,9 +3856,9 @@
             if (document.hidden && state.perfMode === "battery") return;
             if (!state.nowPlaying || !state.nowPlaying.isPlaying || !ytPlayer || !ytPlayerReady) return;
 
-            const lockedDelay = (state.perfMode === "normal" || isDesktopDevice)
+            const lockedDelay = state.perfMode === "normal"
                 ? SYNC_LOCKED_NORMAL_MS
-                : (isAndroidDevice ? 500 : SYNC_LOCKED_BATTERY_MS);
+                : SYNC_LOCKED_BATTERY_MS;
 
             let delay = SYNC_FAST_MS;
             if (isCurrentTrackOwner(state.nowPlaying)) {
@@ -4976,6 +4976,19 @@
             });
 
             subscribeTodayChat();
+
+            // Recover immediately after Firebase reconnects (mobile network changes / sleep-wake).
+            onValue(ref(db, ".info/connected"), (snap) => {
+                if (snap.val() !== true) {
+                    stopSyncLoop();
+                    return;
+                }
+                if (state.nowPlaying && ytPlayer && ytPlayerReady) {
+                    lockedStreakCount = 0;
+                    if (!isCurrentTrackOwner(state.nowPlaying)) applyViewerSync(true);
+                    scheduleNextSyncTick();
+                }
+            });
 
             onValue(ref(db, "room/nowPlaying"), (snap) => {
                 const previous = state.nowPlaying;
