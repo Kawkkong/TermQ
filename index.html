@@ -3221,6 +3221,8 @@
         let audioUnlocked = false;
         // A fresh visitor must explicitly join playback once; after joining, track changes stay automatic.
         let listenerPlaybackEnabled = false;
+        let serverClockReady = false;
+        let joinPlaybackInProgress = false;
         let sessionPlayedIds = [];
         let unmuteCheckTimer = null;
 
@@ -5260,6 +5262,79 @@
             }, 1100);
         }
 
+        async function alignAndJoinPlayback() {
+            const btn = document.getElementById("tap-unmute-btn");
+            const overlay = document.getElementById("tap-unmute-overlay");
+            if (joinPlaybackInProgress) return;
+            if (!ytPlayer || !ytPlayerReady || !state.nowPlaying || !state.nowPlaying.isPlaying) {
+                showKbToast("ยังไม่มีเพลงที่กำลังเล่น");
+                return;
+            }
+            if (!serverClockReady) {
+                showKbToast("กำลังปรับเทียบนาฬิกากับระบบกลาง กรุณารอสักครู่");
+                return;
+            }
+            joinPlaybackInProgress = true;
+            if (btn) { btn.disabled = true; btn.textContent = "กำลังปรับเวลาให้ตรงกัน…"; }
+            const startedAt = performance.now();
+            let stableChecks = 0;
+            let lastSeekTarget = -1;
+            const toleranceSec = 0.28;
+            try {
+                while (performance.now() - startedAt < 12000) {
+                    const track = state.nowPlaying;
+                    if (!track || !track.isPlaying || !ytPlayer || !ytPlayerReady) break;
+                    const targetSec = Math.max(0, getTargetPlaybackSec(track));
+                    const currentSec = Number(ytPlayer.getCurrentTime()) || 0;
+                    const drift = currentSec - targetSec;
+                    const playerState = ytPlayer.getPlayerState();
+                    if (Math.abs(drift) > toleranceSec) {
+                        stableChecks = 0;
+                        if (Math.abs(targetSec - lastSeekTarget) > 0.18 || Math.abs(drift) > 0.75) {
+                            ytPlayer.seekTo(targetSec, true);
+                            lastSeekTarget = targetSec;
+                        }
+                    } else if (playerState !== window.YT.PlayerState.PLAYING
+                        && playerState !== window.YT.PlayerState.BUFFERING) {
+                        stableChecks++;
+                        if (stableChecks >= 3) {
+                            const finalTarget = Math.max(0, getTargetPlaybackSec(state.nowPlaying));
+                            const finalDrift = (Number(ytPlayer.getCurrentTime()) || 0) - finalTarget;
+                            if (Math.abs(finalDrift) <= toleranceSec) {
+                                listenerPlaybackEnabled = true;
+                                audioUnlocked = true;
+                                applyVolumeToPlayer();
+                                ytPlayer.playVideo();
+                                if (overlay) overlay.hidden = true;
+                                if (btn) btn.textContent = "▶️ กดเพื่อฟังพร้อมซิงก์";
+                                scheduleNextSyncTick();
+                                return;
+                            }
+                            stableChecks = 0;
+                            lastSeekTarget = -1;
+                        }
+                    } else if (playerState === window.YT.PlayerState.PLAYING) {
+                        ytPlayer.pauseVideo();
+                        stableChecks = 0;
+                        lastSeekTarget = -1;
+                    }
+                    updateSyncIndicator(Math.abs(drift));
+                    await new Promise(resolve => setTimeout(resolve, 120));
+                }
+                showKbToast("ซิงก์ยังไม่เสถียร ลองกดฟังอีกครั้ง");
+            } catch (err) {
+                console.warn("[TermQ] Pre-play alignment failed:", err);
+                showKbToast("ปรับเวลาไม่สำเร็จ กรุณาลองอีกครั้ง");
+            } finally {
+                joinPlaybackInProgress = false;
+                if (btn) {
+                    btn.disabled = false;
+                    btn.textContent = "▶️ กดเพื่อฟังพร้อมซิงก์";
+                }
+                if (overlay) overlay.hidden = true;
+            }
+        }
+
         function applyViewerSync(forceSeek) {
             if (!ytPlayer || !ytPlayerReady || !state.nowPlaying) return;
             const track = state.nowPlaying;
@@ -5892,19 +5967,11 @@
             }
 
             document.getElementById("tap-unmute-btn").addEventListener("click", () => {
-                listenerPlaybackEnabled = true;
-                audioUnlocked = true;
                 clearTimeout(unmuteCheckTimer);
                 if (state.isMuted || state.volume === 0) {
                     setDeviceVolume(state.volume > 0 ? state.volume : 80, false);
                 }
-                if (ytPlayer && ytPlayerReady) {
-                    applyVolumeToPlayer();
-                    applyViewerSync(true);
-                    ytPlayer.playVideo();
-                    scheduleNextSyncTick();
-                }
-                document.getElementById("tap-unmute-overlay").hidden = true;
+                alignAndJoinPlayback();
             });
 
             updatePulseState();
@@ -6327,24 +6394,6 @@
             }
         });
 
-        // ปลดล็อกเสียงอัตโนมัติเมื่อผู้ใช้คลิกครั้งแรกในหน้าเว็บ
-        document.addEventListener("pointerdown", () => {
-            if (!audioUnlocked) {
-                audioUnlocked = true;
-                clearTimeout(unmuteCheckTimer);
-                const tapOverlay = document.getElementById("tap-unmute-overlay");
-                if (tapOverlay && !tapOverlay.hidden) {
-                    tapOverlay.hidden = true;
-                    if (ytPlayer && ytPlayerReady) {
-                        applyVolumeToPlayer();
-                        if (state.nowPlaying && state.nowPlaying.isPlaying) {
-                            try { ytPlayer.playVideo(); } catch { }
-                        }
-                    }
-                }
-            }
-        }, { passive: true });
-
         // =========================================================
         // Global Keyboard-Only Controller (Works with Thai/EN layout)
         // =========================================================
@@ -6604,6 +6653,7 @@
 
             onValue(ref(db, ".info/serverTimeOffset"), (snap) => {
                 updateServerClockOffset(snap.val());
+                serverClockReady = true;
                 subscribeTodayChat();
                 if (state.nowPlaying && !isCurrentTrackOwner(state.nowPlaying)) {
                     lockedStreakCount = 0;
