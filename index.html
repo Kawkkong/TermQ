@@ -2268,8 +2268,8 @@
         // Adaptive Precision Sync Constants
         const SYNC_FAST_MS = 250;
         const SYNC_LOCKED_BATTERY_MS = 1200;
-        const SYNC_LOCKED_NORMAL_MS = 450;
-        const SYNC_OWNER_MS = 650;
+        const SYNC_LOCKED_NORMAL_MS = 250;
+        const SYNC_OWNER_MS = 500;
         const SYNC_DEADBAND_SEC = 0.07;
         const SYNC_HARD_SEEK_SEC = 0.85;
         const HARD_SEEK_COOLDOWN_MS = 2200;
@@ -2295,6 +2295,23 @@
         function safeSetStorage(key, val) {
             try { localStorage.setItem(key, val); } catch { }
         }
+
+        // Stable per-browser identity: usernames are display names and may be duplicated.
+        function getTermQClientId() {
+            let id = safeGetStorage("termq_client_id");
+            if (!id) {
+                try {
+                    id = typeof crypto !== "undefined" && crypto.randomUUID
+                        ? crypto.randomUUID()
+                        : "client_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 12);
+                } catch {
+                    id = "client_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 12);
+                }
+                safeSetStorage("termq_client_id", id);
+            }
+            return id;
+        }
+        const termqClientId = getTermQClientId();
 
         const savedVolRaw = Number(safeGetStorage("termq_volume"));
         const initialVol = Number.isFinite(savedVolRaw) && safeGetStorage("termq_volume") !== ""
@@ -2422,8 +2439,9 @@
         }
 
         function isCurrentTrackOwner(track) {
-            if (!track) return false;
-            if (track.isAutoDj) return false;
+            if (!track || track.isAutoDj) return false;
+            // New tracks use a stable device ID; fall back to name only for older room data.
+            if (track.addedById) return track.addedById === termqClientId;
             return Boolean(state.currentUser && track.addedBy === state.currentUser);
         }
 
@@ -3575,6 +3593,7 @@
                 title: trackInfo.title,
                 channel: trackInfo.channel || "YouTube",
                 addedBy: state.currentUser,
+                addedById: termqClientId,
                 addedAt: now,
                 isAutoDj: false
             };
@@ -3621,6 +3640,7 @@
                         title: next.title,
                         channel: next.channel,
                         addedBy: next.addedBy,
+                        addedById: next.addedById || "",
                         isAutoDj: false,
                         isPlaying: true,
                         basePosition: 0,
@@ -3852,25 +3872,32 @@
 
         function runAdaptiveSyncTick() {
             syncTimerId = null;
-            if ((document.hidden && state.perfMode === "battery") || !state.nowPlaying || !state.nowPlaying.isPlaying || !ytPlayer || !ytPlayerReady) {
-                return;
-            }
-
-            if (isCurrentTrackOwner(state.nowPlaying)) {
-                if (performance.now() - lastOwnerWriteAt > 550 && typeof ytPlayer.getCurrentTime === "function") {
-                    const curSec = ytPlayer.getCurrentTime();
-                    const expectedSec = getTargetPlaybackSec(state.nowPlaying);
-                    if (Math.abs(curSec - expectedSec) > OWNER_DRIFT_BROADCAST_SEC) {
-                        const pState = typeof ytPlayer.getPlayerState === "function" ? ytPlayer.getPlayerState() : -1;
-                        const playingNow = pState === window.YT.PlayerState.PLAYING || pState === window.YT.PlayerState.BUFFERING;
-                        broadcastOwnerPlayback(playingNow, curSec);
-                    }
+            try {
+                if ((document.hidden && state.perfMode === "battery") || !state.nowPlaying || !state.nowPlaying.isPlaying || !ytPlayer || !ytPlayerReady) {
+                    return;
                 }
-            } else {
-                applyViewerSync(false);
-            }
 
-            scheduleNextSyncTick();
+                if (isCurrentTrackOwner(state.nowPlaying)) {
+                    if (performance.now() - lastOwnerWriteAt > 450 && typeof ytPlayer.getCurrentTime === "function") {
+                        const curSec = Number(ytPlayer.getCurrentTime());
+                        const expectedSec = getTargetPlaybackSec(state.nowPlaying);
+                        if (Number.isFinite(curSec) && Math.abs(curSec - expectedSec) > OWNER_DRIFT_BROADCAST_SEC) {
+                            const pState = typeof ytPlayer.getPlayerState === "function" ? ytPlayer.getPlayerState() : -1;
+                            const playingNow = pState === window.YT.PlayerState.PLAYING || pState === window.YT.PlayerState.BUFFERING;
+                            broadcastOwnerPlayback(playingNow, curSec).catch((err) => {
+                                console.warn("[TermQ] Owner sync broadcast failed:", err);
+                            });
+                        }
+                    }
+                } else {
+                    applyViewerSync(false);
+                }
+            } catch (err) {
+                // A transient YouTube API error must not permanently kill the sync loop.
+                console.warn("[TermQ] Sync tick recovered from an error:", err);
+            } finally {
+                scheduleNextSyncTick();
+            }
         }
 
         async function handleManualSync() {
@@ -4951,8 +4978,23 @@
             subscribeTodayChat();
 
             onValue(ref(db, "room/nowPlaying"), (snap) => {
+                const previous = state.nowPlaying;
                 state.nowPlaying = snap.val();
                 renderNowPlaying(false);
+
+                // Apply remote playback changes immediately instead of waiting for the next polling tick.
+                if (state.nowPlaying && !isCurrentTrackOwner(state.nowPlaying) && ytPlayer && ytPlayerReady) {
+                    const changed = !previous
+                        || previous.instanceId !== state.nowPlaying.instanceId
+                        || previous.isPlaying !== state.nowPlaying.isPlaying
+                        || previous.updatedAt !== state.nowPlaying.updatedAt
+                        || previous.basePosition !== state.nowPlaying.basePosition;
+                    if (changed) {
+                        lockedStreakCount = 0;
+                        applyViewerSync(true);
+                    }
+                }
+                scheduleNextSyncTick();
             });
 
             onValue(ref(db, "room/queue"), (snap) => {
