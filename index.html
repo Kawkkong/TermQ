@@ -3336,6 +3336,14 @@
             return Boolean(state.currentUser && track.addedBy === state.currentUser);
         }
 
+        // UI control rights are separate from who publishes the central playback clock.
+        function isCurrentTrackController(track) {
+            if (!track || track.isAutoDj) return false;
+            const ownerId = track.addedById || "";
+            if (ownerId) return ownerId === termqClientId;
+            return Boolean(state.currentUser && track.addedBy === state.currentUser);
+        }
+
         // Auto-DJ can be advanced by any connected client. Firebase's instanceId
         // transaction is the single-winner lock, so playback won't depend on the
         // device that originally started the Auto-DJ session staying online.
@@ -3597,7 +3605,7 @@
         async function commitSharedSeek(positionSec) {
             if (!state.nowPlaying || !ytPlayer || !ytPlayerReady || !db) return;
             const track = state.nowPlaying;
-            if (!track.isAutoDj && !isCurrentTrackOwner(track)) return;
+            if (!track.isAutoDj && !isCurrentTrackController(track)) return;
             const duration = typeof ytPlayer.getDuration === "function" ? Number(ytPlayer.getDuration()) : 0;
             const target = Math.max(0, Math.min(duration > 0 ? duration : Number(positionSec), Number(positionSec) || 0));
             try {
@@ -5227,7 +5235,7 @@
                 try { ytPlayer.setPlaybackRate(1); } catch { }
             }
 
-            const seekPos = Math.max(0, targetSec + adaptiveSeekLeadSec);
+            const seekPos = Math.max(0, targetSec);
             pendingSeekCheck = {
                 issuedAtPerf: nowPerf,
                 leadUsedSec: adaptiveSeekLeadSec
@@ -5659,33 +5667,6 @@
                                 }
                             }
 
-                            if (state.nowPlaying && !isCurrentTrackOwner(state.nowPlaying)) {
-                                clearTimeout(postPlayLockTimer);
-                                postPlayLockTimer = setTimeout(() => {
-                                    if (!ytPlayer || !ytPlayerReady || !state.nowPlaying || isCurrentTrackOwner(state.nowPlaying)) return;
-                                    if (ytPlayer.getPlayerState() !== window.YT.PlayerState.PLAYING) return;
-
-                                    const cur = ytPlayer.getCurrentTime();
-                                    const target = getTargetPlaybackSec(state.nowPlaying);
-                                    const residualDrift = cur - target;
-
-                                    if (pendingSeekCheck) {
-                                        const desiredLead = pendingSeekCheck.leadUsedSec - residualDrift;
-                                        const clampedLead = Math.min(1.4, Math.max(0.05, desiredLead));
-                                        adaptiveSeekLeadSec = adaptiveSeekLeadSec * 0.55 + clampedLead * 0.45;
-                                        pendingSeekCheck = null;
-                                    }
-
-                                    const absRes = Math.abs(residualDrift);
-                                    updateSyncIndicator(absRes);
-                                    if (absRes > SYNC_DEADBAND_SEC && absRes <= SYNC_HARD_SEEK_SEC) {
-                                        triggerCalculatedMicroBurst(residualDrift);
-                                    } else if (absRes > SYNC_HARD_SEEK_SEC && performance.now() - lastHardSeekAt > HARD_SEEK_COOLDOWN_MS) {
-                                        performAdaptiveHardSeek(target);
-                                    }
-                                    scheduleNextSyncTick();
-                                }, 360);
-                            }
                             scheduleNextSyncTick();
                         }
 
@@ -5833,9 +5814,9 @@
                 return;
             }
 
-            const ownerMode = isCurrentTrackOwner(track);
+            const controllerMode = isCurrentTrackController(track);
             const isAutoDj = Boolean(track.isAutoDj);
-            const canSkip = ownerMode || isAutoDj;
+            const canSkip = controllerMode || isAutoDj;
             const initial = (track.channel || "Y").trim().charAt(0).toUpperCase();
 
             const skipBtnHtml = canSkip
@@ -5844,7 +5825,7 @@
 
             const addedChipText = isAutoDj
                 ? `✨ Auto-DJ • กดข้ามได้`
-                : `โดย ${escapeHtml(track.addedBy)}${ownerMode ? " (คุณ)" : ""}`;
+                : `โดย ${escapeHtml(track.addedBy)}${controllerMode ? " (คุณ)" : ""}`;
 
             // ถ้ามี #yt-player-host อยู่แล้ว และไม่ได้บังคับสร้างใหม่ ให้อัปเดต DOM เฉพาะจุดเพื่อรักษา iframe เดิมไว้ (เพลงใหม่เล่นต่อเองเลย)
             if (!forceRebuild && document.getElementById("yt-player-host") && document.getElementById("np-title")) {
@@ -5857,7 +5838,7 @@
                 const elSeekHint = document.getElementById("song-seek-shared-hint");
                 const elSharedSeek = document.getElementById("song-seek-control");
 
-                if (elSharedSeek) elSharedSeek.hidden = !ownerMode;
+                if (elSharedSeek) elSharedSeek.hidden = !(controllerMode || isAutoDj);
 
                 if (elTitle) elTitle.textContent = track.title || "";
                 if (elChannel) elChannel.textContent = track.channel || "YouTube";
@@ -5897,7 +5878,7 @@
             </div>
           </div>
         </div>
-        <div class="song-seek-control" id="song-seek-control" ${(ownerMode || isAutoDj) ? "" : "hidden"}>
+        <div class="song-seek-control" id="song-seek-control" ${(controllerMode || isAutoDj) ? "" : "hidden"}>
           <div class="song-seek-times">
             <span id="song-seek-current">0:00</span>
             <span id="song-seek-duration">--:--</span>
@@ -5950,7 +5931,7 @@
                     updateSeekTimeline(Number(sharedSeekSlider.value));
                 });
                 sharedSeekSlider.addEventListener("change", () => {
-                    if (state.nowPlaying && (state.nowPlaying.isAutoDj || isCurrentTrackOwner(state.nowPlaying))) {
+                    if (state.nowPlaying && (state.nowPlaying.isAutoDj || isCurrentTrackController(state.nowPlaying))) {
                         commitSharedSeek(Number(sharedSeekSlider.value));
                     }
                 });
@@ -6535,7 +6516,7 @@
                     showKbToast("ยังไม่มีเพลงที่กำลังเล่น");
                     return;
                 }
-                const canSkip = isCurrentTrackOwner(state.nowPlaying) || state.nowPlaying.isAutoDj;
+                const canSkip = isCurrentTrackController(state.nowPlaying) || state.nowPlaying.isAutoDj;
                 if (canSkip) {
                     showKbToast("⏭ กำลังข้ามเพลง...");
                     advanceTrack(state.nowPlaying.instanceId);
