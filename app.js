@@ -3057,40 +3057,88 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             const syncBtn = document.getElementById("manual-sync-btn");
             const trackInstance = state.nowPlaying.instanceId;
             lockedStreakCount = 0;
+            driftSamples = [];
+            pendingSeekCheck = null;
+            clearTimeout(adaptiveSeekCheckTimer);
+            adaptiveSeekCheckTimer = null;
+            clearTimeout(burstRestoreTimer);
+            burstRestoreTimer = null;
+            burstActiveUntil = 0;
+            try { if (typeof ytPlayer.setPlaybackRate === "function") ytPlayer.setPlaybackRate(1); } catch { }
             if (syncBtn) syncBtn.disabled = true;
+
             try {
-                if (isCurrentTrackOwner(state.nowPlaying)) {
-                    const curSec = Number(ytPlayer.getCurrentTime()) || 0;
-                    const pState = ytPlayer.getPlayerState();
-                    const playingNow = pState === window.YT.PlayerState.PLAYING || pState === window.YT.PlayerState.BUFFERING;
-                    await broadcastOwnerPlayback(playingNow, curSec);
+                // The button press is a real user gesture: use it to resume iOS playback,
+                // while preserving the user's local mute/volume preference.
+                listenerPlaybackEnabled = true;
+                audioUnlocked = true;
+                const track = state.nowPlaying;
+                const shouldPlay = Boolean(track.isPlaying);
+                if (state.isMuted || state.volume <= 0) {
+                    try { ytPlayer.mute(); } catch { }
                 } else {
-                    applyViewerSync(true);
-                    scheduleNextSyncTick();
+                    applyVolumeToPlayer();
                 }
-                // Allow the player to apply the exact shared-clock seek before measuring.
-                // iOS WebKit needs a longer settle window than desktop/Android.
-                await new Promise(resolve => setTimeout(resolve, IS_IOS_DEVICE ? 1700 : 900));
+
+                let targetSec = Math.max(0, getTargetPlaybackSec(track));
+                try { ytPlayer.seekTo(targetSec, true); } catch { }
+                if (shouldPlay) {
+                    try { ytPlayer.playVideo(); } catch { }
+                } else {
+                    try { ytPlayer.pauseVideo(); } catch { }
+                }
+
+                // Wait for iPad/iOS buffering to settle, then correct once more against
+                // the moving Firebase server clock (not the stale time from click moment).
+                const deadline = performance.now() + (IS_IOS_DEVICE ? 6500 : 3500);
+                let playerState = -1;
+                while (performance.now() < deadline) {
+                    if (!state.nowPlaying || state.nowPlaying.instanceId !== trackInstance) break;
+                    try { playerState = ytPlayer.getPlayerState(); } catch { playerState = -1; }
+                    if (!shouldPlay || playerState === window.YT.PlayerState.PLAYING) break;
+                    if (playerState !== window.YT.PlayerState.BUFFERING) {
+                        try {
+                            if (state.isMuted || state.volume <= 0) ytPlayer.mute();
+                            ytPlayer.playVideo();
+                        } catch { }
+                    }
+                    await new Promise(resolve => setTimeout(resolve, 250));
+                }
+
                 if (!state.nowPlaying || state.nowPlaying.instanceId !== trackInstance) {
-                    showKbToast("เพลงเปลี่ยนระหว่างตรวจสอบ กรุณาลองอีกครั้ง");
+                    showKbToast("เพลงเปลี่ยนระหว่างซิงก์");
                     return;
                 }
-                const playerState = ytPlayer.getPlayerState();
-                if (playerState === window.YT.PlayerState.BUFFERING) {
-                    updateSyncIndicator(NaN);
-                    showKbToast("เครื่องเล่นกำลังโหลด ยังยืนยันผลซิงก์ไม่ได้");
-                    return;
+
+                targetSec = Math.max(0, getTargetPlaybackSec(state.nowPlaying));
+                let currentSec = Number(ytPlayer.getCurrentTime()) || 0;
+                let drift = currentSec - targetSec;
+                if (Math.abs(drift) > (IS_IOS_DEVICE ? 0.16 : 0.12)) {
+                    try { ytPlayer.seekTo(targetSec, true); } catch { }
+                    if (shouldPlay) {
+                        try { ytPlayer.playVideo(); } catch { }
+                    }
+                    await new Promise(resolve => setTimeout(resolve, IS_IOS_DEVICE ? 900 : 500));
+                    targetSec = Math.max(0, getTargetPlaybackSec(state.nowPlaying));
+                    currentSec = Number(ytPlayer.getCurrentTime()) || 0;
+                    drift = currentSec - targetSec;
                 }
-                const currentSec = Number(ytPlayer.getCurrentTime());
-                const targetSec = getTargetPlaybackSec(state.nowPlaying);
-                const measuredSec = Math.abs(currentSec - targetSec);
+
+                const measuredSec = Math.abs(drift);
                 updateSyncIndicator(measuredSec);
-                showKbToast(measuredSec <= SYNC_DEADBAND_SEC
-                    ? "ซิงก์ตรงตามเกณฑ์แล้ว"
-                    : `ตรวจแล้ว ยังคลาด ${measuredSec.toFixed(2)} วินาที`);
+                if (shouldPlay && playerState !== window.YT.PlayerState.PLAYING) {
+                    playerPlaybackRecoveryAttempts = 0;
+                    scheduleTrackPlaybackRecovery(trackInstance, 700);
+                    showKbToast("กำลังเริ่มเล่นและปรับเวลาให้ตรง");
+                } else {
+                    showKbToast(measuredSec <= SYNC_DEADBAND_SEC
+                        ? "ซิงก์ตรงแล้ว"
+                        : `ปรับเวลาแล้ว คลาดเหลือ ${measuredSec.toFixed(2)} วินาที`);
+                }
+                if (shouldPlay) scheduleNextSyncTick();
             } catch (err) {
-                console.warn("[TermQ] Manual sync check failed:", err);
-                showKbToast("ตรวจสอบซิงก์ไม่สำเร็จ ลองอีกครั้ง");
+                console.warn("[TermQ] Manual force sync failed:", err);
+                showKbToast("ซิงก์ไม่สำเร็จ ลองอีกครั้ง");
             } finally {
                 if (syncBtn) syncBtn.disabled = false;
             }
@@ -3144,12 +3192,12 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     scheduleTrackPlaybackRecovery(instanceId, IS_IOS_DEVICE ? 1500 : 2200);
                     return;
                 }
-                if (playerPlaybackRecoveryAttempts >= (IS_IOS_DEVICE ? 3 : 4)) {
-                    if (IS_IOS_DEVICE) {
-                        const overlay = document.getElementById("tap-unmute-overlay");
-                        if (overlay) overlay.hidden = true;
-                    }
-                    console.warn("[TermQ] Playback recovery limit reached for", instanceId);
+                // Mobile Safari may reject the first muted play request while the page
+                // is restoring. Keep retrying at a bounded interval while the room is active.
+                if (playerPlaybackRecoveryAttempts >= (IS_IOS_DEVICE ? 10 : 6)) {
+                    playerPlaybackRecoveryAttempts = 0;
+                    if (document.hidden) return;
+                    scheduleTrackPlaybackRecovery(instanceId, IS_IOS_DEVICE ? 3200 : 4200);
                     return;
                 }
                 playerPlaybackRecoveryAttempts++;
@@ -4570,14 +4618,20 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             const track = state.nowPlaying;
             if (track && ytPlayer && ytPlayerReady) {
                 lockedStreakCount = 0;
+                playerPlaybackRecoveryAttempts = 0;
                 if (!isCurrentTrackOwner(track)) {
                     const target = getTargetPlaybackSec(track), current = Number(ytPlayer.getCurrentTime()) || 0;
                     applyViewerSync(Math.abs(current - target) > SYNC_SOFT_SEEK_SEC);
+                    if (track.isPlaying) scheduleTrackPlaybackRecovery(track.instanceId, 500);
                 } else if (track.isPlaying) {
                     const playerState = typeof ytPlayer.getPlayerState === "function" ? ytPlayer.getPlayerState() : -1;
                     if (playerState !== window.YT.PlayerState.PLAYING
                         && playerState !== window.YT.PlayerState.BUFFERING) {
-                        try { ytPlayer.playVideo(); } catch { }
+                        try {
+                            if (state.isMuted || state.volume <= 0) ytPlayer.mute();
+                            ytPlayer.playVideo();
+                        } catch { }
+                        scheduleTrackPlaybackRecovery(track.instanceId, 500);
                     }
                 }
             }
