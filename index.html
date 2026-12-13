@@ -3214,15 +3214,16 @@
             pendingCustomTrack: null,
             apiQuotaExhausted: false,
             volume: initialVol,
-            isMuted: safeGetStorage("termq_muted") === "1",
+            isMuted: true,
             theme: initialTheme,
             perfMode: initialPerfMode,
             videoQuality: savedQuality
         };
 
-        let audioUnlocked = false;
-        // A fresh visitor must explicitly join playback once; after joining, track changes stay automatic.
-        let listenerPlaybackEnabled = false;
+        let audioUnlocked = true;
+        // Visitors join the shared timeline automatically; playback starts muted on this device.
+        let listenerPlaybackEnabled = true;
+        let lastFollowerJoinSyncInstanceId = null;
         let serverClockReady = false;
         let joinPlaybackInProgress = false;
         let sessionPlayedIds = [];
@@ -5388,6 +5389,10 @@
 
             const targetSec = getTargetPlaybackSec(track);
             const playerState = typeof ytPlayer.getPlayerState === "function" ? ytPlayer.getPlayerState() : -1;
+            // Every newly joined device follows the room timeline silently by default.
+            if (state.isMuted || state.volume <= 0) {
+                try { ytPlayer.mute(); } catch { }
+            }
 
             // A newly opened page prepares the exact shared position, then waits for the
             // visitor's tap before starting audible playback (browser autoplay policy).
@@ -5574,6 +5579,10 @@
                 currentLoadedInstanceId = track.instanceId;
                 currentPlayerOwnerMode = ownerMode;
 
+                // Mute before loading so a newly joined device never briefly plays aloud.
+                if (!ownerMode && (state.isMuted || state.volume <= 0)) {
+                    try { ytPlayer.mute(); } catch { }
+                }
                 const loadOpts = {
                     videoId: track.videoId,
                     startSeconds: startSec
@@ -5648,6 +5657,7 @@
                         }
 
                         if (!isCurrentTrackOwner(latest)) {
+                            if (state.isMuted || state.volume <= 0) { try { ytPlayer.mute(); } catch { } }
                             applyViewerSync(true);
                         } else if (latest && latest.isPlaying) {
                             listenerPlaybackEnabled = true;
@@ -5659,6 +5669,13 @@
                         const tapOverlay = document.getElementById("tap-unmute-overlay");
                         if (event.data === window.YT.PlayerState.PLAYING) {
                             markCurrentTrackStarted();
+                            if (state.nowPlaying && !isCurrentTrackOwner(state.nowPlaying)
+                                && lastFollowerJoinSyncInstanceId !== state.nowPlaying.instanceId) {
+                                lastFollowerJoinSyncInstanceId = state.nowPlaying.instanceId;
+                                if (state.isMuted || state.volume <= 0) { try { ytPlayer.mute(); } catch { } }
+                                // Re-align once after each new song actually begins buffering/playing.
+                                applyViewerSync(true);
+                            }
                             clearTimeout(unmuteCheckTimer);
                             audioUnlocked = true;
                             if (tapOverlay) tapOverlay.hidden = true;
