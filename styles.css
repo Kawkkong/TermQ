@@ -5102,3 +5102,106 @@
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
 }
+
+
+/* Final liquid artwork tuning: four distinct soft color zones, no contour patterns. */
+.termq-liquid-fx {
+  display: block !important;
+  position: absolute;
+  inset: -12% !important;
+  background:
+    radial-gradient(ellipse 44% 42% at 22% 26%,
+      color-mix(in srgb, var(--artwork-color-a, #ff6a9d) 86%, transparent) 0%,
+      color-mix(in srgb, var(--artwork-color-a, #ff6a9d) 44%, transparent) 34%,
+      transparent 64%),
+    radial-gradient(ellipse 44% 42% at 78% 24%,
+      color-mix(in srgb, var(--artwork-color-b, #65b8ff) 86%, transparent) 0%,
+      color-mix(in srgb, var(--artwork-color-b, #65b8ff) 44%, transparent) 34%,
+      transparent 64%),
+    radial-gradient(ellipse 44% 42% at 74% 76%,
+      color-mix(in srgb, var(--artwork-color-c, #a77aff) 86%, transparent) 0%,
+      color-mix(in srgb, var(--artwork-color-c, #a77aff) 44%, transparent) 34%,
+      transparent 64%),
+    radial-gradient(ellipse 44% 42% at 26% 78%,
+      color-mix(in srgb, var(--artwork-color-d, #ffc36b) 86%, transparent) 0%,
+      color-mix(in srgb, var(--artwork-color-d, #ffc36b) 44%, transparent) 34%,
+      transparent 64%) !important;
+  background-size: 100% 100% !important;
+  background-position: center !important;
+  background-repeat: no-repeat !important;
+  mix-blend-mode: normal !important;
+  will-change: transform;
+  transform: translate3d(0, 0, 0) scale(1.06);
+}
+:root[data-perf="normal"] .termq-liquid-fx {
+  filter: blur(42px) saturate(1.32) contrast(1.06) !important;
+  opacity: .84 !important;
+  animation: termqSoftLiquidDrift 24s ease-in-out infinite alternate !important;
+}
+:root[data-perf="normal"][data-theme="dark"] .termq-liquid-fx {
+  filter: blur(42px) saturate(1.32) contrast(1.06) brightness(.86) !important;
+  opacity: .78 !important;
+}
+@keyframes termqSoftLiquidDrift {
+  from { transform: translate3d(-2.5%, 1.5%, 0) scale(1.06); }
+  to { transform: translate3d(2.5%, -1.5%, 0) scale(1.10); }
+}
+
+/* Touch devices use gradient falloff itself as the softness; no costly blur. */
+@media (max-width: 1024px), (hover: none) and (pointer: coarse) {
+  .termq-liquid-fx {
+    inset: -12% !important;
+    filter: none !important;
+    opacity: .90 !important;
+    background:
+      radial-gradient(ellipse 44% 42% at 22% 26%,
+        color-mix(in srgb, var(--artwork-color-a, #ff6a9d) 58%, transparent) 0%,
+        color-mix(in srgb, var(--artwork-color-a, #ff6a9d) 28%, transparent) 34%,
+        transparent 66%),
+      radial-gradient(ellipse 44% 42% at 78% 24%,
+        color-mix(in srgb, var(--artwork-color-b, #65b8ff) 58%, transparent) 0%,
+        color-mix(in srgb, var(--artwork-color-b, #65b8ff) 28%, transparent) 34%,
+        transparent 66%),
+      radial-gradient(ellipse 44% 42% at 74% 76%,
+        color-mix(in srgb, var(--artwork-color-c, #a77aff) 58%, transparent) 0%,
+        color-mix(in srgb, var(--artwork-color-c, #a77aff) 28%, transparent) 34%,
+        transparent 66%),
+      radial-gradient(ellipse 44% 42% at 26% 78%,
+        color-mix(in srgb, var(--artwork-color-d, #ffc36b) 58%, transparent) 0%,
+        color-mix(in srgb, var(--artwork-color-d, #ffc36b) 28%, transparent) 34%,
+        transparent 66%) !important;
+    transform: translate3d(0, 0, 0) scale(1.06) !important;
+    animation: termqTouchDrift 54s ease-in-out infinite alternate !important;
+    will-change: transform;
+  }
+  :root[data-theme="dark"] .termq-liquid-fx { opacity: .82 !important; }
+  .bg-backdrop {
+    contain: none !important;
+    backface-visibility: hidden !important;
+    -webkit-backface-visibility: hidden !important;
+  }
+  .bg-backdrop,
+  .bg-backdrop::before,
+  .bg-backdrop::after,
+  .bg-music-aura { filter: none !important; }
+}
+@keyframes termqTouchDrift {
+  from { transform: translate3d(-.45%, .35%, 0) scale(1.06); }
+  to { transform: translate3d(.45%, -.35%, 0) scale(1.08); }
+}
+
+/* Battery mode removes every artwork layer; the opaque palette is defined above. */
+:root[data-perf="battery"] .bg-backdrop,
+:root[data-perf="battery"] .bg-backdrop::before,
+:root[data-perf="battery"] .bg-backdrop::after,
+:root[data-perf="battery"] .termq-liquid-fx,
+:root[data-perf="battery"] .bg-music-aura,
+:root[data-perf="battery"] #termq-ambient-canvas,
+:root[data-perf="battery"] .termq-ambient-canvas {
+  display: none !important;
+  animation: none !important;
+}
+:root[data-perf="battery"] .termq-liquid-fx {
+  filter: none !important;
+  opacity: 0 !important;
+}
