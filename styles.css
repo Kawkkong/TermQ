@@ -4295,3 +4295,50 @@
     .lyrics-panel { animation: none; }
     .lyrics-toggle, .lyrics-line { transition: none; }
 }
+
+
+/* Explicitly frameless lyrics: content only, no card or rectangular surface. */
+.lyrics-inline { display:inline-flex !important; align-items:center; gap:8px; min-width:0; }
+.lyrics-panel,
+.lyrics-panel[hidden] {
+    border:0 !important;
+    outline:0 !important;
+    border-radius:0 !important;
+    background:transparent !important;
+    box-shadow:none !important;
+}
+.lyrics-panel {
+    display:flex;
+    width:auto;
+    min-width:0;
+    height:auto;
+    min-height:0;
+    max-height:none;
+    padding:0;
+    overflow:visible;
+}
+.lyrics-lines {
+    width:min(390px, 44vw);
+    height:126px;
+    max-height:126px;
+    min-height:0;
+    padding:0 5px;
+    border:0;
+    outline:0;
+    border-radius:0;
+    background:transparent;
+    box-shadow:none;
+    overflow-y:auto;
+}
+.lyrics-empty {
+    min-height:0;
+    height:auto;
+    padding:5px 0;
+    place-items:start;
+    background:transparent;
+    border:0;
+    box-shadow:none;
+}
+@media (max-width:700px) {
+    .lyrics-lines { width:min(260px, 55vw); height:120px; max-height:120px; }
+}
