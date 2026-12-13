@@ -113,6 +113,7 @@
             margin: 0;
             padding: 0;
             min-height: 100%;
+            overflow-anchor: none;
             background-color: var(--bg-mid);
             color-scheme: light;
         }
@@ -133,6 +134,7 @@
             line-height: 1.5;
             -webkit-font-smoothing: antialiased;
             overflow-x: hidden;
+            overflow-anchor: none;
             transition: color 240ms ease, background-color 240ms ease;
         }
 
@@ -704,6 +706,7 @@
             position: sticky;
             top: 0;
             z-index: 75;
+            overflow-anchor: none;
             background: transparent;
             border: 0;
             box-shadow: none;
@@ -2494,13 +2497,6 @@
                 flex: 1 1 auto;
             }
 
-            #open-custom-btn {
-                flex: 0 0 auto;
-                padding-left: 10px;
-                padding-right: 10px;
-                font-size: 12px;
-            }
-
             .watch-shell {
                 width: 100%;
                 max-width: 100%;
@@ -2629,8 +2625,6 @@
                         hidden>✕</button>
                     <button type="button" class="yt-search-submit" id="search-submit-btn">ค้นหา</button>
                 </div>
-
-                <button type="button" class="btn btn-soft" id="open-custom-btn">+ เพิ่มเอง</button>
 
                 <div class="search-popover" id="search-popover" hidden>
                     <div class="popover-head">
@@ -4987,12 +4981,10 @@
           <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap;">
             <div>
               <p style="margin:0; font-weight:800;">เริ่มเปิดเพลงแรกของห้องกันเลย</p>
-              <p style="margin:2px 0 0; font-size:12px; color:var(--muted);">ค้นหาเพลง YouTube หรือกด 2 เพื่อวางลิงก์</p>
+              <p style="margin:2px 0 0; font-size:12px; color:var(--muted);">ค้นหาชื่อเพลง หรือวางลิงก์ YouTube ในช่องค้นหาด้านบน</p>
             </div>
-            <button type="button" class="btn btn-primary" id="empty-add-btn">วางลิงก์เพลง</button>
           </div>
         `;
-                document.getElementById("empty-add-btn").addEventListener("click", openCustomModal);
                 return;
             }
 
@@ -5347,13 +5339,13 @@
             }
 
             if (state.apiQuotaExhausted) {
-                elCatalogLabel.textContent = "โควตาค้นหา YouTube วันนี้เต็มแล้ว — กด 2 เพื่อวางลิงก์ได้ฟรีไม่จำกัด!";
+                elCatalogLabel.textContent = "โควตาค้นหา YouTube วันนี้เต็มแล้ว — วางลิงก์ YouTube ในช่องค้นหาได้โดยตรง";
                 return;
             }
 
             const ytKey = (window.TERMQ_YOUTUBE_API_KEY || "").trim();
             if (!ytKey || ytKey.includes("ใส่_YOUTUBE_API_KEY")) {
-                elCatalogLabel.textContent = "ยังไม่ได้ใส่ YouTube API Key (กด 2 เพื่อวางลิงก์ได้ทันที)";
+                elCatalogLabel.textContent = "ยังไม่ได้ใส่ YouTube API Key (วางลิงก์ YouTube ในช่องค้นหาได้ทันที)";
                 return;
             }
 
@@ -5361,7 +5353,7 @@
             try {
                 const items = await callYouTubeSearchApi(q, 10, { forAutoDj: false });
                 if (items === null) {
-                    elCatalogLabel.textContent = "โควตาค้นหา YouTube วันนี้เต็มแล้ว — กด 2 เพื่อวางลิงก์ได้ฟรีไม่จำกัด!";
+                    elCatalogLabel.textContent = "โควตาค้นหา YouTube วันนี้เต็มแล้ว — วางลิงก์ YouTube ในช่องค้นหาได้โดยตรง";
                     return;
                 }
                 writeLocalSearchCache(qKey, items);
@@ -5708,13 +5700,6 @@
                 elChatTextInput.scrollIntoView({ behavior: "smooth", block: "center" });
                 elChatTextInput.focus();
                 showKbToast("💬 เข้าช่องแชทแล้ว (กด Esc เพื่อออก)");
-                return;
-            }
-
-            // 2 = เปิดหน้าต่างวางลิงก์ YouTube (+ เพิ่มเอง)
-            if (e.key === "2" || e.code === "Digit2" || e.code === "Numpad2") {
-                e.preventDefault();
-                openCustomModal();
                 return;
             }
 
