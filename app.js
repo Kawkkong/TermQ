@@ -782,6 +782,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             const status = document.getElementById("lyrics-status");
             if (!list) return;
             if (!lyricsRows.length) return;
+            list.classList.remove("is-empty");
             list.innerHTML = lyricsRows.map((row, index) =>
                 `<p class="lyrics-line" data-lyrics-index="${index}">${escapeHtml(row.text)}</p>`
             ).join("");
@@ -844,8 +845,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
 
             const videoId = String(track?.videoId || "").trim();
             if (!/^[A-Za-z0-9_-]{11}$/.test(videoId)) {
-                if (status) status.textContent = "ไม่พบรหัสวิดีโอสำหรับค้นหาเนื้อเพลง";
-                if (list) list.innerHTML = '<div class="lyrics-empty">ไม่สามารถค้นหาเนื้อเพลงจากวิดีโอนี้ได้</div>';
+                if (status) status.textContent = "ไม่มีเนื้อเพลง";
+                if (list) { list.innerHTML = '<div class="lyrics-empty">ไม่มีเนื้อเพลง</div>'; list.classList.add("is-empty"); }
                 return;
             }
 
@@ -874,8 +875,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             } catch (error) {
                 if (error.name === "AbortError" || lyricsTrackKey !== key) return;
                 console.warn("[TermQ] LiriQo lyrics lookup failed:", error);
-                if (status) status.textContent = "ไม่พบเนื้อเพลงจาก LiriQo";
-                if (list) list.innerHTML = '<div class="lyrics-empty">LiriQo ไม่พบเนื้อเพลงที่ตรงกับวิดีโอนี้</div>';
+                if (status) status.textContent = "ไม่มีเนื้อเพลง";
+                if (list) { list.innerHTML = '<div class="lyrics-empty">ไม่มีเนื้อเพลง</div>'; list.classList.add("is-empty"); }
             }
         }
 
@@ -918,7 +919,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 lyricsRows = [];
                 lyricsActiveIndex = -1;
                 const list = document.getElementById("lyrics-lines");
-                if (list) list.innerHTML = '<div class="lyrics-empty">กดไอคอนเพื่อค้นหาเนื้อเพลง</div>';
+                if (list) { list.innerHTML = '<div class="lyrics-empty">กดไอคอนเพื่อค้นหาเนื้อเพลง</div>'; list.classList.add("is-empty"); }
                 if (lyricsOpen) fetchLyricsForTrack(track);
             }
         }
