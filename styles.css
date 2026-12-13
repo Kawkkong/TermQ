@@ -4404,3 +4404,106 @@
         linear-gradient(125deg, color-mix(in srgb, var(--artwork-color-a) 18%, transparent), color-mix(in srgb, var(--artwork-color-b) 20%, transparent) 52%, color-mix(in srgb, var(--artwork-color-c) 18%, transparent)) !important;
     background-size: 160% 160%, 160% 160%, 170% 170%, 200% 200% !important;
 }
+
+
+/* Desktop liquid-marble layer inspired by the supplied flowing ink artwork. */
+.termq-svg-filters {
+    position: absolute;
+    width: 0;
+    height: 0;
+    overflow: hidden;
+    pointer-events: none;
+}
+.termq-liquid-fx {
+    display: none;
+    position: absolute;
+    inset: -16%;
+    z-index: 2;
+    pointer-events: none;
+    opacity: .38;
+    background:
+        repeating-conic-gradient(from 24deg at 48% 52%,
+            color-mix(in srgb, var(--artwork-color-a, #ff3d91) 72%, white) 0deg 7deg,
+            color-mix(in srgb, var(--artwork-color-b, #3c9dff) 68%, white) 8deg 13deg,
+            transparent 14deg 22deg,
+            color-mix(in srgb, var(--artwork-color-c, #9635ff) 66%, white) 23deg 29deg,
+            transparent 30deg 39deg,
+            color-mix(in srgb, var(--artwork-color-a, #ff3d91) 70%, black) 40deg 44deg,
+            transparent 45deg 56deg),
+        radial-gradient(ellipse 52% 38% at 18% 26%,
+            color-mix(in srgb, var(--artwork-color-a, #ff3d91) 78%, white), transparent 72%),
+        radial-gradient(ellipse 46% 56% at 78% 72%,
+            color-mix(in srgb, var(--artwork-color-b, #3c9dff) 78%, white), transparent 76%),
+        repeating-radial-gradient(ellipse at 58% 44%,
+            transparent 0 27px,
+            color-mix(in srgb, var(--artwork-color-c, #9635ff) 58%, white) 29px 34px,
+            transparent 37px 61px);
+    background-size: 145% 145%, 135% 135%, 140% 150%, 118% 118%;
+    background-position: 50% 50%, 12% 22%, 84% 70%, 58% 42%;
+    filter: url(#termq-liquid-warp) saturate(1.22) contrast(1.04);
+    mix-blend-mode: multiply;
+    transform: translate3d(0, 0, 0) scale(1.08);
+    transform-origin: 50% 50%;
+    backface-visibility: hidden;
+    will-change: transform;
+}
+@media (min-width: 901px) and (hover: hover) and (pointer: fine) {
+    :root[data-perf="normal"] .termq-liquid-fx {
+        display: block;
+        animation: termqLiquidMarble 42s ease-in-out infinite alternate;
+    }
+    :root[data-theme="dark"] .termq-liquid-fx {
+        mix-blend-mode: screen;
+        opacity: .30;
+    }
+    :root:not([data-theme="dark"]) .termq-liquid-fx {
+        opacity: .42;
+    }
+}
+@keyframes termqLiquidMarble {
+    0% { transform: translate3d(-1.2%, -1%, 0) rotate(-3deg) scale(1.08); }
+    50% { transform: translate3d(1.1%, .8%, 0) rotate(2deg) scale(1.12); }
+    100% { transform: translate3d(-.5%, 1.2%, 0) rotate(-1deg) scale(1.09); }
+}
+@media (max-width: 900px), (hover: none) and (pointer: coarse) {
+    .termq-liquid-fx { display: none !important; animation: none !important; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .termq-liquid-fx { animation: none !important; }
+}
+
+/* Monochrome covers keep every background layer grayscale, including genre and canvas FX. */
+:root.artwork-monochrome .bg-backdrop::before,
+:root.artwork-monochrome .bg-backdrop::after,
+:root.artwork-monochrome .bg-music-aura,
+:root.artwork-monochrome .termq-genre-fx,
+:root.artwork-monochrome .termq-ambient-canvas,
+:root.artwork-monochrome .bg-blob {
+    filter: grayscale(1) !important;
+}
+:root.artwork-monochrome .termq-liquid-fx {
+    filter: url(#termq-liquid-warp) grayscale(1) !important;
+}
+
+/* A missing LiriQo result is a single line of text, never a card or reserved panel. */
+.lyrics-lines.is-empty {
+    width: max-content;
+    max-width: min(390px, 78vw);
+    height: auto !important;
+    max-height: none !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    mask-image: none !important;
+}
+.lyrics-empty {
+    display: block !important;
+    width: auto;
+    min-height: 0 !important;
+    height: auto !important;
+    padding: 4px 0 !important;
+    border: 0 !important;
+    outline: 0 !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+}
