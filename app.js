@@ -715,12 +715,13 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         let lyricsFetchController = null;
         let lyricsTicker = null;
         let lyricsActiveIndex = -1;
+        let lyricsSynced = true;
 
         function parseLrcLyrics(lrc) {
             const rows = [];
-            String(lrc || "").split(/\\r?\\n/).forEach(line => {
-                const matches = [...line.matchAll(/\\[(\\d{1,2}):(\\d{2})(?:[.:](\\d{1,3}))?\\]/g)];
-                const text = line.replace(/\\[[^\\]]+\\]/g, "").trim();
+            String(lrc || "").split(/\r?\n/).forEach(line => {
+                const matches = [...line.matchAll(/\[(\d{1,2}):(\d{2})(?:[.:](\d{1,3}))?\]/g)];
+                const text = line.replace(/\[[^\]]+\]/g, "").trim();
                 if (!text || !matches.length) return;
                 matches.forEach(match => {
                     const fraction = match[3] ? Number("0." + match[3]) : 0;
@@ -731,15 +732,15 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         }
 
         function cleanLyricsTitle(title) {
-            return String(title || "").replace(/\\s*[-|｜]\\s*(official\\s*)?(music\\s*)?video.*$/i, "")
-                .replace(/\\s*\\((official|lyrics?|audio|visuali[sz]er|mv|hd).*?\\)\\s*/ig, "")
-                .replace(/\\s*\\[(official|lyrics?|audio|mv).*?\\]\\s*/ig, "")
-                .replace(/\\s*#shorts?\\b/ig, "").trim();
+            return String(title || "").replace(/\s*[-|｜]\s*(official\s*)?(music\s*)?video.*$/i, "")
+                .replace(/\s*\((official|lyrics?|audio|visuali[sz]er|mv|hd).*?\)\s*/ig, "")
+                .replace(/\s*\[(official|lyrics?|audio|mv).*?\]\s*/ig, "")
+                .replace(/\s*#shorts?\b/ig, "").trim();
         }
 
         function getLyricsSearchTerms(track) {
             const title = cleanLyricsTitle(track?.title || "");
-            const split = title.split(/\\s[-–—|｜]\\s/);
+            const split = title.split(/\s[-–—|｜]\s/);
             return {
                 title: split.length > 1 ? split.slice(1).join(" - ").trim() : title,
                 artist: split.length > 1 ? split[0].trim() : ""
@@ -754,13 +755,13 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             list.innerHTML = lyricsRows.map((row, index) =>
                 `<p class="lyrics-line" data-lyrics-index="${index}">${escapeHtml(row.text)}</p>`
             ).join("");
-            status.textContent = "เนื้อเพลงพร้อมซิงค์";
+            status.textContent = lyricsSynced ? "เนื้อเพลงพร้อมซิงค์" : "เนื้อเพลงทั่วไป · ไม่มีเวลาไทม์สแตมป์";
             lyricsActiveIndex = -1;
             updateLyricsHighlight(true);
         }
 
         function updateLyricsHighlight(forceScroll = false) {
-            if (!lyricsOpen || !lyricsRows.length) return;
+            if (!lyricsOpen || !lyricsRows.length || !lyricsSynced) return;
             let current = -1;
             const time = ytPlayer && ytPlayerReady ? getInterpolatedPlayerTime() : getTargetPlaybackSec(state.nowPlaying);
             for (let i = 0; i < lyricsRows.length; i++) {
@@ -801,6 +802,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             lyricsFetchKey = key;
             lyricsTrackKey = key;
             lyricsRows = [];
+            lyricsSynced = true;
             lyricsActiveIndex = -1;
             if (lyricsFetchController) lyricsFetchController.abort();
             lyricsFetchController = new AbortController();
@@ -823,7 +825,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 });
                 if (!response.ok) throw new Error("LRCLIB unavailable");
                 const results = await response.json();
-                const normalized = value => String(value || "").toLowerCase().replace(/[^\\p{L}\\p{N}]+/gu, "");
+                const normalized = value => String(value || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
                 const exact = Array.isArray(results) ? [...results].sort((a, b) => {
                     const score = item => (normalized(item.trackName) === normalized(terms.title) ? 4 : 0)
                         + (terms.artist && normalized(item.artistName).includes(normalized(terms.artist)) ? 2 : 0)
@@ -833,6 +835,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 const timed = exact.find(item => item.syncedLyrics);
                 if (timed) {
                     lyricsRows = parseLrcLyrics(timed.syncedLyrics);
+                    lyricsSynced = true;
                     if (lyricsRows.length) {
                         if (lyricsTrackKey === key) renderLyricsRows();
                         return;
@@ -840,14 +843,29 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 }
                 const plain = exact.find(item => item.plainLyrics);
                 if (plain) {
-                    lyricsRows = String(plain.plainLyrics).split(/\\r?\\n/).map(text => text.trim()).filter(Boolean)
-                        .map((text, index) => ({ time: index * 4, text }));
+                    lyricsRows = String(plain.plainLyrics).split(/\r?\n/).map(text => text.trim()).filter(Boolean)
+                        .map(text => ({ time: null, text }));
+                    lyricsSynced = false;
                     if (lyricsTrackKey === key) {
                         renderLyricsRows();
-                        const label = document.getElementById("lyrics-status");
-                        if (label) label.textContent = "เนื้อเพลงทั่วไป · ไม่มีเวลาไทม์สแตมป์";
                     }
                     return;
+                }
+                if (terms.artist) {
+                    const fallbackUrl = `https://api.lyrics.ovh/v1/${encodeURIComponent(terms.artist)}/${encodeURIComponent(terms.title)}`;
+                    const fallbackResponse = await fetch(fallbackUrl, { signal, headers: { "Accept": "application/json" } });
+                    if (fallbackResponse.ok) {
+                        const fallbackData = await fallbackResponse.json();
+                        if (fallbackData.lyrics && lyricsTrackKey === key) {
+                            lyricsRows = String(fallbackData.lyrics).split(/\r?\n/).map(text => text.trim()).filter(Boolean)
+                                .map(text => ({ time: null, text }));
+                            lyricsSynced = false;
+                            renderLyricsRows();
+                            const label = document.getElementById("lyrics-status");
+                            if (label) label.textContent = "เนื้อเพลงทั่วไป · ไม่มีเวลาไทม์สแตมป์";
+                            return;
+                        }
+                    }
                 }
                 throw new Error("No lyrics");
             } catch (error) {
@@ -3144,6 +3162,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
 
             if (!hostEl) return;
             if (!track) {
+                ensureLyricsTrack(null);
                 clearTimeout(unmuteCheckTimer); resetSyncRuntime(); if (ytPlayer && ytPlayerReady) { try { ytPlayer.pauseVideo(); } catch { } }
                 const loading = document.getElementById("player-transition-loading"); if (loading) loading.hidden = false; return;
             }
