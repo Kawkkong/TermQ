@@ -989,6 +989,32 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         }
 
 
+        const HAN_CHAR_RE = /[\\u3400-\\u4DBF\\u4E00-\\u9FFF\\uF900-\\uFAFF]/;
+        const THAI_CHAR_RE = /[\\u0E00-\\u0E7F]/;
+        const HAN_RUN_RE = /[\\u3400-\\u4DBF\\u4E00-\\u9FFF\\uF900-\\uFAFF\\u3000-\\u303F\\uFF00-\\uFFEF]+/g;
+
+        function isThaiTrack(track) {
+            const title = String(track?.title || "");
+            const channel = String(track?.channel || track?.artist || "");
+            return THAI_CHAR_RE.test(title) || THAI_CHAR_RE.test(channel)
+                || detectTrackProfile(title, channel).lang === "th";
+        }
+
+        function sanitizeLyricsRowsForTrack(rows, track) {
+            if (!Array.isArray(rows) || !isThaiTrack(track)) return rows;
+            const source = rows.filter(row => row && typeof row.text === "string");
+            if (!source.length) return [];
+            const hanLines = source.filter(row => HAN_CHAR_RE.test(row.text)).length;
+            const thaiLines = source.filter(row => THAI_CHAR_RE.test(row.text)).length;
+            const hanRatio = hanLines / source.length;
+            const thaiRatio = thaiLines / source.length;
+            if (hanRatio > 0.40 && thaiRatio < 0.10) return [];
+            return source
+                .filter(row => !HAN_CHAR_RE.test(row.text))
+                .map(row => ({ ...row, text: row.text.replace(HAN_RUN_RE, "").trim() }))
+                .filter(row => row.text.length > 0);
+        }
+
         async function preloadLyricsForTrack(track, timeoutMs = 2800) {
             const videoId = String(track?.videoId || "").trim();
             if (!videoId) return { rows: [], synced: false, found: false };
@@ -1000,7 +1026,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 const signal = controller.signal;
                 const search = getLyricsSearchTerms(track);
                 const save = (rows, synced) => {
-                    const value = { rows: rows || [], synced: Boolean(synced), found: Boolean(rows?.length) };
+                    const cleanRows = sanitizeLyricsRowsForTrack(rows || [], track);
+                    const value = { rows: cleanRows || [], synced: Boolean(synced), found: Boolean(cleanRows?.length) };
                     lyricsCache.set(videoId, value);
                     if (lyricsCache.size > 60) lyricsCache.delete(lyricsCache.keys().next().value);
                     return value;
@@ -1009,7 +1036,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     if (/^[A-Za-z0-9_-]{11}$/.test(videoId)) {
                         try {
                             const u = new URL("https://api.liriqo-alfarrizi.my.id/v1/lyrics"); u.searchParams.set("v", videoId); u.searchParams.set("full", "1");
-                            const r = await fetch(u, { signal }); if (r.ok) { const rows = extractLiriqoTimedRows(await r.json()); if (rows.length) return save(rows, true); }
+                            const r = await fetch(u, { signal }); if (r.ok) { const rows = extractLiriqoTimedRows(await r.json()); if (rows.length) { const clean = sanitizeLyricsRowsForTrack(rows, track); if (clean.length) return save(clean, true); } }
                         } catch (e) { if (signal.aborted) throw e; }
                         try {
                             const u = new URL("https://api.liriqo-alfarrizi.my.id/v1/lrc"); u.searchParams.set("v", videoId);
@@ -1017,7 +1044,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                         } catch (e) { if (signal.aborted) throw e; }
                     }
                     const synced = await fetchLrclibSyncedRows(search.title, search.artist, track?.duration || track?.durationSec, signal);
-                    if (synced.length) return save(synced, true);
+                    if (synced.length) { const clean = sanitizeLyricsRowsForTrack(synced, track); if (clean.length) return save(clean, true); }
                     if (/^[A-Za-z0-9_-]{11}$/.test(videoId)) {
                         try {
                             const u = new URL("https://api.liriqo-alfarrizi.my.id/v1/plain"); u.searchParams.set("v", videoId);
@@ -1025,7 +1052,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                             if (r.ok) {
                                 const ct = r.headers.get("content-type") || "";
                                 const data = ct.includes("application/json") ? await r.json() : { plain: await r.text() };
-                                const rows = parsePlainLyrics(extractLiriqoPlainLyrics(data)); if (rows.length) return save(rows, false);
+                                const rows = sanitizeLyricsRowsForTrack(parsePlainLyrics(extractLiriqoPlainLyrics(data)), track); if (rows.length) return save(rows, false);
                             }
                         } catch (e) { if (signal.aborted) throw e; }
                     }
@@ -1041,8 +1068,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     for (const u of urls) {
                         const r = await fetch(u, { signal }); if (!r.ok) continue;
                         const data = await r.json(); if (data?.error) continue;
-                        const timed = extractLiriqoTimedRows(data); if (timed.length) return save(timed, true);
-                        const plain = parsePlainLyrics(extractLiriqoPlainLyrics(data)); if (plain.length) return save(plain, false);
+                        const timed = sanitizeLyricsRowsForTrack(extractLiriqoTimedRows(data), track); if (timed.length) return save(timed, true);
+                        const plain = sanitizeLyricsRowsForTrack(parsePlainLyrics(extractLiriqoPlainLyrics(data)), track); if (plain.length) return save(plain, false);
                     }
                     return save([], false);
                 } catch { return save([], false); }
@@ -1089,7 +1116,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                         const timedResponse = await fetch(timedUrl, { signal });
                         if (timedResponse.ok) {
                             const timedData = await timedResponse.json();
-                            const timedRows = extractLiriqoTimedRows(timedData);
+                            const timedRows = sanitizeLyricsRowsForTrack(extractLiriqoTimedRows(timedData), track);
                             if (timedRows.length && isCurrentRequest()) {
                                 lyricsRows = timedRows;
                                 lyricsSynced = true;
@@ -1111,7 +1138,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                         const lrcResponse = await fetch(lrcUrl, { signal });
                         if (lrcResponse.ok) {
                             const lrc = await lrcResponse.text();
-                            const syncedRows = parseLrcLyrics(lrc);
+                            const syncedRows = sanitizeLyricsRowsForTrack(parseLrcLyrics(lrc), track);
                             if (syncedRows.length) {
                                 if (!isCurrentRequest()) return;
                                 lyricsRows = syncedRows;
@@ -1127,7 +1154,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 }
 
                 // Third choice: LRCLIB synced LRC, only after LiriQo's exact-video LRC failed.
-                const lrclibRows = await fetchLrclibSyncedRows(search.title, search.artist, track?.duration, signal);
+                const lrclibRows = sanitizeLyricsRowsForTrack(await fetchLrclibSyncedRows(search.title, search.artist, track?.duration, signal), track);
                 if (lrclibRows.length) {
                     if (!isCurrentRequest()) return;
                     lyricsRows = lrclibRows;
@@ -1149,7 +1176,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                             const plainData = contentType.includes("application/json")
                                 ? await plainResponse.json()
                                 : { plain: await plainResponse.text() };
-                            plainRows = parsePlainLyrics(extractLiriqoPlainLyrics(plainData));
+                            plainRows = sanitizeLyricsRowsForTrack(parsePlainLyrics(extractLiriqoPlainLyrics(plainData)), track);
                         }
                     } catch (plainError) {
                         if (plainError.name === "AbortError") throw plainError;
@@ -1198,7 +1225,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                         const data = await lyricsResponse.json();
                         if (data?.error) continue;
                         const plain = extractLiriqoPlainLyrics(data);
-                        plainRows = parsePlainLyrics(plain);
+                        plainRows = sanitizeLyricsRowsForTrack(parsePlainLyrics(plain), track);
                         if (plainRows.length) break;
                     } catch (lookupError) {
                         if (lookupError.name === "AbortError") throw lookupError;
