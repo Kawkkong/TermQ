@@ -1,4 +1,4 @@
-// TermQ v11 Visual Engine — Aurora/Liquid Mesh Flow + PC Genre Canvas Effects
+// TermQ v11 Visual Engine — Aurora/Liquid Mesh Flow + Vivid PC Genre Canvas Effects
 (function () {
     const artworkPaletteCache = new Map();
     let artworkPaletteRequestId = 0;
@@ -113,7 +113,7 @@
         if (!ctx) return;
 
         const resize = () => {
-            const dpr = Math.min(window.devicePixelRatio || 1, 1.25);
+            const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
             canvas.width = Math.max(1, Math.round(window.innerWidth * dpr));
             canvas.height = Math.max(1, Math.round(window.innerHeight * dpr));
             ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -123,23 +123,24 @@
         window.addEventListener("resize", resize, { passive: true });
 
         const palettes = {
-            fire: ["rgba(255,125,45,.55)", "rgba(255,195,95,.45)"],
-            leaves: ["rgba(202,125,62,.55)", "rgba(236,184,93,.45)"],
-            rain: ["rgba(115,160,220,.42)", "rgba(170,195,230,.28)"],
-            meadow: ["rgba(120,195,125,.45)", "rgba(240,210,125,.48)"],
-            clouds: ["rgba(180,160,225,.36)", "rgba(240,170,205,.32)"]
+            fire: ["rgba(255,110,30,.85)", "rgba(255,205,80,.78)"],
+            leaves: ["rgba(215,110,45,.78)", "rgba(240,175,65,.72)"],
+            rain: ["rgba(110,170,245,.62)", "rgba(175,210,255,.45)"],
+            meadow: ["rgba(95,210,130,.72)", "rgba(250,225,115,.82)"],
+            clouds: ["rgba(255,255,255,.35)", "rgba(215,195,255,.28)"]
         };
         const colors = palettes[mode] || palettes.clouds;
-        const count = mode === "rain" ? 95 : mode === "leaves" ? 28 : mode === "fire" ? 38 : mode === "meadow" ? 32 : 18;
+        const count = mode === "rain" ? 110 : mode === "leaves" ? 36 : mode === "fire" ? 55 : mode === "meadow" ? 42 : 16;
+
         const seed = () => ({
             x: Math.random() * window.innerWidth,
             y: Math.random() * window.innerHeight,
-            vx: (Math.random() - 0.5) * (mode === "rain" ? 38 : 16),
-            vy: mode === "rain" ? 180 + Math.random() * 130 : -(8 + Math.random() * 25),
-            size: mode === "leaves" ? 4 + Math.random() * 7 : 1.2 + Math.random() * 3,
+            vx: mode === "rain" ? -42 : mode === "leaves" ? (Math.random() - 0.3) * 32 : mode === "clouds" ? 12 + Math.random() * 16 : (Math.random() - 0.5) * 24,
+            vy: mode === "rain" ? 280 + Math.random() * 180 : mode === "leaves" ? 35 + Math.random() * 45 : mode === "fire" ? -(45 + Math.random() * 85) : mode === "clouds" ? 0 : -(12 + Math.random() * 24),
+            size: mode === "leaves" ? 7 + Math.random() * 8 : mode === "clouds" ? 45 + Math.random() * 55 : mode === "fire" ? 2 + Math.random() * 4 : 2 + Math.random() * 3.5,
             rot: Math.random() * 6.28,
-            spin: (Math.random() - 0.5) * 1.3,
-            alpha: 0.12 + Math.random() * 0.28,
+            spin: (Math.random() - 0.5) * 1.8,
+            alpha: mode === "clouds" ? 0.16 + Math.random() * 0.18 : 0.35 + Math.random() * 0.45,
             colorIdx: Math.random() < 0.5 ? 0 : 1
         });
         for (let i = 0; i < count; i++) ambientCanvasParticles.push(seed());
@@ -156,22 +157,26 @@
             ctx.clearRect(0, 0, w, h);
 
             if (mode === "fire") {
-                const g = ctx.createLinearGradient(0, h, 0, h * 0.58);
-                g.addColorStop(0, "rgba(245,95,35,.10)");
-                g.addColorStop(1, "rgba(245,95,35,0)");
+                const g = ctx.createLinearGradient(0, h, 0, h * 0.55);
+                g.addColorStop(0, "rgba(255,85,20,.26)");
+                g.addColorStop(0.5, "rgba(255,145,35,.10)");
+                g.addColorStop(1, "rgba(255,95,35,0)");
                 ctx.fillStyle = g;
-                ctx.fillRect(0, h * 0.58, w, h * 0.42);
+                ctx.fillRect(0, h * 0.55, w, h * 0.45);
             }
             if (mode === "meadow") {
-                ctx.fillStyle = "rgba(40,120,75,.07)";
-                ctx.fillRect(0, h * 0.88, w, h * 0.12);
-                ctx.strokeStyle = "rgba(110,170,105,.20)";
-                ctx.lineWidth = 1;
-                for (let x = 0; x < w; x += 18) {
-                    const sway = Math.sin(time * 0.0015 + x * 0.035) * 7;
+                const mg = ctx.createLinearGradient(0, h, 0, h * 0.82);
+                mg.addColorStop(0, "rgba(35,135,75,.22)");
+                mg.addColorStop(1, "rgba(35,135,75,0)");
+                ctx.fillStyle = mg;
+                ctx.fillRect(0, h * 0.82, w, h * 0.18);
+                ctx.strokeStyle = "rgba(85,185,110,.35)";
+                ctx.lineWidth = 1.5;
+                for (let x = 0; x < w; x += 16) {
+                    const sway = Math.sin(time * 0.0018 + x * 0.035) * 9;
                     ctx.beginPath();
                     ctx.moveTo(x, h);
-                    ctx.quadraticCurveTo(x + sway, h - 24, x + sway * 1.6, h - 52 - Math.abs(sway));
+                    ctx.quadraticCurveTo(x + sway, h - 28, x + sway * 1.7, h - 58 - Math.abs(sway));
                     ctx.stroke();
                 }
             }
@@ -181,13 +186,16 @@
                 p.y += p.vy * dt;
                 p.rot += p.spin * dt;
                 if (mode === "rain") {
-                    if (p.y > h + 12) { p.y = -12; p.x = Math.random() * w; }
+                    if (p.y > h + 16) { p.y = -16; p.x = Math.random() * (w + 120); }
                 } else if (mode === "leaves") {
-                    if (p.y > h + 20) { p.y = -20; p.x = Math.random() * w; }
-                    if (p.x < -20) p.x = w + 20;
-                    if (p.x > w + 20) p.x = -20;
+                    p.x += Math.sin(time * 0.002 + p.rot) * 14 * dt;
+                    if (p.y > h + 24) { p.y = -24; p.x = Math.random() * w; }
+                    if (p.x < -30) p.x = w + 30;
+                    if (p.x > w + 30) p.x = -30;
                 } else if (mode === "fire") {
-                    if (p.y < h * 0.55) { p.y = h + Math.random() * 25; p.x = Math.random() * w; }
+                    if (p.y < h * 0.35) { p.y = h + Math.random() * 20; p.x = Math.random() * w; }
+                } else if (mode === "clouds") {
+                    if (p.x > w + p.size * 3) { p.x = -p.size * 3; p.y = Math.random() * h * 0.65; }
                 } else {
                     if (p.y < -20) { p.y = h + 20; p.x = Math.random() * w; }
                     if (p.x < -20) p.x = w + 20;
@@ -196,18 +204,18 @@
                 ctx.save();
                 ctx.globalAlpha = p.alpha;
                 ctx.translate(p.x, p.y);
-                ctx.rotate(p.rot);
+                ctx.rotate(mode === "clouds" || mode === "rain" ? 0 : p.rot);
                 ctx.fillStyle = colors[p.colorIdx];
                 if (mode === "rain") {
                     ctx.strokeStyle = colors[0];
-                    ctx.lineWidth = 1;
+                    ctx.lineWidth = 1.2;
                     ctx.beginPath();
                     ctx.moveTo(0, 0);
-                    ctx.lineTo(-3, 10);
+                    ctx.lineTo(-4, 14);
                     ctx.stroke();
                 } else if (mode === "leaves") {
                     ctx.beginPath();
-                    ctx.ellipse(0, 0, p.size, p.size * 0.48, 0, 0, Math.PI * 2);
+                    ctx.ellipse(0, 0, p.size, p.size * 0.45, 0, 0, Math.PI * 2);
                     ctx.fill();
                 } else if (mode === "fire" || mode === "meadow") {
                     ctx.beginPath();
@@ -215,7 +223,7 @@
                     ctx.fill();
                 } else {
                     ctx.beginPath();
-                    ctx.ellipse(0, 0, p.size * 2.4, p.size, 0, 0, Math.PI * 2);
+                    ctx.ellipse(0, 0, p.size * 2.2, p.size * 0.85, 0, 0, Math.PI * 2);
                     ctx.fill();
                 }
                 ctx.restore();
@@ -270,7 +278,7 @@
         }
         const profile = detectTrackProfile(track.title, track.channel);
         updateAmbientFxMode(track, profile, state, isDesktopDevice);
-        root.style.setProperty("--pulse-duration", "8.5s");
+        root.style.setProperty("--pulse-duration", "9s");
         root.style.setProperty("--pulse-c1", profile.pulseColors[0]);
         root.style.setProperty("--pulse-c2", profile.pulseColors[1]);
 
