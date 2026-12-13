@@ -827,6 +827,44 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             lyricsTicker = setInterval(updateLyricsHighlight, 280);
         }
 
+        function extractLiriqoPlainLyrics(data) {
+            const candidates = [
+                data?.primary,
+                ...(Array.isArray(data?.tracks) ? data.tracks : []),
+                ...(Array.isArray(data?.results) ? data.results : [])
+            ].filter(Boolean);
+
+            for (const candidate of candidates) {
+                const plain = typeof candidate === "string" ? candidate
+                    : (candidate.plain || candidate.lyrics || candidate.text || candidate.content || "");
+                if (typeof plain === "string" && plain.trim()) {
+                    return plain.replace(/\\r/g, "").trim();
+                }
+
+                // Some providers return line-timed rows without a separate plain field.
+                // Keep their text, but deliberately discard timestamps in this fallback mode.
+                if (Array.isArray(candidate.timed) && candidate.timed.length) {
+                    const lines = candidate.timed
+                        .map((line) => String(line?.text || "").trim())
+                        .filter(Boolean);
+                    if (lines.length) return lines.join("\\n");
+                }
+            }
+
+            if (typeof data?.plain === "string" && data.plain.trim()) return data.plain.trim();
+            if (typeof data?.lyrics === "string" && data.lyrics.trim()) return data.lyrics.trim();
+            return "";
+        }
+
+        function parsePlainLyrics(plain) {
+            return String(plain || "")
+                .replace(/\\r/g, "")
+                .split("\\n")
+                .map((text) => text.trim())
+                .filter(Boolean)
+                .map((text) => ({ text }));
+        }
+
         async function fetchLyricsForTrack(track) {
             const key = String(track?.instanceId || track?.videoId || "");
             if (!key || lyricsFetchKey === key) return;
@@ -841,46 +879,96 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             const status = document.getElementById("lyrics-status");
             const list = document.getElementById("lyrics-lines");
             if (status) status.textContent = "กำลังค้นหาเนื้อเพลงจาก LiriQo…";
-            if (list) list.innerHTML = '<div class="lyrics-empty">กำลังค้นหาเนื้อเพลง…</div>';
-
-            const videoId = String(track?.videoId || "").trim();
-            if (!/^[A-Za-z0-9_-]{11}$/.test(videoId)) {
-                if (status) status.textContent = "ไม่มีเนื้อเพลง";
-                if (list) { list.innerHTML = '<div class="lyrics-empty">ไม่มีเนื้อเพลง</div>'; list.classList.add("is-empty"); }
-                return;
+            if (list) {
+                list.classList.remove("is-empty");
+                list.innerHTML = '<div class="lyrics-empty">กำลังค้นหาเนื้อเพลง…</div>';
             }
 
+            const videoId = String(track?.videoId || "").trim();
+            const search = getLyricsSearchTerms(track);
+            const clientHeaders = {
+                "Accept": "application/json, text/plain",
+                "X-Client-ID": termqClientId
+            };
+
             try {
-                const url = new URL("https://api.liriqo-alfarrizi.my.id/v1/lrc");
-                url.searchParams.set("v", videoId);
-                const response = await fetch(url, {
-                    signal,
-                    headers: {
-                        "Accept": "text/plain",
-                        "X-Client-ID": termqClientId
+                // First priority: keep the existing exact YouTube-video LRC lookup.
+                if (/^[A-Za-z0-9_-]{11}$/.test(videoId)) {
+                    const lrcUrl = new URL("https://api.liriqo-alfarrizi.my.id/v1/lrc");
+                    lrcUrl.searchParams.set("v", videoId);
+                    const lrcResponse = await fetch(lrcUrl, {
+                        signal,
+                        headers: { ...clientHeaders, "Accept": "text/plain" }
+                    });
+                    if (lrcResponse.ok) {
+                        const lrc = await lrcResponse.text();
+                        const syncedRows = parseLrcLyrics(lrc);
+                        if (syncedRows.length) {
+                            if (signal.aborted || lyricsTrackKey !== key) return;
+                            lyricsRows = syncedRows;
+                            lyricsSynced = true;
+                            renderLyricsRows();
+                            return;
+                        }
                     }
-                });
-                if (!response.ok) {
-                    throw new Error(`LiriQo returned HTTP ${response.status}`);
                 }
 
-                const lrc = await response.text();
-                const rows = parseLrcLyrics(lrc);
-                if (!rows.length) throw new Error("LiriQo returned no usable LRC lyrics");
-                if (signal.aborted || lyricsTrackKey !== key) return;
+                // Fallback: search the same LiriQo service by the actual song title + artist.
+                // This intentionally renders as plain scrollable text with no time synchronization.
+                const titleCandidates = search.candidates?.length ? search.candidates : [search.title];
+                const artistCandidates = search.artistCandidates?.length ? search.artistCandidates : [search.artist];
+                let plainRows = [];
 
-                lyricsRows = rows;
-                lyricsSynced = true;
-                renderLyricsRows();
+                for (const title of titleCandidates) {
+                    if (!title) continue;
+                    const artistsToTry = artistCandidates.length ? artistCandidates : [""];
+                    for (const artist of artistsToTry) {
+                        if (signal.aborted || lyricsTrackKey !== key) return;
+                        const lyricsUrl = new URL("https://api.liriqo-alfarrizi.my.id/v1/lyrics");
+                        lyricsUrl.searchParams.set("title", title);
+                        if (artist) lyricsUrl.searchParams.set("artist", artist);
+                        lyricsUrl.searchParams.set("full", "1");
+
+                        const lyricsResponse = await fetch(lyricsUrl, {
+                            signal,
+                            headers: clientHeaders
+                        });
+                        if (!lyricsResponse.ok) continue;
+                        const data = await lyricsResponse.json();
+                        if (data?.error) continue;
+
+                        const plain = extractLiriqoPlainLyrics(data);
+                        plainRows = parsePlainLyrics(plain);
+                        if (plainRows.length) break;
+                    }
+                    if (plainRows.length) break;
+                }
+
+                if (signal.aborted || lyricsTrackKey !== key) return;
+                if (plainRows.length) {
+                    lyricsRows = plainRows;
+                    lyricsSynced = false;
+                    renderLyricsRows();
+                    return;
+                }
+
+                if (status) status.textContent = "ไม่มีเนื้อเพลง";
+                if (list) {
+                    list.innerHTML = '<div class="lyrics-empty">ไม่มีเนื้อเพลง</div>';
+                    list.classList.add("is-empty");
+                }
             } catch (error) {
                 if (error.name === "AbortError" || lyricsTrackKey !== key) return;
                 console.warn("[TermQ] LiriQo lyrics lookup failed:", error);
                 if (status) status.textContent = "ไม่มีเนื้อเพลง";
-                if (list) { list.innerHTML = '<div class="lyrics-empty">ไม่มีเนื้อเพลง</div>'; list.classList.add("is-empty"); }
+                if (list) {
+                    list.innerHTML = '<div class="lyrics-empty">ไม่มีเนื้อเพลง</div>';
+                    list.classList.add("is-empty");
+                }
             }
         }
 
-        function setLyricsOpen(open, track = state.nowPlaying) {
+                function setLyricsOpen(open, track = state.nowPlaying) {
             lyricsOpen = Boolean(open);
             const panel = document.getElementById("lyrics-panel");
             const button = document.getElementById("lyrics-toggle");
