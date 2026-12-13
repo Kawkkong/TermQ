@@ -8,7 +8,7 @@
     <title>เติมQ — ห้องต่อคิวเพลงสุดน่ารัก</title>
 
     <script>
-        // ใส่ค่า Firebase Config ของคุณตรงบรรทัดที่ 11 และ 17
+        // Firebase project configuration (apiKey และ appId อยู่ใน object นี้)
         window.TERMQ_FIREBASE_CONFIG = {
             apiKey: "AIzaSyDAYFhUK9sszZvxfNy42txYseb0OF4OrJU",
             authDomain: "termq-party.firebaseapp.com",
@@ -2966,6 +2966,7 @@
         }
 
         let db = null;
+        let firebaseInitError = "";
         let ytApiReady = false;
         let ytPlayer = null;
         let ytPlayerReady = false;
@@ -4262,7 +4263,7 @@
         }
 
         function canUserAddSong() {
-            if (!db) return { ok: false, reason: "ยังเชื่อมต่อ Firebase ไม่สำเร็จ กรุณาเช็คบรรทัดที่ 11 และ 17" };
+            if (!db) return { ok: false, reason: "ยังเริ่มต้น Firebase ไม่สำเร็จ" + (firebaseInitError ? ": " + firebaseInitError : " กรุณารีเฟรชหน้าเว็บ") };
             if (!state.currentUser) return { ok: false, reason: "กรุณาใส่ชื่อเล่นก่อนเพิ่มเพลง" };
             const rec = getMyRecord();
             if (rec.cooldownUntil && getServerNow() < rec.cooldownUntil) {
@@ -5960,7 +5961,9 @@
                 updateStatusUI();
             }, handleFirebaseListenerError("room/users"));
         } catch (err) {
-            showSystemBanner("เชื่อมต่อ Firebase ไม่สำเร็จ: " + (err && err.message ? err.message : err));
+            firebaseInitError = err && err.message ? err.message : String(err || "unknown error");
+            console.error("TermQ Firebase initialization failed:", err);
+            showSystemBanner("เชื่อมต่อ Firebase ไม่สำเร็จ: " + firebaseInitError);
         }
     </script>
 </body>
