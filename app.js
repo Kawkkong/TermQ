@@ -1641,6 +1641,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             // Keep stale songs available, but rebuild undersized/Thai-poor pools in the background.
             if (popularAutoDjPoolPromise) return popularAutoDjPoolPromise;
 
+            const canServeStalePool = !forceRefresh && localPool.some(isAllowedAutoDjTrack);
             popularAutoDjPoolPromise = (async () => {
                 const ytKey = (window.TERMQ_YOUTUBE_API_KEY || "").trim();
                 if (!ytKey || ytKey.includes("ใส่_YOUTUBE_API_KEY")) {
@@ -1735,6 +1736,14 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 }
                 return filterAutoDjExcludedSongs(localPool.filter(isAllowedAutoDjTrack));
             })();
+            if (canServeStalePool) {
+                const refreshPromise = popularAutoDjPoolPromise;
+                refreshPromise.finally(() => {
+                    if (popularAutoDjPoolPromise === refreshPromise) popularAutoDjPoolPromise = null;
+                });
+                // เริ่มสุ่มจากคลังเดิมทันที แล้วอัปเดตคลังใหม่เบื้องหลัง
+                return filterAutoDjExcludedSongs(localPool.filter(isAllowedAutoDjTrack));
+            }
             try {
                 return await popularAutoDjPoolPromise;
             } finally {
