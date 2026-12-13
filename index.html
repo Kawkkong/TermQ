@@ -164,7 +164,7 @@
             will-change: transform, opacity, filter;
         }
 
-        :root[data-perf="normal"] .bg-music-aura {
+        :root[data-perf="normal"] .bg-music-aura.is-active {
             animation:
                 musicAuraHue 24s linear infinite,
                 musicAuraPulse var(--pulse-duration, 1.05s) ease-in-out infinite;
@@ -2985,8 +2985,10 @@
             const wrap = document.getElementById("player-stage-wrap");
             const track = state.nowPlaying;
             const root = document.documentElement;
+            const aura = document.querySelector(".bg-music-aura");
             if (!track) {
                 if (wrap) wrap.classList.remove("is-pulsing");
+                if (aura) aura.classList.remove("is-active");
                 root.style.setProperty("--music-aura-opacity", "0");
                 return;
             }
@@ -3005,6 +3007,7 @@
 
             const active = state.perfMode === "normal" && Boolean(track.isPlaying);
             root.style.setProperty("--music-aura-opacity", active ? "1" : "0");
+            if (aura) aura.classList.toggle("is-active", active);
             if (wrap) wrap.classList.toggle("is-pulsing", active);
         }
 
@@ -5386,8 +5389,9 @@
                         && state.nowPlaying.seekById !== termqClientId
                         && baseDelta > 1.6;
                     if (instanceChanged || playStateChanged || remoteSeek) {
+                        // renderNowPlaying -> syncYouTubePlayer already reconciles the player once.
+                        // Do not issue a second hard seek from the same Firebase snapshot.
                         lockedStreakCount = 0;
-                        if (!instanceChanged) applyViewerSync(true);
                     }
                 }
                 scheduleNextSyncTick();
