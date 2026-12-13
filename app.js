@@ -707,6 +707,191 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             const s = sec % 60;
             return `${m}:${String(s).padStart(2, "0")}`;
         }
+        // Real-time Lyrics: timed LRCLIB first, then plain-lyrics fallback.
+        let lyricsOpen = false;
+        let lyricsTrackKey = "";
+        let lyricsRows = [];
+        let lyricsFetchKey = "";
+        let lyricsFetchController = null;
+        let lyricsTicker = null;
+        let lyricsActiveIndex = -1;
+
+        function parseLrcLyrics(lrc) {
+            const rows = [];
+            String(lrc || "").split(/\\r?\\n/).forEach(line => {
+                const matches = [...line.matchAll(/\\[(\\d{1,2}):(\\d{2})(?:[.:](\\d{1,3}))?\\]/g)];
+                const text = line.replace(/\\[[^\\]]+\\]/g, "").trim();
+                if (!text || !matches.length) return;
+                matches.forEach(match => {
+                    const fraction = match[3] ? Number("0." + match[3]) : 0;
+                    rows.push({ time: Number(match[1]) * 60 + Number(match[2]) + fraction, text });
+                });
+            });
+            return rows.sort((a, b) => a.time - b.time);
+        }
+
+        function cleanLyricsTitle(title) {
+            return String(title || "").replace(/\\s*[-|｜]\\s*(official\\s*)?(music\\s*)?video.*$/i, "")
+                .replace(/\\s*\\((official|lyrics?|audio|visuali[sz]er|mv|hd).*?\\)\\s*/ig, "")
+                .replace(/\\s*\\[(official|lyrics?|audio|mv).*?\\]\\s*/ig, "")
+                .replace(/\\s*#shorts?\\b/ig, "").trim();
+        }
+
+        function getLyricsSearchTerms(track) {
+            const title = cleanLyricsTitle(track?.title || "");
+            const split = title.split(/\\s[-–—|｜]\\s/);
+            return {
+                title: split.length > 1 ? split.slice(1).join(" - ").trim() : title,
+                artist: split.length > 1 ? split[0].trim() : ""
+            };
+        }
+
+        function renderLyricsRows() {
+            const list = document.getElementById("lyrics-lines");
+            const status = document.getElementById("lyrics-status");
+            if (!list || !status) return;
+            if (!lyricsRows.length) return;
+            list.innerHTML = lyricsRows.map((row, index) =>
+                `<p class="lyrics-line" data-lyrics-index="${index}">${escapeHtml(row.text)}</p>`
+            ).join("");
+            status.textContent = "เนื้อเพลงพร้อมซิงค์";
+            lyricsActiveIndex = -1;
+            updateLyricsHighlight(true);
+        }
+
+        function updateLyricsHighlight(forceScroll = false) {
+            if (!lyricsOpen || !lyricsRows.length) return;
+            let current = -1;
+            const time = ytPlayer && ytPlayerReady ? getInterpolatedPlayerTime() : getTargetPlaybackSec(state.nowPlaying);
+            for (let i = 0; i < lyricsRows.length; i++) {
+                if (lyricsRows[i].time <= time + 0.12) current = i;
+                else break;
+            }
+            if (current === lyricsActiveIndex && !forceScroll) return;
+            lyricsActiveIndex = current;
+            const list = document.getElementById("lyrics-lines");
+            if (!list) return;
+            list.querySelectorAll(".lyrics-line").forEach((line, index) => {
+                line.classList.toggle("is-active", index === current);
+                line.classList.toggle("is-past", index < current);
+            });
+            if (current >= 0) {
+                const active = list.querySelector(`[data-lyrics-index="${current}"]`);
+                active?.scrollIntoView({ behavior: forceScroll ? "auto" : "smooth", block: "center" });
+            }
+        }
+
+        function stopLyricsTicker() {
+            if (lyricsTicker !== null) {
+                clearInterval(lyricsTicker);
+                lyricsTicker = null;
+            }
+        }
+
+        function startLyricsTicker() {
+            stopLyricsTicker();
+            if (!lyricsOpen) return;
+            updateLyricsHighlight(true);
+            lyricsTicker = setInterval(updateLyricsHighlight, 280);
+        }
+
+        async function fetchLyricsForTrack(track) {
+            const key = String(track?.instanceId || track?.videoId || "");
+            if (!key || lyricsFetchKey === key) return;
+            lyricsFetchKey = key;
+            lyricsTrackKey = key;
+            lyricsRows = [];
+            lyricsActiveIndex = -1;
+            if (lyricsFetchController) lyricsFetchController.abort();
+            lyricsFetchController = new AbortController();
+            const signal = lyricsFetchController.signal;
+            const status = document.getElementById("lyrics-status");
+            const list = document.getElementById("lyrics-lines");
+            if (status) status.textContent = "กำลังค้นหาเนื้อเพลง…";
+            if (list) list.innerHTML = '<div class="lyrics-empty">กำลังค้นหาเนื้อเพลง…</div>';
+
+            const terms = getLyricsSearchTerms(track);
+            if (!terms.title) {
+                if (status) status.textContent = "ไม่พบชื่อเพลงสำหรับค้นหา";
+                return;
+            }
+
+            try {
+                const query = new URLSearchParams({ q: [terms.artist, terms.title].filter(Boolean).join(" ") });
+                const response = await fetch(`https://lrclib.net/api/search?${query.toString()}`, {
+                    signal, headers: { "Accept": "application/json" }
+                });
+                if (!response.ok) throw new Error("LRCLIB unavailable");
+                const results = await response.json();
+                const normalized = value => String(value || "").toLowerCase().replace(/[^\\p{L}\\p{N}]+/gu, "");
+                const exact = Array.isArray(results) ? [...results].sort((a, b) => {
+                    const score = item => (normalized(item.trackName) === normalized(terms.title) ? 4 : 0)
+                        + (terms.artist && normalized(item.artistName).includes(normalized(terms.artist)) ? 2 : 0)
+                        + (item.syncedLyrics ? 1 : 0);
+                    return score(b) - score(a);
+                }) : [];
+                const timed = exact.find(item => item.syncedLyrics);
+                if (timed) {
+                    lyricsRows = parseLrcLyrics(timed.syncedLyrics);
+                    if (lyricsRows.length) {
+                        if (lyricsTrackKey === key) renderLyricsRows();
+                        return;
+                    }
+                }
+                const plain = exact.find(item => item.plainLyrics);
+                if (plain) {
+                    lyricsRows = String(plain.plainLyrics).split(/\\r?\\n/).map(text => text.trim()).filter(Boolean)
+                        .map((text, index) => ({ time: index * 4, text }));
+                    if (lyricsTrackKey === key) {
+                        renderLyricsRows();
+                        const label = document.getElementById("lyrics-status");
+                        if (label) label.textContent = "เนื้อเพลงทั่วไป · ไม่มีเวลาไทม์สแตมป์";
+                    }
+                    return;
+                }
+                throw new Error("No lyrics");
+            } catch (error) {
+                if (error.name === "AbortError" || lyricsTrackKey !== key) return;
+                if (status) status.textContent = "ยังไม่พบเนื้อเพลงแบบซิงค์สำหรับเพลงนี้";
+                if (list) list.innerHTML = '<div class="lyrics-empty">ไม่พบเนื้อเพลงที่ตรงกับเพลงนี้ ลองอีกครั้งเมื่อเปลี่ยนเพลง</div>';
+            }
+        }
+
+        function setLyricsOpen(open) {
+            lyricsOpen = Boolean(open);
+            const panel = document.getElementById("lyrics-panel");
+            const button = document.getElementById("lyrics-toggle");
+            if (panel) panel.hidden = !lyricsOpen;
+            if (button) {
+                button.classList.toggle("is-open", lyricsOpen);
+                button.setAttribute("aria-expanded", String(lyricsOpen));
+                button.setAttribute("aria-label", lyricsOpen ? "ปิดเนื้อเพลง" : "เปิดเนื้อเพลง");
+                button.title = lyricsOpen ? "ปิดเนื้อเพลง" : "เปิดเนื้อเพลง";
+            }
+            if (lyricsOpen) {
+                if (state.nowPlaying) fetchLyricsForTrack(state.nowPlaying);
+                startLyricsTicker();
+            } else stopLyricsTicker();
+        }
+
+        function ensureLyricsTrack(track) {
+            if (!track) {
+                lyricsFetchKey = "";
+                lyricsTrackKey = "";
+                lyricsRows = [];
+                stopLyricsTicker();
+                return;
+            }
+            const key = String(track.instanceId || track.videoId || "");
+            if (key && key !== lyricsTrackKey) {
+                lyricsTrackKey = key;
+                lyricsFetchKey = "";
+                lyricsRows = [];
+                lyricsActiveIndex = -1;
+                if (lyricsOpen) fetchLyricsForTrack(track);
+            }
+        }
+
         function formatClockTime(ts) {
             const d = new Date(ts || Date.now());
             const hh = String(d.getHours()).padStart(2, "0");
@@ -3447,6 +3632,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     const loading = document.getElementById("player-transition-loading"); if (loading) loading.hidden = false;
                     const shield = document.getElementById("viewer-shield"); if (shield) shield.hidden = true; return;
                 }
+                ensureLyricsTrack(null);
                 currentLoadedInstanceId = null;
                 if (ytPlayer && typeof ytPlayer.destroy === "function") { ytPlayer.destroy(); ytPlayer = null; ytPlayerReady = false; }
                 updatePulseState(); elNowPlaying.innerHTML = `
@@ -3511,6 +3697,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                         if (skipBtn) skipBtn.addEventListener("click", () => advanceTrack(track.instanceId));
                     }
                 }
+                ensureLyricsTrack(track);
                 updatePulseState();
                 syncYouTubePlayer(false);
                 return;
@@ -3551,6 +3738,9 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
           </div>
           <div class="np-added-row">
             <span class="added-by-chip ${isAutoDj ? "autodj" : ""}" id="np-added-chip">${addedChipText}</span>
+            <button type="button" class="lyrics-toggle" id="lyrics-toggle" aria-label="เปิดเนื้อเพลง" aria-expanded="false" title="เปิดเนื้อเพลง">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+            </button>
             <div class="np-actions-right">
               <div class="volume-control-pill ${(state.isMuted || state.volume === 0) ? "is-muted" : ""}" title="ปรับระดับเสียงของเครื่องคุณ (+ / - / M)">
                 <button type="button" class="volume-mute-btn" id="volume-mute-btn" aria-label="ปิดหรือเปิดเสียง">${getVolumeSvg(state.volume, state.isMuted)}</button>
@@ -3569,7 +3759,21 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             </div>
           </div>
         </div>
+        <section class="lyrics-panel" id="lyrics-panel" aria-label="เนื้อเพลง" hidden>
+          <div class="lyrics-panel-head">
+            <div><strong>เนื้อเพลง</strong><span id="lyrics-status">กดเพื่อค้นหาเนื้อเพลง</span></div>
+            <button type="button" class="lyrics-close" id="lyrics-close" aria-label="ปิดเนื้อเพลง">✕</button>
+          </div>
+          <div class="lyrics-lines" id="lyrics-lines"><div class="lyrics-empty">กดไอคอนเพื่อค้นหาเนื้อเพลง</div></div>
+        </section>
       `;
+
+            const lyricsToggle = document.getElementById("lyrics-toggle");
+            const lyricsClose = document.getElementById("lyrics-close");
+            lyricsToggle?.addEventListener("click", () => setLyricsOpen(!lyricsOpen));
+            lyricsClose?.addEventListener("click", () => setLyricsOpen(false));
+            setLyricsOpen(lyricsOpen);
+            ensureLyricsTrack(track);
 
             const elVolMute = document.getElementById("volume-mute-btn");
             const elVolSlider = document.getElementById("volume-slider");
