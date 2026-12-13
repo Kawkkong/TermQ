@@ -5306,8 +5306,23 @@
   from { opacity: 0; transform: translate3d(0,10px,0) scale(.985); filter: blur(8px); }
   to { opacity: 1; transform: translate3d(0,0,0) scale(1); filter: blur(0); }
 }
+:root[data-perf="normal"] .termq-liquid-fx {
+  filter: blur(42px) saturate(1.34) contrast(1.06) !important;
+  animation: termqLiquidMain 14s ease-in-out infinite alternate !important;
+}
+:root[data-perf="normal"] .termq-liquid-fx::before { animation: termqLiquidCounter 19s ease-in-out infinite alternate; }
+:root[data-perf="normal"] .termq-liquid-fx::after { animation: termqLiquidCrossfade 25s ease-in-out infinite alternate; }
+:root[data-perf="normal"][data-theme="dark"] .termq-liquid-fx {
+  filter: blur(42px) saturate(1.34) contrast(1.06) brightness(.86) !important;
+}
 @media (max-width: 1024px), (hover: none) and (pointer: coarse) {
-  .termq-liquid-fx, .termq-liquid-fx::before, .termq-liquid-fx::after { filter: none; }
+  .termq-liquid-fx, .termq-liquid-fx::before, .termq-liquid-fx::after { filter: none !important; }
+  :root[data-perf="normal"] .termq-liquid-fx {
+    filter: none !important;
+    animation: termqLiquidMain 14s ease-in-out infinite alternate !important;
+  }
+  :root[data-perf="normal"] .termq-liquid-fx::before { animation: termqLiquidCounter 19s ease-in-out infinite alternate; }
+  :root[data-perf="normal"] .termq-liquid-fx::after { animation: termqLiquidCrossfade 25s ease-in-out infinite alternate; }
 }
 :root[data-perf="battery"] .termq-liquid-fx,
 :root[data-perf="battery"] .termq-liquid-fx::before,
