@@ -1873,7 +1873,89 @@
                 top: 78px;
             }
         }
-    </style>
+    
+        /* Normal mode: consistent, lightweight motion across the interface */
+        @keyframes termqSurfaceIn {
+            from { opacity: 0; transform: translate3d(0, 12px, 0) scale(.99); }
+            to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+        }
+        @keyframes termqItemIn {
+            from { opacity: 0; transform: translate3d(-10px, 0, 0); }
+            to { opacity: 1; transform: translate3d(0, 0, 0); }
+        }
+        @keyframes termqToastIn {
+            from { opacity: 0; transform: translate3d(0, 10px, 0) scale(.97); }
+            to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+        }
+
+        :root[data-perf="normal"] :where(
+            button, a, input, select, textarea, [role="button"],
+            .glass, .system-banner, .status-pill, .brand-badge,
+            .section-header, .section-header-row, .player-stage,
+            .player-stage-wrap, .queue-item, .queue-thumb,
+            .chat-panel, .chat-input, .chat-media-btn,
+            .yt-header-inner, .yt-search-box, .yt-search-clear,
+            .yt-search-submit, .search-row, .search-results,
+            .search-thumb, .search-popover, .modal-sheet,
+            .icon-btn, .volume-control-pill, .volume-mute-btn,
+            .queue-remove, .btn-queue-sm, .btn-sync-sm
+        ) {
+            transition:
+                transform 360ms cubic-bezier(.2, .75, .25, 1),
+                opacity 260ms ease,
+                color 220ms ease,
+                background-color 260ms ease,
+                border-color 260ms ease,
+                box-shadow 320ms ease,
+                filter 260ms ease;
+        }
+
+        :root[data-perf="normal"] .now-playing-card,
+        :root[data-perf="normal"] .chat-panel,
+        :root[data-perf="normal"] .queue-panel {
+            animation: termqSurfaceIn 520ms cubic-bezier(.2, .75, .25, 1) both;
+        }
+        :root[data-perf="normal"] .queue-item {
+            animation: termqItemIn 380ms cubic-bezier(.2, .75, .25, 1) both;
+        }
+        :root[data-perf="normal"] :where(
+            .modal-sheet, .kb-toast, .system-banner, .search-popover:not([hidden])
+        ) {
+            animation: termqToastIn 300ms cubic-bezier(.2, .75, .25, 1) both;
+        }
+        :root[data-perf="normal"] :where(
+            button:not(:disabled), a, [role="button"], .icon-btn,
+            .yt-search-clear, .yt-search-submit, .queue-remove
+        ):hover {
+            transform: translateY(-2px);
+        }
+        :root[data-perf="normal"] :where(
+            button:not(:disabled), a, [role="button"],
+            .icon-btn, .yt-search-clear, .yt-search-submit
+        ):active {
+            transform: translateY(0) scale(.97);
+            transition-duration: 90ms;
+        }
+        :root[data-perf="normal"] :where(
+            button, a, input, select, textarea, [role="button"]
+        ):focus-visible {
+            outline: 2px solid var(--accent, #7c8cff);
+            outline-offset: 3px;
+            transition: outline-offset 160ms ease, box-shadow 220ms ease;
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            :root[data-perf="normal"] *,
+            :root[data-perf="normal"] *::before,
+            :root[data-perf="normal"] *::after {
+                scroll-behavior: auto !important;
+                animation-duration: .01ms !important;
+                animation-iteration-count: 1 !important;
+                transition-duration: .01ms !important;
+            }
+        }
+
+</style>
 </head>
 
 <body>
