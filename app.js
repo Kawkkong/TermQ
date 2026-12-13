@@ -1015,6 +1015,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             elChatMessages.innerHTML = "";
             if (!state.chatMessages.length) {
                 elChatMessages.innerHTML = `<div class="chat-empty">ยังไม่มีข้อความของวันนี้ — ทักทายหรือส่งรูป/วิดีโอให้เพื่อนในห้องได้เลย!</div>`;
+                updateChatUnreadIndicator();
                 return;
             }
 
