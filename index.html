@@ -3791,7 +3791,7 @@
             e.preventDefault();
             if (!state.currentUser) { openNameModal(false); return; }
             if (!db) {
-                const detail = firebaseInitError || firebaseSdkLoadError;
+                const detail = firebaseInitError;
                 console.error("TermQ chat blocked because Firebase is unavailable:", detail || "db is null");
                 showChatError("Firebase ยังไม่พร้อมใช้งาน" + (detail ? ": " + detail : " กรุณารีเฟรชหน้าเว็บ"));
                 return;
@@ -5573,7 +5573,7 @@
         }
         function closeCustomModal() { elModal.classList.remove("open"); }
 
-        elOpenCustomBtn.addEventListener("click", openCustomModal);
+        if (elOpenCustomBtn) elOpenCustomBtn.addEventListener("click", openCustomModal);
         elCloseModalBtn.addEventListener("click", closeCustomModal);
         elCancelModalBtn.addEventListener("click", closeCustomModal);
         elModal.addEventListener("click", (e) => { if (e.target === elModal) closeCustomModal(); });
@@ -5714,7 +5714,10 @@
                 }
                 if (e.key === "Enter" && selectedSearchIndex >= 0) {
                     e.preventDefault();
-                    selectAndEnqueueSearchItem(selectedSearchIndex);
+                    selectAndEnqueueSearchItem(
+                        currentSearchItems[selectedSearchIndex],
+                        elSearchResults.querySelectorAll(".search-row")[selectedSearchIndex]?.querySelector("button")
+                    );
                     return;
                 }
             }
