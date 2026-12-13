@@ -43,12 +43,22 @@
                     ctx.drawImage(img, 0, 0, 40, 40);
                     const pixels = ctx.getImageData(0, 0, 40, 40).data;
                     const buckets = new Map();
-                    // Sample every second pixel: enough detail for a 40×40 thumbnail without heavy work.
+                    const luminances = [];
+                    let sampleCount = 0;
+                    let lowSaturationCount = 0;
+                    let saturationTotal = 0;
+
+                    // Sample every second pixel to detect both the dominant palette and grayscale artwork.
                     for (let i = 0; i < pixels.length; i += 8) {
                         const r = pixels[i], g = pixels[i + 1], b = pixels[i + 2], a = pixels[i + 3];
                         if (a < 180) continue;
+                        sampleCount++;
                         const max = Math.max(r, g, b), min = Math.min(r, g, b);
                         const saturation = max ? (max - min) / max : 0;
+                        saturationTotal += saturation;
+                        if (saturation <= 0.14) lowSaturationCount++;
+                        luminances.push(0.2126 * r + 0.7152 * g + 0.0722 * b);
+
                         if (max < 34 || saturation < 0.12) continue;
                         const rr = Math.round(r / 24) * 24;
                         const gg = Math.round(g / 24) * 24;
@@ -59,6 +69,21 @@
                         item.vivid += saturation * (0.55 + max / 566);
                         buckets.set(key, item);
                     }
+
+                    const isMonochrome = sampleCount > 0
+                        && lowSaturationCount / sampleCount >= 0.90
+                        && saturationTotal / sampleCount <= 0.085;
+                    if (isMonochrome && luminances.length) {
+                        luminances.sort((a, b) => a - b);
+                        const toneAt = (percentile) => {
+                            const index = Math.min(luminances.length - 1, Math.round((luminances.length - 1) * percentile));
+                            return Math.max(10, Math.min(250, Math.round(luminances[index])));
+                        };
+                        const tones = [toneAt(0.22), toneAt(0.54), toneAt(0.88)];
+                        resolve(tones.map((v) => `rgb(${v} ${v} ${v})`));
+                        return;
+                    }
+
                     // Favor colors that are both common in the artwork and reasonably vivid.
                     const ranked = [...buckets.values()].sort((a, b) =>
                         (b.count * (0.72 + b.vivid / b.count * 0.28)) -
@@ -93,6 +118,12 @@
         const videoId = String((track && track.videoId) || "");
         extractArtworkPalette(track || {}, getThumbUrl).then((colors) => {
             if (requestId !== artworkPaletteRequestId || String(getCurrentVideoId() || "") !== videoId) return;
+            const monochrome = colors.every((value) => {
+                const match = String(value).match(/rgb\\(\\s*(\\d+)\\s+(\\d+)\\s+(\\d+)\\s*\\)/i);
+                return Boolean(match) && Math.abs(Number(match[1]) - Number(match[2])) <= 4
+                    && Math.abs(Number(match[2]) - Number(match[3])) <= 4;
+            });
+            root.classList.toggle("artwork-monochrome", monochrome);
             root.style.setProperty("--artwork-color-a", colors[0]);
             root.style.setProperty("--artwork-color-b", colors[1]);
             root.style.setProperty("--artwork-color-c", colors[2]);
