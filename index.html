@@ -3995,7 +3995,7 @@
                 const qIdx = (startIdx + step) % queries.length;
                 const queryStr = queries[qIdx];
                 const qHash = safeKey(queryStr).slice(0, 40);
-                const autoKey = `autodj_v4_${profile.lang}_${profile.genre}_${qHash}`;
+                const autoKey = `autodj_v5_${profile.lang}_${profile.genre}_${qHash}`;
 
                 let pool = readLocalSearchCache(autoKey, AUTODJ_CACHE_TTL_MS)
                     || await readSharedSearchCache(autoKey, AUTODJ_CACHE_TTL_MS);
