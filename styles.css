@@ -4618,3 +4618,50 @@
     backdrop-filter: blur(22px) saturate(165%) !important;
     -webkit-backdrop-filter: blur(22px) saturate(165%) !important;
 }
+
+
+/* One-time greeting for the nickname Pim / พิม. */
+.pim-love-card {
+    position: fixed;
+    z-index: 1200;
+    top: max(18px, env(safe-area-inset-top));
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: max-content;
+    max-width: calc(100vw - 32px);
+    padding: 15px 48px 15px 20px;
+    border: 1px solid rgba(255,255,255,.68);
+    border-radius: 22px;
+    color: #873b5c;
+    background: linear-gradient(135deg, rgba(255,238,246,.94), rgba(255,218,234,.88));
+    box-shadow: 0 14px 42px rgba(170,75,119,.24), inset 0 1px 0 rgba(255,255,255,.8);
+    backdrop-filter: blur(18px) saturate(150%);
+    -webkit-backdrop-filter: blur(18px) saturate(150%);
+    animation: pimLovePop 480ms cubic-bezier(.2,.9,.25,1.15) both;
+}
+.pim-love-card[hidden] { display: none !important; }
+.pim-love-emoji { font-size: 30px; line-height: 1; }
+.pim-love-message { font-size: 17px; font-weight: 850; letter-spacing: .01em; }
+.pim-love-close {
+    position: absolute;
+    top: 6px;
+    right: 8px;
+    width: 28px;
+    height: 28px;
+    border: 0;
+    border-radius: 50%;
+    color: #98516e;
+    background: rgba(255,255,255,.58);
+    font-size: 22px;
+    line-height: 1;
+    cursor: pointer;
+}
+.pim-love-close:active { transform: scale(.9); }
+@keyframes pimLovePop {
+    from { opacity: 0; transform: translate(-50%, -12px) scale(.92); filter: blur(5px); }
+    to { opacity: 1; transform: translate(-50%, 0) scale(1); filter: blur(0); }
+}
+@media (prefers-reduced-motion: reduce) { .pim-love-card { animation: none; } }
