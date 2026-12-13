@@ -1678,19 +1678,28 @@
 
         .kb-toast {
             position: fixed;
-            left: 50%;
-            bottom: 22px;
-            transform: translateX(-50%);
+            left: max(12px, env(safe-area-inset-left));
+            right: max(12px, env(safe-area-inset-right));
+            bottom: max(22px, calc(env(safe-area-inset-bottom) + 12px));
+            width: max-content;
+            max-width: min(560px, calc(100vw - 24px));
+            max-height: 30vh;
+            overflow-y: auto;
+            box-sizing: border-box;
+            margin-inline: auto;
             z-index: 240;
-            padding: 8px 16px;
-            border-radius: var(--radius-pill);
-            background: rgba(46, 37, 69, 0.92);
+            padding: 10px 16px;
+            border-radius: 14px;
+            background: rgba(46, 37, 69, 0.94);
             color: #FFFFFF;
             font-size: 13px;
             font-weight: 700;
+            line-height: 1.45;
+            text-align: center;
+            overflow-wrap: anywhere;
             box-shadow: 0 10px 26px rgba(46, 37, 69, 0.28);
             pointer-events: none;
-            white-space: nowrap;
+            white-space: normal;
         }
 
         .kb-toast[hidden] {
@@ -5041,9 +5050,10 @@
             }
         }
 
-        async function selectAndEnqueueSearchItem(idx) {
-            const item = currentSearchItems[idx];
-            if (!item) {
+        async function selectAndEnqueueSearchItem(item, btn) {
+            // เก็บข้อมูลเพลงจากปุ่มที่ถูกกดโดยตรง ไม่อ้างอิง index ในรายการ
+            // เพราะรายการค้นหาอาจถูกล้างหรือ render ใหม่ระหว่าง async operation
+            if (!item || !item.videoId) {
                 showKbToast("⚠️ ไม่พบข้อมูลเพลง ลองค้นหาใหม่อีกครั้ง");
                 return;
             }
@@ -5053,8 +5063,6 @@
                 refreshSearchQuotaControls();
                 return;
             }
-            const rows = elSearchResults.querySelectorAll(".search-row");
-            const btn = rows[idx] ? rows[idx].querySelector("button") : null;
             if (btn) {
                 if (btn.disabled) return;
                 btn.disabled = true;
@@ -5109,7 +5117,7 @@
                     updateSearchHighlight();
                 });
                 const btn = li.querySelector("button");
-                btn.addEventListener("click", () => selectAndEnqueueSearchItem(idx));
+                btn.addEventListener("click", () => selectAndEnqueueSearchItem(item, btn));
                 frag.appendChild(li);
             });
             elSearchResults.appendChild(frag);
@@ -5145,7 +5153,7 @@
             if (e.key === "Enter") {
                 e.preventDefault();
                 if (!elSearchPopover.hidden && selectedSearchIndex >= 0 && selectedSearchIndex < currentSearchItems.length) {
-                    selectAndEnqueueSearchItem(selectedSearchIndex);
+                    selectAndEnqueueSearchItem(currentSearchItems[selectedSearchIndex], elSearchResults.querySelectorAll(".search-row")[selectedSearchIndex]?.querySelector("button"));
                 } else {
                     performFullYouTubeSearch(elSearchInput.value);
                 }
