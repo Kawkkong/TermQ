@@ -1971,6 +1971,104 @@
             transition: outline-offset 160ms ease, box-shadow 220ms ease;
         }
 
+        /* Fluid motion layer: soft easing + restrained directional blur on interaction. */
+        @keyframes termqFluidEnter {
+            0% {
+                opacity: 0;
+                filter: blur(5px);
+                transform: translate3d(0, 14px, 0) scale(.985);
+            }
+            68% {
+                opacity: 1;
+                filter: blur(.7px);
+                transform: translate3d(0, -2px, 0) scale(1.006);
+            }
+            100% {
+                opacity: 1;
+                filter: blur(0);
+                transform: translate3d(0, 0, 0) scale(1);
+            }
+        }
+
+        @keyframes termqSoftRipple {
+            0% { opacity: .22; transform: scale(.72); }
+            100% { opacity: 0; transform: scale(1.65); }
+        }
+
+        :root[data-perf="normal"] :where(
+            button, a, input, select, textarea, [role="button"],
+            .glass, .queue-item, .search-row, .modal-sheet,
+            .chat-media-btn, .icon-btn, .yt-search-box,
+            .yt-search-clear, .yt-search-submit, .volume-control-pill,
+            .volume-mute-btn, .queue-remove, .btn-queue-sm, .btn-sync-sm
+        ) {
+            transition:
+                transform 520ms cubic-bezier(.16, 1, .3, 1),
+                filter 420ms cubic-bezier(.16, 1, .3, 1),
+                opacity 360ms ease,
+                color 300ms ease,
+                background-color 360ms ease,
+                border-color 360ms ease,
+                box-shadow 460ms cubic-bezier(.16, 1, .3, 1);
+            will-change: auto;
+        }
+
+        :root[data-perf="normal"] :where(
+            button:not(:disabled), a, [role="button"],
+            .icon-btn, .yt-search-clear, .yt-search-submit,
+            .queue-remove, .chat-media-btn
+        ) {
+            transform: translateZ(0);
+            backface-visibility: hidden;
+        }
+
+        @media (hover: hover) and (pointer: fine) {
+            :root[data-perf="normal"] :where(
+                button:not(:disabled), a, [role="button"],
+                .icon-btn, .queue-item, .search-row, .glass
+            ):hover {
+                transform: translate3d(0, -2px, 0);
+                filter: brightness(1.015);
+            }
+        }
+
+        :root[data-perf="normal"] :where(
+            button:not(:disabled), a, [role="button"],
+            .icon-btn, .yt-search-clear, .yt-search-submit,
+            .queue-remove, .chat-media-btn
+        ):active {
+            transform: translate3d(0, 1px, 0) scale(.965);
+            filter: blur(.65px) brightness(.98);
+            transition-duration: 110ms;
+        }
+
+        :root[data-perf="normal"] :where(
+            input, textarea, select, .yt-search-box, .chat-input
+        ):focus {
+            transition-duration: 360ms;
+            box-shadow: 0 0 0 4px rgba(255, 107, 157, .12);
+        }
+
+        :root[data-perf="normal"] :where(
+            .modal-sheet, .kb-toast, .system-banner,
+            .search-popover:not([hidden]), .chat-attachment-preview
+        ) {
+            animation: termqFluidEnter 620ms cubic-bezier(.16, 1, .3, 1) both;
+        }
+
+        :root[data-perf="normal"] .queue-item {
+            transition:
+                transform 480ms cubic-bezier(.16, 1, .3, 1),
+                filter 360ms ease,
+                background-color 320ms ease,
+                box-shadow 420ms ease;
+        }
+
+        :root[data-perf="normal"] .queue-item:active,
+        :root[data-perf="normal"] .search-row:active {
+            filter: blur(.45px);
+        }
+
         @media (prefers-reduced-motion: reduce) {
             :root[data-perf="normal"] *,
             :root[data-perf="normal"] *::before,
