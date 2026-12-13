@@ -770,7 +770,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             const basicText = `${title} ${channel}`;
             const fullText = `${title} ${channel} ${description} ${tags}`;
             // Exclude Indian/Hindi and Hindu devotional music from the Auto-DJ pool.
-            const INDIAN_MUSIC_RE = /\\b(?:india(?:n)?|hindi|bollywood|tollywood|kollywood|bhangra|punjabi|bhajan|bhakti|kirtan|mantra|sanskrit|devotional)\\b|เพลงอินเดีย|เพลงฮินดี|บอลลีวูด|ภารตะ|ภาษาฮินดี/i;
+            const INDIAN_MUSIC_RE = /\b(?:india(?:n)?|hindi|bollywood|tollywood|kollywood|bhangra|punjabi|bhajan|bhakti|kirtan|mantra|sanskrit|devotional)\b|เพลงอินเดีย|เพลงฮินดี|บอลลีวูด|ภารตะ|ภาษาฮินดี/i;
             if (INDIAN_MUSIC_RE.test(fullText)) return false;
             if (SHORT_TITLE_RE.test(basicText)) return false;
             if (LONG_TRACK_TITLE_RE.test(basicText)) return false;
