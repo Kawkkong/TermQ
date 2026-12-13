@@ -4566,12 +4566,17 @@
         async function loadPopularAutoDjSongPool(forceRefresh = false) {
             const now = Date.now();
             let localPool = [];
+            const hasHealthyPool = (items) => {
+                const valid = (items || []).filter(isAllowedAutoDjTrack);
+                const thaiCount = valid.filter((it) => /[\\u0E00-\\u0E7F]/.test(`${it.title || ""} ${it.channel || ""}`)).length;
+                return valid.length >= 80 && thaiCount >= 20;
+            };
             try {
                 const raw = safeGetStorage(POPULAR_AUTODJ_POOL_KEY);
                 const saved = raw ? JSON.parse(raw) : null;
                 if (saved && Array.isArray(saved.items)) {
                     localPool = saved.items;
-                    if (!forceRefresh && now - Number(saved.ts || 0) < POPULAR_AUTODJ_POOL_TTL_MS && localPool.length) {
+                    if (!forceRefresh && now - Number(saved.ts || 0) < POPULAR_AUTODJ_POOL_TTL_MS && hasHealthyPool(localPool)) {
                         return localPool.filter(isAllowedAutoDjTrack);
                     }
                 }
@@ -4583,16 +4588,14 @@
                     const saved = snap.val();
                     if (saved && Array.isArray(saved.items)) {
                         localPool = saved.items;
-                        if (!forceRefresh && getServerNow() - Number(saved.ts || 0) < POPULAR_AUTODJ_POOL_TTL_MS && localPool.length) {
+                        if (!forceRefresh && getServerNow() - Number(saved.ts || 0) < POPULAR_AUTODJ_POOL_TTL_MS && hasHealthyPool(localPool)) {
                             safeSetStorage(POPULAR_AUTODJ_POOL_KEY, JSON.stringify({ ts: now, items: localPool }));
                             return localPool.filter(isAllowedAutoDjTrack);
                         }
                     }
                 } catch { }
             }
-            // A stale cache is better than making the room wait for a full playlist rebuild.
-            // A refresh can happen on a later visit; playback should pick from cached songs now.
-            if (localPool.length) return localPool.filter(isAllowedAutoDjTrack);
+            // Keep stale songs available, but rebuild undersized/Thai-poor pools in the background.
             if (popularAutoDjPoolPromise) return popularAutoDjPoolPromise;
 
             popularAutoDjPoolPromise = (async () => {
@@ -4602,31 +4605,29 @@
                 }
                 const merged = new Map();
                 const playlistIds = [...POPULAR_AUTODJ_PLAYLISTS];
-                // ค้นหา playlist ไทย 2 รายการต่อแนว เฉพาะตอนสร้างคลังใหม่ (แคช 24 ชม.)
-                for (const query of THAI_AUTODJ_GENRE_QUERIES) {
-                    const searchUrl = new URL("https://www.googleapis.com/youtube/v3/search");
-                    searchUrl.searchParams.set("part", "snippet");
-                    searchUrl.searchParams.set("type", "playlist");
-                    searchUrl.searchParams.set("q", query);
-                    searchUrl.searchParams.set("maxResults", "1");
-                    searchUrl.searchParams.set("regionCode", "TH");
-                    searchUrl.searchParams.set("relevanceLanguage", "th");
-                    searchUrl.searchParams.set("key", ytKey);
-                    try {
-                        const searchResponse = await fetch(searchUrl.toString());
-                        if (!searchResponse.ok) {
-                            const detail = await searchResponse.json().catch(() => ({}));
-                            console.warn("[TermQ] Thai playlist discovery failed:", searchResponse.status, detail?.error?.errors?.[0]?.reason || "");
-                            continue;
-                        }
+                // Discover several Thai playlists with ONE search.list request per pool refresh.
+                const searchUrl = new URL("https://www.googleapis.com/youtube/v3/search");
+                searchUrl.searchParams.set("part", "snippet");
+                searchUrl.searchParams.set("type", "playlist");
+                searchUrl.searchParams.set("q", "เพลงไทยฮิต เพลงไทย official playlist");
+                searchUrl.searchParams.set("maxResults", "5");
+                searchUrl.searchParams.set("regionCode", "TH");
+                searchUrl.searchParams.set("relevanceLanguage", "th");
+                searchUrl.searchParams.set("key", ytKey);
+                try {
+                    const searchResponse = await fetch(searchUrl.toString());
+                    if (searchResponse.ok) {
                         const searchData = await searchResponse.json();
                         for (const entry of (searchData.items || [])) {
                             const playlistId = entry.id?.playlistId;
                             if (playlistId && !playlistIds.includes(playlistId)) playlistIds.unshift(playlistId);
                         }
-                    } catch (error) {
-                        console.warn("[TermQ] Thai playlist discovery network error:", error);
+                    } else {
+                        const detail = await searchResponse.json().catch(() => ({}));
+                        console.warn("[TermQ] Thai playlist discovery failed:", searchResponse.status, detail?.error?.errors?.[0]?.reason || "");
                     }
+                } catch (error) {
+                    console.warn("[TermQ] Thai playlist discovery network error:", error);
                 }
                 for (const playlistId of playlistIds) {
                     let pageToken = "";
@@ -4709,10 +4710,11 @@
             if (popularFresh.length) {
                 return pickRandom(popularFresh);
             }
-            const popularRepeat = popularCandidates.filter((it) => it.videoId !== finishedTrack.videoId);
-            if (popularRepeat.length) {
-                console.warn("[TermQ] Same-language popular pool exhausted; cycling within the same language.");
-                return pickRandom(popularRepeat);
+            // If this genre has only old tracks, widen to every unplayed track in the same language.
+            // Never repeat a recent song just because it is the only match in the preferred genre.
+            const languageFresh = popularLanguageMatches.filter((it) => !recentIds.has(it.videoId));
+            if (languageFresh.length) {
+                return pickRandom(languageFresh);
             }
             const queries = buildAutoDjQueries(profile.lang, profile.genre, finishedTrack);
             const orders = ["relevance", "viewCount", "date"];
