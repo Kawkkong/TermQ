@@ -437,17 +437,17 @@
         const colors = mode === "aurora" ? auroraPalette : (palettes[mode] || palettes.bubbles);
         const isDesktopMotion = window.matchMedia && window.matchMedia("(hover: hover) and (pointer: fine)").matches && !isIpadDevice && !/Android|iPhone|iPod|Mobile/i.test(navigator.userAgent || "");
         const showRichFx = isDesktopMotion || isIpadDevice;
-        const count = mode === "aurora" ? (isIpadDevice ? 28 : 38) : mode === "rain" ? (isIpadDevice ? 68 : 105) : mode === "leaves" ? (isIpadDevice ? 24 : 34) : mode === "fire" ? (isIpadDevice ? 36 : 50) : mode === "wind" ? (isIpadDevice ? 20 : 30) : mode === "bubbles" ? (isIpadDevice ? 30 : 42) : (isIpadDevice ? 28 : 40);
+        const count = mode === "aurora" ? (isIpadDevice ? 28 : 38) : mode === "rain" ? (isIpadDevice ? 68 : 105) : mode === "leaves" ? (isIpadDevice ? 24 : 34) : mode === "fire" ? (isIpadDevice ? 36 : 50) : mode === "wind" ? (isIpadDevice ? 20 : 30) : mode === "bubbles" ? (isIpadDevice ? 18 : 34) : (isIpadDevice ? 28 : 40);
 
         const seed = () => ({
             x: Math.random() * window.innerWidth,
             y: Math.random() * window.innerHeight,
             vx: mode === "rain" ? -42 : mode === "leaves" ? (Math.random() - 0.3) * 30 : mode === "aurora" ? (Math.random() - 0.5) * 10 : (Math.random() - 0.5) * 22,
             vy: mode === "rain" ? 270 + Math.random() * 170 : mode === "bubbles" ? -(10 + Math.random() * 18) : mode === "leaves" ? 32 + Math.random() * 42 : mode === "fire" ? -(42 + Math.random() * 78) : mode === "aurora" ? (Math.random() - 0.5) * 8 : -(12 + Math.random() * 22),
-            size: mode === "bubbles" ? 8 + Math.random() * 18 : mode === "leaves" ? 7 + Math.random() * 7 : mode === "aurora" ? 1.4 + Math.random() * 1.8 : mode === "fire" ? 2 + Math.random() * 3.5 : 2 + Math.random() * 3,
+            size: mode === "bubbles" ? (isIpadDevice ? 6 + Math.random() * 13 : 8 + Math.random() * 16) : mode === "leaves" ? 7 + Math.random() * 7 : mode === "aurora" ? 1.4 + Math.random() * 1.8 : mode === "fire" ? 2 + Math.random() * 3.5 : 2 + Math.random() * 3,
             rot: Math.random() * 6.28,
             spin: (Math.random() - 0.5) * 1.6,
-            alpha: mode === "aurora" ? 0.20 + Math.random() * 0.26 : mode === "bubbles" ? 0.32 + Math.random() * 0.24 : 0.34 + Math.random() * 0.44,
+            alpha: mode === "aurora" ? 0.20 + Math.random() * 0.26 : mode === "bubbles" ? (isIpadDevice ? 0.16 + Math.random() * 0.16 : 0.24 + Math.random() * 0.20) : 0.34 + Math.random() * 0.44,
             colorIdx: mode === "aurora" ? Math.floor(Math.random() * (isDarkTheme ? 4 : 3)) : (Math.random() < 0.5 ? 0 : 1), depth: Math.random(), trailX: 0, trailY: 0
         });
         for (let i = 0; i < count; i++) ambientCanvasParticles.push(seed());
@@ -607,12 +607,12 @@
                 } else if (mode === "bubbles") {
                     const pulse = 0.82 + 0.18 * Math.sin(time * .001 + p.rot);
                     const radius = p.size * (.92 + .08 * pulse);
-                    ctx.fillStyle = isDarkTheme ? "rgba(190,225,255,.045)" : "rgba(255,255,255,.20)";
-                    ctx.strokeStyle = isDarkTheme ? "rgba(180,225,255,.72)" : "rgba(70,125,190,.60)";
-                    ctx.lineWidth = 1.25 + p.depth * .8;
+                    ctx.fillStyle = isDarkTheme ? "rgba(190,225,255,.035)" : "rgba(255,255,255,.14)";
+                    ctx.strokeStyle = isDarkTheme ? "rgba(180,225,255,.46)" : "rgba(110,160,215,.36)";
+                    ctx.lineWidth = isIpadDevice ? (0.85 + p.depth * 0.45) : (1.05 + p.depth * 0.6);
                     ctx.beginPath(); ctx.arc(0, 0, radius, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-                    ctx.globalAlpha = Math.min(1, p.alpha + .2);
-                    ctx.fillStyle = "rgba(255,255,255,.95)";
+                    ctx.globalAlpha = Math.min(0.62, p.alpha * 1.15);
+                    ctx.fillStyle = "rgba(255,255,255,.72)";
                     ctx.beginPath(); ctx.ellipse(-radius * .32, -radius * .38, Math.max(1.2, radius * .17), Math.max(2, radius * .28), -.45, 0, Math.PI * 2); ctx.fill();
                     ctx.globalAlpha = p.alpha * .6;
                     ctx.beginPath(); ctx.arc(radius * .42, radius * .35, Math.max(1, radius * .07), 0, Math.PI * 2); ctx.fill();
