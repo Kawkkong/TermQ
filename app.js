@@ -1599,6 +1599,11 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                         return [...byId.values()].slice(-300);
                     });
                     if (tx.committed && tx.snapshot?.exists()) autoDjDiscoveredTracks = Object.values(tx.snapshot.val() || {}).filter(isAllowedAutoDjTrack);
+                    else {
+                        const fallback = new Map(autoDjDiscoveredTracks.map(x => [String(x.videoId), x]));
+                        for (const item of accepted) if (!fallback.has(item.videoId)) fallback.set(item.videoId, item);
+                        autoDjDiscoveredTracks = [...fallback.values()].slice(-300);
+                    }
                 } else {
                     const byId = new Map(autoDjDiscoveredTracks.map(x => [String(x.videoId), x]));
                     for (const item of accepted) if (!byId.has(item.videoId)) byId.set(item.videoId, item);
@@ -2791,7 +2796,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             next.cyclePlayedIds.push(chosen.id);
             next.lastVideoId = chosen.id;
             next.lastChannel = String(chosen.item.channel || "").trim().toLowerCase();
-            if (chosen.artist) next.recentArtists = [chosen.artist, ...next.recentArtists.filter(x => x !== chosen.artist)].slice(0, 4);
+            if (chosen.artist) next.recentArtists = [chosen.artist, ...next.recentArtists].slice(0, 4);
             next.skippedGenres = next.skippedGenres.map(x => ({ ...x, remaining: Number(x.remaining) - 1 })).filter(x => x.remaining > 0);
             next.skippedArtists = next.skippedArtists.map(x => ({ ...x, remaining: Number(x.remaining) - 1 })).filter(x => x.remaining > 0);
             next.updatedAt = getServerNow();
@@ -5609,6 +5614,10 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             // Shared discovered songs: keep the Auto-DJ library in sync across devices.
             onValue(ref(db, "room/autoDjDiscoveredPool"), snap => {
                 const raw = snap.val();
+                if (raw == null && autoDjDiscoveredTracks.length) {
+                    set(ref(db, "room/autoDjDiscoveredPool"), autoDjDiscoveredTracks).catch(() => { });
+                    return;
+                }
                 const entries = Array.isArray(raw) ? raw : Object.values(raw || {});
                 autoDjDiscoveredTracks = entries.filter(item => item && item.videoId && isAllowedAutoDjTrack(item)).slice(-300);
                 safeSetStorage(AUTODJ_DISCOVERED_LOCAL_KEY, JSON.stringify(autoDjDiscoveredTracks));
