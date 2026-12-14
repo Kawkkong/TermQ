@@ -3042,6 +3042,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 return;
             }
             isAdvancing = true;
+            clearScheduledStartTimer();
             const skipBtn = document.getElementById("owner-skip-btn");
             if (skipBtn) skipBtn.disabled = true;
 
@@ -3054,7 +3055,9 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 finishedForRetry = finished;
                 const next = state.queue.length > 0 ? state.queue[0] : null;
                 const now = getServerNow();
-                const makeAutoPayload = (item) => ({
+                const makeAutoPayload = (item) => {
+                    const scheduledAt = getServerNow() + TRACK_START_LEAD_MS;
+                    return ({
                     instanceId: makeInstanceId(),
                     videoId: item.videoId,
                     title: item.title,
@@ -3066,10 +3069,11 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     playbackOwnerId: finished.playbackOwnerId || finished.addedById || "",
                     isPlaying: true,
                     basePosition: 0,
-                    startedAt: getServerNow(),
+                    startedAt: scheduledAt,
                     playStartedAt: null,
-                    updatedAt: getServerNow()
-                });
+                    updatedAt: scheduledAt
+                    });
+                };
 
                 if (next) {
                     const nextPayload = {
@@ -3084,15 +3088,14 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                         playbackOwnerId: finished.playbackOwnerId || finished.addedById || next.addedById || "",
                         isPlaying: true,
                         basePosition: 0,
-                        startedAt: now,
+                        startedAt: getServerNow() + TRACK_START_LEAD_MS,
                         playStartedAt: null,
-                        updatedAt: now
+                        updatedAt: getServerNow() + TRACK_START_LEAD_MS
                     };
                     const loading = document.getElementById("player-transition-loading");
-                    if (loading) { loading.hidden = false; loading.textContent = "กำลังเตรียมเพลงและเนื้อเพลง…"; }
-                    const p = preloadLyricsForTrack(nextPayload);
-                    p.then(result => applyPreloadedLyricsToCurrentTrack(nextPayload, result)).catch(error => console.warn("[TermQ] Background lyrics preload failed:", error));
-                    await Promise.race([p, new Promise(r => setTimeout(r, 2500))]);
+                    if (loading) { loading.hidden = false; loading.textContent = "กำลังเตรียมเริ่มเพลง…"; }
+                    preloadLyricsForTrack(nextPayload).then(result => applyPreloadedLyricsToCurrentTrack(nextPayload, result))
+                        .catch(error => console.warn("[TermQ] Background lyrics preload failed:", error));
                     const tx = await runTransaction(ref(db, "room/nowPlaying"), (cur) => {
                         if (!cur || cur.instanceId !== targetId) return;
                         return nextPayload;
@@ -3126,14 +3129,19 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
 
                     // Search only after clearing the ended item. If someone adds a song
                     // during the search, the null-only transaction below will not overwrite it.
-                    const autoTrack = await pickAutoDjTrack(finished);
+                    let autoTrack = null;
+                    if (preselectedNextTrack?.forInstanceId === finished?.instanceId) {
+                        autoTrack = preselectedNextTrack.track;
+                        preselectedNextTrack = null;
+                    } else {
+                        autoTrack = await pickAutoDjTrack(finished);
+                    }
                     if (autoTrack) {
                         const autoPayload = makeAutoPayload(autoTrack);
                         const loading = document.getElementById("player-transition-loading");
-                        if (loading) { loading.hidden = false; loading.textContent = "กำลังเตรียมเพลงและเนื้อเพลง…"; }
-                        const p = preloadLyricsForTrack(autoPayload);
-                        p.then(result => applyPreloadedLyricsToCurrentTrack(autoPayload, result)).catch(error => console.warn("[TermQ] Background lyrics preload failed:", error));
-                        await Promise.race([p, new Promise(r => setTimeout(r, 2500))]);
+                        if (loading) { loading.hidden = false; loading.textContent = "กำลังเตรียมเริ่มเพลง…"; }
+                        preloadLyricsForTrack(autoPayload).then(result => applyPreloadedLyricsToCurrentTrack(autoPayload, result))
+                            .catch(error => console.warn("[TermQ] Background lyrics preload failed:", error));
                         const startTx = await runTransaction(ref(db, "room/nowPlaying"), (cur) => {
                             if (cur !== null) return;
                             return autoPayload;
