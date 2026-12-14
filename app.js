@@ -25,6 +25,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
 
         // ตรวจจับว่าเป็นคอมพิวเตอร์หรือไม่ (คอมใช้โหมดปกติจัดเต็มโดยอัตโนมัติ, มือถือเริ่มที่ประหยัดแบต)
         const isAndroidDevice = /Android/i.test(navigator.userAgent || "");
+        document.documentElement.classList.toggle("is-android", isAndroidDevice);
         const isDesktopDevice = (() => {
             try {
                 const finePointer = window.matchMedia && window.matchMedia("(hover: hover) and (pointer: fine)").matches;
