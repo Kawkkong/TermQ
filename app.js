@@ -4713,6 +4713,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             const q = queryText.trim();
             elSearchClearBtn.hidden = !q;
             elCacheBadge.hidden = true;
+            if (elCacheRefreshBtn) elCacheRefreshBtn.hidden = true;
+            searchKeyboardNavActive = false;
             selectedSearchIndex = -1;
 
             const check = canUserAddSong();
@@ -4895,6 +4897,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         function renderSearchItems(items, canAdd) {
             currentSearchItems = items || [];
             selectedSearchIndex = -1;
+            searchKeyboardNavActive = false;
             elSearchResults.innerHTML = "";
             elSearchResults.scrollTop = 0;
 
@@ -4919,6 +4922,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
           <button type="button" class="btn btn-primary btn-queue-sm" title="${canAdd ? "เพิ่มเพลงเข้าคิว" : "ตรวจสอบโควตาเมื่อกด"}">+ ต่อคิว</button>
         `;
                 li.addEventListener("mouseenter", () => {
+                    searchKeyboardNavActive = false;
                     selectedSearchIndex = idx;
                     updateSearchHighlight();
                 });
