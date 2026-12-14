@@ -6149,3 +6149,61 @@ html,body{background-color:var(--bg-mid)!important}
     pointer-events: none !important;
     opacity: .42 !important;
 }
+
+
+/* TermQ v34: four independent saturated color blobs, compositor-only movement */
+.termq-liquid-fx {
+    animation: none !important;
+    transform: none !important;
+    inset: 0 !important;
+    width: 100% !important;
+    height: 100% !important;
+    margin: 0 !important;
+    background: none !important;
+    filter: none !important;
+    mix-blend-mode: normal !important;
+    opacity: 1 !important;
+    overflow: hidden !important;
+}
+.termq-liquid-fx::before,
+.termq-liquid-fx::after {
+    display: none !important;
+    animation: none !important;
+    content: none !important;
+}
+:root[data-perf="normal"] .termq-liquid-fx .termq-color-blob {
+    position: absolute !important;
+    top: -35vmax !important;
+    left: -35vmax !important;
+    width: 70vmax !important;
+    height: 70vmax !important;
+    border-radius: 50% !important;
+    pointer-events: none !important;
+    filter: none !important;
+    mix-blend-mode: normal !important;
+    will-change: transform !important;
+    transition: transform 6.8s cubic-bezier(0.37, 0, 0.63, 1) !important;
+    transform: translate3d(50vw, 50vh, 0) scale(1) !important;
+}
+:root[data-perf="normal"] .termq-liquid-fx .termq-color-blob.blob-a {
+    background: radial-gradient(circle, color-mix(in srgb, var(--artwork-color-a, #ff3d91) 84%, transparent) 0%, color-mix(in srgb, var(--artwork-color-a, #ff3d91) 38%, transparent) 38%, transparent 72%) !important;
+}
+:root[data-perf="normal"] .termq-liquid-fx .termq-color-blob.blob-b {
+    background: radial-gradient(circle, color-mix(in srgb, var(--artwork-color-b, #3c9dff) 84%, transparent) 0%, color-mix(in srgb, var(--artwork-color-b, #3c9dff) 38%, transparent) 38%, transparent 72%) !important;
+}
+:root[data-perf="normal"] .termq-liquid-fx .termq-color-blob.blob-c {
+    background: radial-gradient(circle, color-mix(in srgb, var(--artwork-color-c, #9635ff) 84%, transparent) 0%, color-mix(in srgb, var(--artwork-color-c, #9635ff) 38%, transparent) 38%, transparent 72%) !important;
+}
+:root[data-perf="normal"] .termq-liquid-fx .termq-color-blob.blob-d {
+    background: radial-gradient(circle, color-mix(in srgb, var(--artwork-color-d, #18c99a) 84%, transparent) 0%, color-mix(in srgb, var(--artwork-color-d, #18c99a) 38%, transparent) 38%, transparent 72%) !important;
+}
+:root[data-perf="battery"] .termq-liquid-fx .termq-color-blob {
+    display: none !important;
+    transition: none !important;
+}
+:root.is-ipad[data-perf="normal"] .termq-liquid-fx,
+:root.is-android[data-perf="normal"] .termq-liquid-fx {
+    animation: none !important;
+    transform: none !important;
+    filter: none !important;
+}
