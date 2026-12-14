@@ -2935,6 +2935,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
 
                 const isFirst = !state.nowPlaying;
                 if (isFirst) {
+                    clearScheduledStartTimer();
+                    const scheduledAt = getServerNow() + TRACK_START_LEAD_MS;
                     const firstPayload = {
                         ...payload,
                         instanceId: makeInstanceId(),
@@ -2942,14 +2944,13 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                         playbackOwnerId: termqClientId,
                         isPlaying: true,
                         basePosition: 0,
-                        startedAt: now,
-                        updatedAt: now
+                        startedAt: scheduledAt,
+                        updatedAt: scheduledAt
                     };
                     const loading = document.getElementById("player-transition-loading");
-                    if (loading) { loading.hidden = false; loading.textContent = "กำลังเตรียมเพลงและเนื้อเพลง…"; }
-                    const p = preloadLyricsForTrack(firstPayload);
-                    p.then(result => applyPreloadedLyricsToCurrentTrack(firstPayload, result)).catch(error => console.warn("[TermQ] Background lyrics preload failed:", error));
-                    await Promise.race([p, new Promise(r => setTimeout(r, 2500))]);
+                    if (loading) { loading.hidden = false; loading.textContent = "กำลังเตรียมเริ่มเพลง…"; }
+                    preloadLyricsForTrack(firstPayload).then(result => applyPreloadedLyricsToCurrentTrack(firstPayload, result))
+                        .catch(error => console.warn("[TermQ] Background lyrics preload failed:", error));
                     await set(ref(db, "room/nowPlaying"), firstPayload);
                     // อัปเดตอุปกรณ์ผู้เพิ่มทันที ไม่ต้องรอรอบ listener ถัดไป
                     state.nowPlaying = firstPayload;
@@ -3054,7 +3055,6 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 const finished = state.nowPlaying;
                 finishedForRetry = finished;
                 const next = state.queue.length > 0 ? state.queue[0] : null;
-                const now = getServerNow();
                 const makeAutoPayload = (item) => {
                     const scheduledAt = getServerNow() + TRACK_START_LEAD_MS;
                     return ({
@@ -3090,8 +3090,9 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                         basePosition: 0,
                         startedAt: getServerNow() + TRACK_START_LEAD_MS,
                         playStartedAt: null,
-                        updatedAt: getServerNow() + TRACK_START_LEAD_MS
+                        updatedAt: 0
                     };
+                    nextPayload.updatedAt = nextPayload.startedAt;
                     const loading = document.getElementById("player-transition-loading");
                     if (loading) { loading.hidden = false; loading.textContent = "กำลังเตรียมเริ่มเพลง…"; }
                     preloadLyricsForTrack(nextPayload).then(result => applyPreloadedLyricsToCurrentTrack(nextPayload, result))
