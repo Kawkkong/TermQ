@@ -464,6 +464,16 @@
                 g.addColorStop(1, "rgba(255,95,35,0)");
                 ctx.fillStyle = g;
                 ctx.fillRect(0, h * 0.56, w, h * 0.44);
+                if (isDesktopMotion) {
+                    ctx.save(); ctx.strokeStyle = "rgba(255,190,100,.075)"; ctx.lineWidth = 2;
+                    for (let heat = 0; heat < 5; heat++) {
+                        const y = h * (.58 + heat * .065);
+                        ctx.beginPath(); ctx.moveTo(0, y);
+                        for (let x = 0; x <= w; x += 42) ctx.lineTo(x, y + Math.sin(time * .002 + x * .012 + heat) * 7);
+                        ctx.stroke();
+                    }
+                    ctx.restore();
+                }
             }
             if (mode === "wind" && isDesktopMotion) {
                 for (let band = 0; band < 9; band++) { const y = h * (.18 + band * .075) + Math.sin(time * .00055 + band) * 24; ctx.beginPath(); ctx.moveTo(-40, y); ctx.quadraticCurveTo(w * .32, y - 65 + Math.sin(time * .0007 + band) * 35, w * .58, y + 8); ctx.quadraticCurveTo(w * .82, y + 75, w + 40, y - 20); ctx.strokeStyle = "rgba(170,215,255,.13)"; ctx.lineWidth = 1.2 + (band % 3) * .5; ctx.stroke(); }
@@ -473,6 +483,17 @@
                 ctx.strokeStyle = "rgba(170,205,235,.24)"; ctx.lineWidth = 1;
                 for (let ripple = 0; ripple < 7; ripple++) { const rx = ((time * .035 + ripple * w / 7) % (w + 80)) - 40; const phase = (time * .0015 + ripple) % 1; ctx.globalAlpha = (1 - phase) * .35; ctx.beginPath(); ctx.ellipse(rx, h - 5, 3 + phase * 22, 1 + phase * 5, 0, 0, Math.PI * 2); ctx.stroke(); } ctx.globalAlpha = 1;
             }
+            if (mode === "aurora" && isDesktopMotion) {
+                ctx.save(); ctx.globalCompositeOperation = "screen";
+                for (let ribbon = 0; ribbon < 3; ribbon++) {
+                    ctx.beginPath(); const base = h * (.22 + ribbon * .13);
+                    ctx.moveTo(-20, base);
+                    for (let x = 0; x <= w + 20; x += 36) ctx.lineTo(x, base + Math.sin(x * .004 + time * .00035 + ribbon) * (30 + ribbon * 10));
+                    ctx.strokeStyle = ["rgba(80,220,210,.10)","rgba(160,120,255,.10)","rgba(255,110,190,.08)"][ribbon];
+                    ctx.lineWidth = 24 - ribbon * 4; ctx.shadowBlur = 28; ctx.shadowColor = ctx.strokeStyle; ctx.stroke();
+                }
+                ctx.restore();
+            }
             if (mode === "meadow") {
                 const mg = ctx.createLinearGradient(0, h, 0, h * 0.84);
                 mg.addColorStop(0, "rgba(25,145,80,.22)");
@@ -481,13 +502,15 @@
                 ctx.fillRect(0, h * 0.84, w, h * 0.16);
                 ctx.strokeStyle = "rgba(80,200,115,.36)";
                 ctx.lineWidth = 1.4;
-                for (let x = 0; x < w; x += 16) {
-                    const sway = Math.sin(time * 0.0018 + x * 0.035) * 8;
-                    ctx.beginPath();
-                    ctx.moveTo(x, h);
-                    ctx.quadraticCurveTo(x + sway, h - 26, x + sway * 1.6, h - 54 - Math.abs(sway));
-                    ctx.stroke();
+                for (let layer = 0; layer < 2; layer++) {
+                    ctx.globalAlpha = layer ? .48 : 1; ctx.lineWidth = layer ? 2.1 : 1.2;
+                    for (let x = -8; x < w + 12; x += layer ? 11 : 16) {
+                        const sway = Math.sin(time * (layer ? .00125 : .0018) + x * .035) * (layer ? 13 : 8);
+                        ctx.beginPath(); ctx.moveTo(x, h);
+                        ctx.quadraticCurveTo(x + sway, h - (layer ? 18 : 26), x + sway * 1.6, h - (layer ? 38 : 54) - Math.abs(sway)); ctx.stroke();
+                    }
                 }
+                ctx.globalAlpha = 1;
             }
 
             for (const p of ambientCanvasParticles) {
@@ -529,7 +552,7 @@
                 ctx.fillStyle = colors[p.colorIdx];
                 if (mode === "rain") {
                     ctx.strokeStyle = colors[0];
-                    ctx.lineWidth = 1.1;
+                    ctx.lineWidth = isDesktopMotion ? (.7 + p.depth * 1.4) : 1.1;
                     ctx.beginPath();
                     ctx.moveTo(0, 0);
                     ctx.lineTo(-4, 13);
