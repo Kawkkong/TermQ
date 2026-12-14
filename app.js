@@ -572,6 +572,18 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             renderNowPlaying(false);
             renderQueue();
             renderChat();
+            if (db && previousName && previousName !== name) {
+                try {
+                    const legacyKey = safeUserKey(previousName);
+                    const legacyRecord = state.users[legacyKey];
+                    if (legacyRecord) {
+                        const migration = await runTransaction(ref(db, `room/users/${getMyUserKey()}`), cur => cur || { ...legacyRecord, displayName: name });
+                        if (migration.snapshot && migration.snapshot.exists()) state.users[getMyUserKey()] = migration.snapshot.val();
+                    }
+                } catch (error) {
+                    console.warn("[TermQ] Legacy quota migration failed:", error);
+                }
+            }
             if (db && previousName !== name) {
                 try {
                     const ownedQueue = state.queue.filter(track => track.addedById === termqClientId && track.key);
@@ -3146,7 +3158,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         function getMyRecord() {
             if (!state.currentUser) return null;
             const key = getMyUserKey();
-            const rec = state.users[key] || { usedInCycle: 0, playedInCycle: 0, cooldownUntil: null };
+            const rec = state.users[key] || state.users[safeUserKey(state.currentUser)] || { usedInCycle: 0, playedInCycle: 0, cooldownUntil: null };
             if (rec.cooldownUntil && getServerNow() >= rec.cooldownUntil) {
                 if (db) set(ref(db, `room/users/${key}`), { usedInCycle: 0, playedInCycle: 0, cooldownUntil: null });
                 return { usedInCycle: 0, playedInCycle: 0, cooldownUntil: null };
@@ -3214,6 +3226,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
 
             const userKey = getMyUserKey();
             const userRef = ref(db, `room/users/${userKey}`);
+            const legacyUserRecord = state.users[safeUserKey(state.currentUser)] || null;
             let quotaReserved = false;
             let overflowWithoutQuota = false;
             try {
@@ -3224,7 +3237,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
 
                 if (!overflowWithoutQuota) {
                     const txResult = await runTransaction(userRef, (cur) => {
-                        const data = cur || { usedInCycle: 0, playedInCycle: 0, cooldownUntil: null };
+                        const data = cur || (legacyUserRecord ? { ...legacyUserRecord } : { usedInCycle: 0, playedInCycle: 0, cooldownUntil: null });
                         if (data.cooldownUntil && getServerNow() >= data.cooldownUntil) {
                             data.usedInCycle = 0; data.playedInCycle = 0; data.cooldownUntil = null;
                         }
