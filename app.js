@@ -4496,7 +4496,6 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
 
             if (!track) {
                 ensureLyricsTrack(null);
-                ensureLyricsTrack(null);
                 clearTimeout(unmuteCheckTimer); resetSyncRuntime(); initialPrecisionSeekInstanceId = null; currentPlayerOwnerMode = null;
                 if (document.getElementById("yt-player-host")) {
                     if (ytPlayer && ytPlayerReady) { try { ytPlayer.pauseVideo(); } catch { } }
