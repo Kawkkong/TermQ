@@ -5001,7 +5001,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     elCacheBadge.hidden = true;
                     if (elCacheRefreshBtn) elCacheRefreshBtn.hidden = false;
                     if (!localHit.length) showStatus("ไม่พบเพลงที่ตรงกับคำค้นหา");
-                    else { elCatalogLabel.textContent = `ผลการค้นหา (${localHit.length})`; renderSearchItems(localHit, check.ok); }
+                    else { elCatalogLabel.textContent = `ผลการค้นหาจากแคชในเครื่อง (${localHit.length})`; renderSearchItems(localHit, check.ok); }
                     return;
                 }
                 const sharedHit = forceRefresh ? null : await readSharedSearchCache(qKey);
@@ -5012,13 +5012,13 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     elCacheBadge.hidden = true;
                     if (elCacheRefreshBtn) elCacheRefreshBtn.hidden = false;
                     if (!sharedHit.length) showStatus("ไม่พบเพลงที่ตรงกับคำค้นหา");
-                    else { elCatalogLabel.textContent = `ผลการค้นหา (${sharedHit.length})`; renderSearchItems(sharedHit, check.ok); }
+                    else { elCatalogLabel.textContent = `ผลการค้นหาจากแคชส่วนกลาง (${sharedHit.length})`; renderSearchItems(sharedHit, check.ok); }
                     return;
                 }
                 const showLocalFallback = () => {
                     const fallback = searchLocalSuggestions(q);
                     if (fallback.length) {
-                        elCatalogLabel.textContent = `ผลการค้นหาจากประวัติ/แคช (${fallback.length})`;
+                        elCatalogLabel.textContent = `ผลการค้นหาจากประวัติ/คลังเพลง (${fallback.length})`;
                         elCacheBadge.hidden = true;
                         renderSearchItems(fallback, check.ok);
                         return true;
@@ -5026,33 +5026,45 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     return false;
                 };
                 if (state.apiQuotaExhausted) {
-                    if (!showLocalFallback()) showStatus("โควตาค้นหา YouTube วันนี้เต็มแล้ว — วางลิงก์ YouTube ในช่องค้นหาได้โดยตรง");
+                    if (forceRefresh) showStatus("ค้นหาใหม่บน YouTube ไม่สำเร็จ — โควตาค้นหาวันนี้เต็มแล้ว");
+                    else if (!showLocalFallback()) showStatus("โควตาค้นหา YouTube วันนี้เต็มแล้ว — วางลิงก์ YouTube ในช่องค้นหาได้โดยตรง");
                     return;
                 }
                 const items = await callYouTubeSearchApi(q, 30, { forAutoDj: false, signal: controller.signal });
                 if (!isCurrent()) return;
                 if (!Array.isArray(items) || !items.length) {
-                    if (!showLocalFallback()) showStatus(items === null && state.apiQuotaExhausted ? "โควตาค้นหา YouTube วันนี้เต็มแล้ว" : (items === null ? "ค้นหาเพลงไม่สำเร็จ ลองอีกครั้ง" : "ไม่พบเพลงที่ตรงกับคำค้นหา"));
+                    if (forceRefresh) {
+                        showStatus(items === null && state.apiQuotaExhausted
+                            ? "ค้นหาใหม่บน YouTube ไม่สำเร็จ — โควตาค้นหาวันนี้เต็มแล้ว"
+                            : (items === null ? "ค้นหาใหม่บน YouTube ไม่สำเร็จ — เชื่อมต่อไม่ได้ กรุณาลองอีกครั้ง" : "ไม่พบเพลงใหม่ที่ตรงกับคำค้นหา"));
+                    } else if (!showLocalFallback()) {
+                        showStatus(items === null && state.apiQuotaExhausted ? "โควตาค้นหา YouTube วันนี้เต็มแล้ว" : (items === null ? "ค้นหาเพลงไม่สำเร็จ ลองอีกครั้ง" : "ไม่พบเพลงที่ตรงกับคำค้นหา"));
+                    }
                     return;
                 }
                 absorbTracksIntoAutoDjPool(items.slice(0, 10)).catch(() => {});
                 writeLocalSearchCache(qKey, items);
                 writeSharedSearchCache(qKey, items);
                 if (!isCurrent()) return;
-                elCatalogLabel.textContent = `ผลการค้นหาจาก YouTube (${items.length})`;
+                elCatalogLabel.textContent = `ผลการค้นหาใหม่จาก YouTube (${items.length})`;
                 renderSearchItems(items, check.ok);
             } catch (err) {
                 if (!isCurrent()) return;
                 console.error("TermQ YouTube search failed:", err);
-                const fallback = searchLocalSuggestions(q);
-                if (fallback.length) {
-                    elCatalogLabel.textContent = `ผลการค้นหาจากประวัติ/แคช (${fallback.length})`;
-                    elCacheBadge.hidden = true;
-                    renderSearchItems(fallback, check.ok);
+                if (forceRefresh) {
+                    showStatus("ค้นหาใหม่บน YouTube ไม่สำเร็จ — เชื่อมต่อไม่ได้ กรุณาลองอีกครั้ง");
+                    currentSearchItems = [];
                 } else {
-                    showStatus(err?.message === "ค้นหาช้าเกินไป ลองกดค้นหาอีกครั้ง" ? err.message : (err?.message || "ค้นหาไม่สำเร็จ"));
+                    const fallback = searchLocalSuggestions(q);
+                    if (fallback.length) {
+                        elCatalogLabel.textContent = `ผลการค้นหาจากประวัติ/คลังเพลง (${fallback.length})`;
+                        elCacheBadge.hidden = true;
+                        renderSearchItems(fallback, check.ok);
+                    } else {
+                        showStatus(err?.message === "ค้นหาช้าเกินไป ลองกดค้นหาอีกครั้ง" ? err.message : (err?.message || "ค้นหาไม่สำเร็จ"));
+                    }
+                    currentSearchItems = fallback;
                 }
-                currentSearchItems = fallback;
             } finally {
                 if (reqId === searchRequestId) {
                     elSearchSubmitBtn.disabled = false;
