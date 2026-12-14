@@ -5148,9 +5148,9 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
 
         function formatCompactViewCount(value) {
             const count = Number(value) || 0;
-            if (count >= 1e9) return (count / 1e9).toFixed(count >= 1e10 ? 0 : 1).replace(/\.0$/, "") + "B";
-            if (count >= 1e6) return (count / 1e6).toFixed(count >= 1e7 ? 0 : 1).replace(/\.0$/, "") + "M";
-            if (count >= 1e3) return (count / 1e3).toFixed(count >= 1e4 ? 0 : 1).replace(/\.0$/, "") + "K";
+            if (count >= 1e9) return (count / 1e9).toFixed(count >= 1e10 ? 0 : 1).replace(/\\.0$/, "") + "B";
+            if (count >= 1e6) return (count / 1e6).toFixed(count >= 1e7 ? 0 : 1).replace(/\\.0$/, "") + "M";
+            if (count >= 1e3) return (count / 1e3).toFixed(count >= 1e4 ? 0 : 1).replace(/\\.0$/, "") + "K";
             return String(count);
         }
 
