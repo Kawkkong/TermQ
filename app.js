@@ -1576,9 +1576,13 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             const accepted = [];
             for (const item of (Array.isArray(tracks) ? tracks : [])) {
                 if (!item?.videoId || autoDjExcludedSongs.has(String(item.videoId)) || !isAllowedAutoDjTrack(item)) continue;
-                if (AUTODJ_DISCOVERY_GARBAGE_RE.test(String(item.title || ""))) continue;
-                if (typeof item.durationSec === "number" && item.durationSec > 0
-                    && (item.durationSec < MIN_AUTODJ_DURATION_SEC || item.durationSec > MAX_AUTODJ_DURATION_SEC)) continue;
+                const searchable = [item.title, item.channel, item.description, Array.isArray(item.tags) ? item.tags.join(" ") : item.tags]
+                    .filter(Boolean).join(" ");
+                if (AUTODJ_DISCOVERY_GARBAGE_RE.test(searchable)) continue;
+                if (item.durationSec != null && item.durationSec !== "") {
+                    const duration = Number(item.durationSec);
+                    if (!Number.isFinite(duration) || duration < MIN_AUTODJ_DURATION_SEC || duration > MAX_AUTODJ_DURATION_SEC) continue;
+                }
                 if (!fromUserQueue && !(Number(item.viewCount || 0) >= 50000 || isOfficialAutoDjSource(item))) continue;
                 accepted.push({
                     videoId: String(item.videoId), title: String(item.title || "").slice(0, 240),
@@ -2035,6 +2039,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 if (validChannel) {
                     const match = parts.find(part => part === channelKey || part.includes(channelKey) || channelKey.includes(part));
                     if (match) return match;
+                    return channelKey;
                 }
                 return parts[parts.length - 1];
             }
