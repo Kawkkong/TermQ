@@ -237,19 +237,23 @@
             meadow: ["rgba(65,215,125,.72)", "rgba(255,225,105,.84)"],
             aurora: ["rgba(255,80,170,.24)", "rgba(0,210,255,.22)"]
         };
-        const colors = palettes[mode] || palettes.aurora;
-        const count = mode === "rain" ? 105 : mode === "leaves" ? 34 : mode === "fire" ? 50 : mode === "meadow" ? 40 : (isTabletDevice ? 18 : 34);
+        const isDarkTheme = document.documentElement.getAttribute("data-theme") === "dark";
+        const auroraPalette = isDarkTheme
+            ? ["rgba(255,220,160,.82)", "rgba(255,190,210,.78)", "rgba(160,220,255,.78)", "rgba(255,240,210,.68)"]
+            : ["rgba(235, 160, 45, .62)", "rgba(168, 108, 245, .52)", "rgba(240, 105, 165, .54)"];
+        const colors = mode === "aurora" ? auroraPalette : (palettes[mode] || palettes.aurora);
+        const count = mode === "aurora" ? (isIpadDevice ? 38 : 58) : mode === "rain" ? 105 : mode === "leaves" ? 34 : mode === "fire" ? 50 : 40;
 
         const seed = () => ({
             x: Math.random() * window.innerWidth,
             y: Math.random() * window.innerHeight,
             vx: mode === "rain" ? -42 : mode === "leaves" ? (Math.random() - 0.3) * 30 : mode === "aurora" ? (Math.random() - 0.5) * 10 : (Math.random() - 0.5) * 22,
             vy: mode === "rain" ? 270 + Math.random() * 170 : mode === "leaves" ? 32 + Math.random() * 42 : mode === "fire" ? -(42 + Math.random() * 78) : mode === "aurora" ? (Math.random() - 0.5) * 8 : -(12 + Math.random() * 22),
-            size: mode === "leaves" ? 7 + Math.random() * 7 : mode === "aurora" ? 2.5 + Math.random() * 4.5 : mode === "fire" ? 2 + Math.random() * 3.5 : 2 + Math.random() * 3,
+            size: mode === "leaves" ? 7 + Math.random() * 7 : mode === "aurora" ? 2.2 + Math.random() * 3 : mode === "fire" ? 2 + Math.random() * 3.5 : 2 + Math.random() * 3,
             rot: Math.random() * 6.28,
             spin: (Math.random() - 0.5) * 1.6,
-            alpha: mode === "aurora" ? 0.18 + Math.random() * 0.28 : 0.34 + Math.random() * 0.44,
-            colorIdx: Math.random() < 0.5 ? 0 : 1
+            alpha: mode === "aurora" ? (isDarkTheme ? 0.45 + Math.random() * 0.40 : 0.52 + Math.random() * 0.30) : 0.34 + Math.random() * 0.44,
+            colorIdx: mode === "aurora" ? Math.floor(Math.random() * (isDarkTheme ? 4 : 3)) : (Math.random() < 0.5 ? 0 : 1)
         });
         for (let i = 0; i < count; i++) ambientCanvasParticles.push(seed());
 
@@ -303,7 +307,11 @@
                 } else if (mode === "fire") {
                     if (p.y < h * 0.36) { p.y = h + Math.random() * 20; p.x = Math.random() * w; }
                 } else if (mode === "aurora") {
-                    if (p.x > w + p.size) { p.x = -p.size; p.y = Math.random() * h * 0.7; }
+                    p.y += Math.sin(time * 0.0012 + p.rot) * 7 * dt;
+                    if (p.x > w + 16) p.x = -16;
+                    else if (p.x < -16) p.x = w + 16;
+                    if (p.y > h + 16) p.y = -16;
+                    else if (p.y < -16) p.y = h + 16;
                 } else {
                     if (p.y < -20) { p.y = h + 20; p.x = Math.random() * w; }
                     if (p.x < -20) p.x = w + 20;
@@ -332,21 +340,19 @@
                     ctx.arc(0, 0, p.size, 0, Math.PI * 2);
                     ctx.fill();
                 } else if (mode === "aurora") {
-                    const pulse = 1.8 + 0.35 * Math.sin(time * 0.0012 + p.rot);
-                    const radius = p.size * pulse;
-                    const tint = p.colorIdx === 0 ? [255, 105, 190] : [90, 220, 255];
-                    // Two inexpensive translucent circles replace a per-particle radial gradient.
-                    ctx.fillStyle = `rgba(${tint[0]},${tint[1]},${tint[2]},.10)`;
+                    const twinkle = 0.72 + 0.28 * Math.sin(time * 0.0012 + p.rot * 1.7);
+                    const radius = p.size * (1.35 + 0.18 * Math.sin(time * 0.0012 + p.rot));
+                    ctx.globalAlpha = p.alpha * twinkle;
+                    ctx.shadowBlur = isDarkTheme ? 9 : 6;
+                    ctx.shadowColor = colors[p.colorIdx];
+                    ctx.fillStyle = colors[p.colorIdx];
                     ctx.beginPath();
                     ctx.arc(0, 0, radius, 0, Math.PI * 2);
                     ctx.fill();
-                    ctx.fillStyle = `rgba(${tint[0]},${tint[1]},${tint[2]},.22)`;
+                    ctx.shadowBlur = 0;
+                    ctx.fillStyle = "rgba(255,255,255,.92)";
                     ctx.beginPath();
-                    ctx.arc(0, 0, radius * 0.48, 0, Math.PI * 2);
-                    ctx.fill();
-                    ctx.fillStyle = "rgba(255,255,255,.55)";
-                    ctx.beginPath();
-                    ctx.arc(0, 0, Math.max(.65, p.size * .18), 0, Math.PI * 2);
+                    ctx.arc(0, 0, Math.max(.8, p.size * .24), 0, Math.PI * 2);
                     ctx.fill();
                 }
                 ctx.restore();
