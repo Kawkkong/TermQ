@@ -2,74 +2,72 @@
 (function () {
     const artworkPaletteCache = new Map();
     let artworkPaletteRequestId = 0;
-    const liquidBlobNames = ["blob-a", "blob-b", "blob-c", "blob-d"];
     const liquidBlobZones = [
-        { x: [0, 35], y: [0, 35] },
-        { x: [55, 90], y: [0, 35] },
-        { x: [0, 35], y: [55, 90] },
-        { x: [55, 90], y: [55, 90] },
-        { x: [25, 65], y: [25, 65] }
+        { x: [0.02, 0.34], y: [0.02, 0.34] },
+        { x: [0.66, 0.98], y: [0.02, 0.34] },
+        { x: [0.02, 0.34], y: [0.66, 0.98] },
+        { x: [0.66, 0.98], y: [0.66, 0.98] },
+        { x: [0.28, 0.72], y: [0.28, 0.72] }
     ];
-    const isLiquidBlobIpad = /iPad|iPhone|iPod/i.test(navigator.userAgent || "")
-        || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    const liquidCanvasWidth = 160;
+    const liquidCanvasHeight = 160;
+    const isLiquidBlobIpad = /iPad/i.test(navigator.userAgent || "")
+        || ((/Macintosh|MacIntel/i.test(navigator.platform || navigator.userAgent || "")) && (navigator.maxTouchPoints || 0) > 1);
     const liquidBlobItems = [];
+    let liquidBlobCanvas = null;
+    let liquidBlobContext = null;
     let liquidBlobFrame = 0;
     let liquidBlobLastFrame = 0;
     let liquidBlobLastRender = 0;
-    let liquidBlobStageW = window.innerWidth;
-    let liquidBlobStageH = Math.max(window.innerHeight, document.querySelector(".termq-liquid-fx")?.clientHeight || 0);
     let liquidBlobLastVideoId = "";
+    let liquidBlobColorTargets = [];
 
-    function ensureLiquidColorBlobs() {
-        const host = document.querySelector(".termq-liquid-fx");
-        if (!host) return [];
-        return liquidBlobNames.map((name) => {
-            let blob = host.querySelector("." + name);
-            if (!blob) {
-                blob = document.createElement("div");
-                blob.className = "termq-color-blob " + name;
-                blob.setAttribute("aria-hidden", "true");
-                host.appendChild(blob);
-            }
-            return blob;
-        });
+    function getLiquidCanvasColors() {
+        const rootStyle = getComputedStyle(document.documentElement);
+        return ["a", "b", "c", "d"].map(key => rootStyle.getPropertyValue("--artwork-color-" + key).trim() || ["#ff3d91", "#3c9dff", "#9635ff", "#18c99a"]["abcd".indexOf(key)]);
     }
 
-    function updateLiquidBlobStage(force = false) {
-        const width = window.innerWidth;
-        if (!force && width === liquidBlobStageW) return;
-        liquidBlobStageW = width;
-        liquidBlobStageH = Math.max(window.innerHeight, document.querySelector(".termq-liquid-fx")?.clientHeight || 0);
+    function parseLiquidColor(value) {
+        const probe = document.createElement("canvas");
+        probe.width = probe.height = 1;
+        const context = probe.getContext("2d", { willReadFrequently: true });
+        context.fillStyle = "#000";
+        context.fillStyle = value;
+        context.fillRect(0, 0, 1, 1);
+        const pixel = context.getImageData(0, 0, 1, 1).data;
+        return [pixel[0], pixel[1], pixel[2]];
+    }
+
+    function liquidColorCss(color, alpha = 1) {
+        return "rgba(" + Math.round(color[0]) + "," + Math.round(color[1]) + "," + Math.round(color[2]) + "," + alpha + ")";
     }
 
     function randomLiquidBlobTarget(excludedZones = []) {
         const choices = liquidBlobZones.map((_, index) => index).filter(index => !excludedZones.includes(index));
         const zoneIndex = choices.length ? choices[Math.floor(Math.random() * choices.length)] : Math.floor(Math.random() * liquidBlobZones.length);
         const zone = liquidBlobZones[zoneIndex];
-        const x = zone.x[0] + Math.random() * (zone.x[1] - zone.x[0]);
-        const y = zone.y[0] + Math.random() * (zone.y[1] - zone.y[0]);
         return {
             zone: zoneIndex,
-            tx: Math.round((x / 100) * liquidBlobStageW),
-            ty: Math.round((y / 100) * liquidBlobStageH),
-            ts: 0.90 + Math.random() * 0.35
+            tx: zone.x[0] + Math.random() * (zone.x[1] - zone.x[0]),
+            ty: zone.y[0] + Math.random() * (zone.y[1] - zone.y[0]),
+            tr: 0.82 + Math.random() * 0.34
         };
     }
 
     function pickLiquidBlobTarget(item, index, now = performance.now()) {
-        const occupied = liquidBlobItems
-            .filter((other, otherIndex) => otherIndex !== index)
-            .map(other => other.zone);
+        const occupied = liquidBlobItems.filter((other, otherIndex) => otherIndex !== index).map(other => other.targetZone);
         const target = randomLiquidBlobTarget([item.zone, ...occupied]);
         item.tx = target.tx;
         item.ty = target.ty;
-        item.ts = target.ts;
-        item.zone = target.zone;
+        item.tr = target.tr;
+        item.targetZone = target.zone;
         item.nextPickAt = now + 6000 + Math.random() * 3000;
     }
 
     function retargetAllLiquidBlobs() {
-        liquidBlobItems.forEach((item, index) => pickLiquidBlobTarget(item, index));
+        const now = performance.now();
+        liquidBlobItems.forEach((item, index) => pickLiquidBlobTarget(item, index, now));
+        liquidBlobColorTargets = getLiquidCanvasColors().map(parseLiquidColor);
     }
 
     function stopLiquidBlobMotion() {
@@ -82,7 +80,7 @@
     function liquidBlobAnimationFrame(now) {
         liquidBlobFrame = 0;
         if (document.hidden || document.documentElement.dataset.perf !== "normal") return;
-        const minFrameInterval = isLiquidBlobIpad ? 1000 / 30 : 1000 / 60;
+        const minFrameInterval = isLiquidBlobIpad ? 1000 / 30 : 1000 / 50;
         if (liquidBlobLastRender && now - liquidBlobLastRender < minFrameInterval) {
             liquidBlobFrame = requestAnimationFrame(liquidBlobAnimationFrame);
             return;
@@ -91,12 +89,29 @@
         liquidBlobLastFrame = now;
         liquidBlobLastRender = now;
         const ease = 1 - Math.exp(-dt * 0.48);
+        const bg = getComputedStyle(document.documentElement).getPropertyValue("--bg-mid").trim() || (document.documentElement.dataset.theme === "dark" ? "#111827" : "#f8fafc");
+        liquidBlobContext.clearRect(0, 0, liquidCanvasWidth, liquidCanvasHeight);
+        liquidBlobContext.fillStyle = bg;
+        liquidBlobContext.fillRect(0, 0, liquidCanvasWidth, liquidCanvasHeight);
+        const currentColors = getLiquidCanvasColors().map(parseLiquidColor);
+        if (liquidBlobColorTargets.length !== 4) liquidBlobColorTargets = currentColors.map(color => color.slice());
         liquidBlobItems.forEach((item, index) => {
             if (now >= item.nextPickAt) pickLiquidBlobTarget(item, index, now);
             item.x += (item.tx - item.x) * ease;
             item.y += (item.ty - item.y) * ease;
-            item.scale += (item.ts - item.scale) * ease;
-            item.blob.style.transform = `translate3d(${item.x.toFixed(1)}px, ${item.y.toFixed(1)}px, 0) scale(${item.scale.toFixed(3)})`;
+            item.radius += (item.tr - item.radius) * ease;
+            const current = item.color;
+            const targetColor = liquidBlobColorTargets[index] || currentColors[index];
+            for (let channel = 0; channel < 3; channel++) current[channel] += (targetColor[channel] - current[channel]) * Math.min(1, ease * 1.8);
+            const x = item.x * liquidCanvasWidth;
+            const y = item.y * liquidCanvasHeight;
+            const radius = item.radius * 112;
+            const gradient = liquidBlobContext.createRadialGradient(x, y, 0, x, y, radius);
+            gradient.addColorStop(0, liquidColorCss(current, 0.94));
+            gradient.addColorStop(0.5, liquidColorCss(current, 0.48));
+            gradient.addColorStop(1, liquidColorCss(current, 0));
+            liquidBlobContext.fillStyle = gradient;
+            liquidBlobContext.fillRect(0, 0, liquidCanvasWidth, liquidCanvasHeight);
         });
         liquidBlobFrame = requestAnimationFrame(liquidBlobAnimationFrame);
     }
@@ -106,18 +121,27 @@
             stopLiquidBlobMotion();
             return;
         }
-        const blobs = ensureLiquidColorBlobs();
-        if (blobs.length !== 4) return;
+        if (!liquidBlobCanvas) liquidBlobCanvas = document.getElementById("termq-liquid-canvas");
+        if (!liquidBlobCanvas) return;
+        if (!liquidBlobContext) {
+            liquidBlobCanvas.width = liquidCanvasWidth;
+            liquidBlobCanvas.height = liquidCanvasHeight;
+            liquidBlobContext = liquidBlobCanvas.getContext("2d", { alpha: false });
+        }
+        if (!liquidBlobContext) return;
         if (liquidBlobItems.length !== 4) {
-            blobs.forEach(blob => {
+            const initialColors = getLiquidCanvasColors().map(parseLiquidColor);
+            liquidBlobColorTargets = initialColors.map(color => color.slice());
+            for (let index = 0; index < 4; index++) {
                 const target = randomLiquidBlobTarget(liquidBlobItems.map(item => item.zone));
                 liquidBlobItems.push({
-                    blob, x: target.tx, y: target.ty, scale: target.ts,
-                    tx: target.tx, ty: target.ty, ts: target.ts,
+                    x: target.tx, y: target.ty, radius: target.tr,
+                    tx: target.tx, ty: target.ty, tr: target.tr,
+                    zone: target.zone, targetZone: target.zone,
                     nextPickAt: performance.now() + 6000 + Math.random() * 3000,
-                    zone: target.zone
+                    color: initialColors[index].slice()
                 });
-            });
+            }
         }
         if (!liquidBlobFrame) {
             liquidBlobLastFrame = 0;
@@ -127,10 +151,8 @@
     }
 
     function initLiquidBlobMotion() {
-        ensureLiquidColorBlobs();
+        liquidBlobCanvas = document.getElementById("termq-liquid-canvas");
         syncLiquidBlobMotion();
-        window.addEventListener("resize", () => updateLiquidBlobStage(false), { passive: true });
-        window.addEventListener("orientationchange", () => updateLiquidBlobStage(true), { passive: true });
         document.addEventListener("visibilitychange", syncLiquidBlobMotion);
         const perfObserver = new MutationObserver(syncLiquidBlobMotion);
         perfObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["data-perf"] });
