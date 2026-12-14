@@ -549,9 +549,10 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
 
         elUserNamePill.addEventListener("click", () => openNameModal(Boolean(state.currentUser)));
         elCancelNameBtn.addEventListener("click", closeNameModal);
-        elNameForm.addEventListener("submit", (e) => {
+        elNameForm.addEventListener("submit", async (e) => {
             e.preventDefault();
             const name = elUserNameInput.value.trim();
+            const previousName = state.currentUser;
             if (!name) {
                 elNameError.textContent = "กรุณาพิมพ์ชื่อเล่นก่อนเข้าห้องนะ";
                 elNameError.hidden = false;
@@ -571,6 +572,22 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             renderNowPlaying(false);
             renderQueue();
             renderChat();
+            if (db && previousName !== name) {
+                try {
+                    const ownedQueue = state.queue.filter(track => track.addedById === termqClientId && track.key);
+                    await Promise.all(ownedQueue.map(track => set(ref(db, `room/queue/${track.key}/addedBy`), name)));
+                    if (!state.nowPlaying?.isAutoDj && state.nowPlaying?.addedById === termqClientId) {
+                        await runTransaction(ref(db, "room/nowPlaying"), cur => {
+                            if (!cur || cur.isAutoDj || cur.addedById !== termqClientId) return;
+                            return { ...cur, addedBy: name };
+                        });
+                    }
+                    await set(ref(db, `room/presence/${termqPresenceId}/userName`), name);
+                } catch (error) {
+                    console.warn("[TermQ] Nickname propagation failed:", error);
+                    showKbToast("เปลี่ยนชื่อแล้ว แต่ซิงก์ชื่อในห้องบางส่วนไม่สำเร็จ");
+                }
+            }
         });
 
         const pimLoveClose = document.getElementById("pim-love-close");
@@ -1883,7 +1900,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
 
             const frag = document.createDocumentFragment();
             state.chatMessages.forEach((msg) => {
-                const isMine = Boolean(state.currentUser && msg.user === state.currentUser);
+                const isMine = msg.senderId ? (msg.senderId === termqClientId) : Boolean(state.currentUser && msg.user === state.currentUser);
                 const wrap = document.createElement("div");
                 const messageKey = String(msg.key || (String(msg.ts || "") + "_" + String(msg.user || "")));
                 wrap.dataset.chatKey = messageKey;
@@ -2007,6 +2024,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
 
                 const payload = {
                     user: state.currentUser,
+                    senderId: termqClientId,
                     text: text || "",
                     ts: getServerNow()
                 };
@@ -3103,26 +3121,26 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
 
         function evaluateQueueTriggeredCooldowns() {
             if (!db || !state.queue.length) return;
+            const queuedOwnerKeys = new Set(state.queue.map(item => safeUserKey(item.addedById || item.addedBy || "")));
             for (const [userKey, record] of Object.entries(state.users || {})) {
-                if (!record || Number(record.usedInCycle || 0) < MAX_QUOTA
-                    || Number(record.playedInCycle || 0) < MAX_QUOTA
+                if (!record || Number(record.usedInCycle || 0) < MAX_QUOTA || Number(record.playedInCycle || 0) < MAX_QUOTA
                     || (record.cooldownUntil && getServerNow() < Number(record.cooldownUntil))) continue;
-                if (!state.queue.some((item) => safeUserKey(item.addedBy || "") !== userKey)) continue;
-                runTransaction(ref(db, `room/users/${userKey}`), (cur) => {
+                if (![...queuedOwnerKeys].some(key => key !== userKey)) continue;
+                runTransaction(ref(db, `room/users/${userKey}`), cur => {
                     if (!cur) return;
-                    if (cur.cooldownUntil && getServerNow() >= Number(cur.cooldownUntil)) {
-                        return { ...cur, usedInCycle: 0, playedInCycle: 0, cooldownUntil: null };
-                    }
+                    if (cur.cooldownUntil && getServerNow() >= Number(cur.cooldownUntil)) return { ...cur, usedInCycle: 0, playedInCycle: 0, cooldownUntil: null };
                     if (Number(cur.usedInCycle || 0) < MAX_QUOTA || Number(cur.playedInCycle || 0) < MAX_QUOTA
                         || (cur.cooldownUntil && getServerNow() < Number(cur.cooldownUntil))) return;
                     return { ...cur, cooldownUntil: getServerNow() + COOLDOWN_MS };
-                }).catch((err) => console.warn("[TermQ] Queue-triggered cooldown failed:", err));
+                }).catch(err => console.warn("[TermQ] Queue-triggered cooldown failed:", err));
             }
         }
 
+        function getMyUserKey() { return safeUserKey(termqClientId); }
+
         function getMyRecord() {
             if (!state.currentUser) return null;
-            const key = safeUserKey(state.currentUser);
+            const key = getMyUserKey();
             const rec = state.users[key] || { usedInCycle: 0, playedInCycle: 0, cooldownUntil: null };
             if (rec.cooldownUntil && getServerNow() >= rec.cooldownUntil) {
                 if (db) set(ref(db, `room/users/${key}`), { usedInCycle: 0, playedInCycle: 0, cooldownUntil: null });
@@ -3189,7 +3207,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 return false;
             }
 
-            const userKey = safeUserKey(state.currentUser);
+            const userKey = getMyUserKey();
             const userRef = ref(db, `room/users/${userKey}`);
             let quotaReserved = false;
             let overflowWithoutQuota = false;
@@ -3208,6 +3226,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                         if (data.cooldownUntil && getServerNow() < data.cooldownUntil) return;
                         if ((data.usedInCycle || 0) >= MAX_QUOTA) return;
                         data.usedInCycle = (data.usedInCycle || 0) + 1;
+                        data.displayName = state.currentUser;
                         return data;
                     });
                     if (!txResult.committed) {
@@ -3386,9 +3405,9 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 });
                 if (!tx.committed) return;
                 recordTrackHistory(finished, Number(ytPlayer && ytPlayerReady && ytPlayer.getDuration()) || finished.durationSec);
-                if (finished.addedBy && !finished.isAutoDj) {
-                    const ownerKey = safeUserKey(finished.addedBy);
-                    const anotherPersonQueued = state.queue.some(item => safeUserKey(item.addedBy || "") !== ownerKey);
+                if ((finished.addedById || finished.addedBy) && !finished.isAutoDj) {
+                    const ownerKey = finished.addedById ? safeUserKey(finished.addedById) : safeUserKey(finished.addedBy);
+                    const anotherPersonQueued = state.queue.some(item => safeUserKey(item.addedById || item.addedBy || "") !== ownerKey);
                     await runTransaction(ref(db, `room/users/${ownerKey}`), cur => {
                         const data = cur || { usedInCycle: 1, playedInCycle: 0, cooldownUntil: null };
                         data.playedInCycle = Math.min(MAX_QUOTA, (data.playedInCycle || 0) + 1);
@@ -4611,6 +4630,13 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
 
         function renderNowPlaying(forceRebuild) {
             const track = state.nowPlaying;
+            if (track && isDesktopDevice && state.perfMode === "normal") {
+                const meta = document.querySelector(".np-meta-block");
+                if (meta && meta.dataset.videoId && meta.dataset.videoId !== String(track.videoId || "")) {
+                    meta.classList.remove("is-track-morph"); void meta.offsetWidth; meta.classList.add("is-track-morph");
+                    window.setTimeout(() => meta.classList.remove("is-track-morph"), 560);
+                }
+            }
 
             if (!track) {
                 ensureLyricsTrack(null);
@@ -4668,6 +4694,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 const lyricsButton = document.getElementById("lyrics-toggle");
                 if (lyricsButton) lyricsButton.hidden = false;
                 if (elTitle) elTitle.textContent = track.title || "";
+                const existingMeta = document.querySelector(".np-meta-block");
+                if (existingMeta) existingMeta.dataset.videoId = String(track.videoId || "");
                 const transitionLoading = document.getElementById("player-transition-loading");
                 if (transitionLoading) { transitionLoading.hidden = !(currentLoadedInstanceId !== track.instanceId && track.isPlaying); if (!transitionLoading.hidden) { clearTimeout(transitionLoading._safetyTimer); transitionLoading._safetyTimer = setTimeout(() => { transitionLoading.hidden = true; }, 2500); } }
                 if (elChannel) elChannel.textContent = track.channel || "YouTube";
@@ -4718,7 +4746,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
           <input type="range" class="song-seek-slider" id="song-seek-slider" min="0" max="100" step="0.1" value="0" aria-label="เลื่อนเวลาเพลง">
         </div>
 
-        <div class="np-meta-block">
+        <div class="np-meta-block" data-video-id="${escapeHtml(track.videoId || "")}">
           <div class="np-title-row">
             <h3 class="np-title" id="np-title">${escapeHtml(track.title)}</h3>
             <span class="np-mini-eq" id="np-mini-eq" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
@@ -4857,7 +4885,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
 
             const frag = document.createDocumentFragment();
             state.queue.forEach((track, idx) => {
-                const isOwner = track.addedBy === state.currentUser;
+                const isOwner = track.addedById ? (track.addedById === termqClientId) : (track.addedBy === state.currentUser);
                 const li = document.createElement("li");
                 li.className = "queue-item";
                 li.dataset.trackKey = String(track.key || track.videoId || "");
@@ -4892,13 +4920,13 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                         }
                         try {
                             await remove(ref(db, `room/queue/${track.key}`));
-                            const ownerKey = safeUserKey(track.addedBy);
+                            const ownerKey = track.addedById ? safeUserKey(track.addedById) : safeUserKey(track.addedBy);
                             const quotaTx = await runTransaction(ref(db, `room/users/${ownerKey}`), (cur) => {
                                 if (!cur) return cur;
                                 cur.usedInCycle = Math.max(0, (cur.usedInCycle || 0) - 1);
                                 return cur;
                             });
-                            if (track.addedBy === state.currentUser && quotaTx.snapshot && quotaTx.snapshot.exists()) {
+                            if ((track.addedById ? track.addedById === termqClientId : track.addedBy === state.currentUser) && quotaTx.snapshot && quotaTx.snapshot.exists()) {
                                 state.users[ownerKey] = quotaTx.snapshot.val();
                                 updateStatusUI();
                             }
