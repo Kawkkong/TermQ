@@ -83,7 +83,20 @@
                             return Math.max(10, Math.min(250, Math.round(luminances[index])));
                         };
                         const tones = [toneAt(0.22), toneAt(0.54), toneAt(0.88)];
-                        resolve(tones.map((v) => `rgb(${v} ${v} ${v})`));
+                        const base = tones[1];
+                        const hslToRgb = (h, s, l) => {
+                            const c = (1 - Math.abs(2 * l - 1)) * s, x = c * (1 - Math.abs((h / 60) % 2 - 1)), m = l - c / 2;
+                            const rgb = h < 60 ? [c,x,0] : h < 120 ? [x,c,0] : h < 180 ? [0,c,x]
+                                : h < 240 ? [0,x,c] : h < 300 ? [x,0,c] : [c,0,x];
+                            return rgb.map(value => Math.round((value + m) * 255));
+                        };
+                        const colors = [
+                            [base, base, base],
+                            hslToRgb(35, 0.34, Math.max(0.38, Math.min(0.66, base / 255))),
+                            hslToRgb(325, 0.34, Math.max(0.38, Math.min(0.66, base / 255))),
+                            [tones[2], tones[2], tones[2]]
+                        ];
+                        resolve(colors.map(([r,g,b]) => `rgb(${r} ${g} ${b})`));
                         return;
                     }
 
@@ -95,13 +108,60 @@
                     const selected = [];
                     for (const item of ranked) {
                         const color = [item.r / item.count, item.g / item.count, item.b / item.count];
-                        const distinct = selected.every((c) => Math.hypot(c[0] - color[0], c[1] - color[1], c[2] - color[2]) > 58);
+                        const distinct = selected.every((c) => Math.hypot(c[0] - color[0], c[1] - color[1], c[2] - color[2]) > 48);
                         if (distinct) selected.push(color);
                         if (selected.length === 4) break;
                     }
-                    if (!selected.length) throw new Error("No vivid thumbnail colors");
-                    while (selected.length < 4) selected.push(selected[selected.length - 1]);
-                    resolve(selected.map(([r, g, b]) => `rgb(${Math.round(r)} ${Math.round(g)} ${Math.round(b)})`));
+                    if (!selected.length) {
+                        const fallback = luminances.length
+                            ? [Math.round(luminances.reduce((sum, value) => sum + value, 0) / luminances.length)]
+                            : [128];
+                        selected.push([fallback[0], fallback[0], fallback[0]]);
+                    }
+
+                    const rgbToHsl = ([r, g, b]) => {
+                        r /= 255; g /= 255; b /= 255;
+                        const max = Math.max(r, g, b), min = Math.min(r, g, b), delta = max - min;
+                        let h = 0, s = 0;
+                        const l = (max + min) / 2;
+                        if (delta) {
+                            s = delta / (1 - Math.abs(2 * l - 1));
+                            if (max === r) h = 60 * (((g - b) / delta) % 6);
+                            else if (max === g) h = 60 * ((b - r) / delta + 2);
+                            else h = 60 * ((r - g) / delta + 4);
+                        }
+                        return [(h + 360) % 360, s, l];
+                    };
+                    const hslToRgb = ([h, s, l]) => {
+                        const c = (1 - Math.abs(2 * l - 1)) * s;
+                        const x = c * (1 - Math.abs((h / 60) % 2 - 1));
+                        const m = l - c / 2;
+                        let rgb = h < 60 ? [c,x,0] : h < 120 ? [x,c,0] : h < 180 ? [0,c,x]
+                            : h < 240 ? [0,x,c] : h < 300 ? [x,0,c] : [c,0,x];
+                        return rgb.map(value => Math.round((value + m) * 255));
+                    };
+                    const primary = rgbToHsl(selected[0]);
+                    const enriched = selected.slice(0, 4).map(color => {
+                        const [h, saturation, lightness] = rgbToHsl(color);
+                        return hslToRgb([h, Math.min(0.92, Math.max(0.12, saturation * 1.14)), Math.max(0.24, Math.min(0.76, lightness))]);
+                    });
+                    const usedHues = enriched.map(color => rgbToHsl(color)[0]);
+                    for (const offset of [35, -35, 70, 180]) {
+                        if (enriched.length >= 4) break;
+                        const hue = (primary[0] + offset + 360) % 360;
+                        if (usedHues.some(existing => Math.min(Math.abs(existing - hue), 360 - Math.abs(existing - hue)) < 22)) continue;
+                        enriched.push(hslToRgb([hue, Math.min(0.82, Math.max(0.42, primary[1] * 1.12)), Math.max(0.38, Math.min(0.66, primary[2]))]));
+                        usedHues.push(hue);
+                    }
+                    while (enriched.length < 3) {
+                        const hue = (primary[0] + (enriched.length === 1 ? 35 : -35) + 360) % 360;
+                        enriched.push(hslToRgb([hue, 0.58, 0.54]));
+                    }
+                    while (enriched.length < 4) {
+                        const [h, saturation, lightness] = rgbToHsl(enriched[enriched.length - 1]);
+                        enriched.push(hslToRgb([(h + 35) % 360, Math.max(0.42, saturation), lightness]));
+                    }
+                    resolve(enriched.map(([r, g, b]) => `rgb(${r} ${g} ${b})`));
                 } catch {
                     resolve(fallbackArtworkPalette(track));
                 }
