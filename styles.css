@@ -5397,3 +5397,97 @@
         contain: none !important;
     }
 }
+
+
+/* Android Chrome: keep the full four-color artwork while reducing compositor work. */
+:root.is-android {
+    transition: none !important;
+}
+:root.is-android body {
+    background-image: none !important;
+    background-color: var(--bg-mid) !important;
+}
+:root.is-android .bg-backdrop {
+    position: fixed !important;
+    top: 0 !important;
+    left: 0 !important;
+    width: 100vw !important;
+    height: 100lvh !important;
+    overflow: hidden !important;
+    isolation: auto !important;
+    contain: paint !important;
+}
+:root.is-android .termq-liquid-fx {
+    position: absolute !important;
+    inset: -8% !important;
+    background:
+        radial-gradient(ellipse 58% 52% at 12% 18%, color-mix(in srgb, var(--artwork-color-a, #ff6a9d) 76%, transparent), transparent 74%),
+        radial-gradient(ellipse 58% 52% at 88% 18%, color-mix(in srgb, var(--artwork-color-b, #65b8ff) 76%, transparent), transparent 74%),
+        radial-gradient(ellipse 58% 52% at 84% 84%, color-mix(in srgb, var(--artwork-color-c, #a77aff) 76%, transparent), transparent 74%),
+        radial-gradient(ellipse 58% 52% at 14% 84%, color-mix(in srgb, var(--artwork-color-d, #ffc36b) 76%, transparent), transparent 74%) !important;
+    filter: none !important;
+    opacity: 0.88 !important;
+    mix-blend-mode: normal !important;
+    animation: termqAndroidGentleDrift 22s ease-in-out infinite alternate !important;
+    will-change: transform !important;
+}
+:root.is-android .termq-liquid-fx::before,
+:root.is-android .termq-liquid-fx::after {
+    display: none !important;
+    animation: none !important;
+}
+:root.is-android .bg-music-aura,
+:root.is-android .termq-ambient-canvas,
+:root.is-android .termq-genre-fx,
+:root.is-android .termq-svg-filters {
+    display: none !important;
+    animation: none !important;
+}
+@keyframes termqAndroidGentleDrift {
+    from { transform: translate3d(-2%, -2%, 0); }
+    to   { transform: translate3d(2%, 2%, 0); }
+}
+:root.is-android :where(
+    .glass,
+    .yt-header,
+    #search-sticky .yt-search-box,
+    .search-popover,
+    .modal-sheet,
+    .autodj-pool-sheet,
+    .chat-panel,
+    .queue-panel,
+    .now-playing-card,
+    .status-pill
+) {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    background-color: rgba(255, 255, 255, 0.88) !important;
+}
+:root.is-android[data-theme="dark"] :where(
+    .glass,
+    .yt-header,
+    #search-sticky .yt-search-box,
+    .search-popover,
+    .modal-sheet,
+    .autodj-pool-sheet,
+    .chat-panel,
+    .queue-panel,
+    .now-playing-card,
+    .status-pill
+) {
+    background-color: rgba(24, 20, 42, 0.90) !important;
+}
+:root.is-android .player-stage {
+    -webkit-mask-image: none !important;
+    mask-image: none !important;
+}
+:root.is-android {
+    transition: none !important;
+}
+:root.is-android[data-perf="battery"] .bg-backdrop {
+    background: var(--bg-mid) !important;
+}
+:root.is-android[data-perf="battery"] .termq-liquid-fx {
+    display: none !important;
+    animation: none !important;
+}
