@@ -3888,6 +3888,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
 
             if (!hostEl) return;
             if (!track) {
+                clearScheduledStartTimer();
                 ensureLyricsTrack(null);
                 clearTimeout(unmuteCheckTimer); resetSyncRuntime(); if (ytPlayer && ytPlayerReady) { try { ytPlayer.pauseVideo(); } catch { } }
                 const loading = document.getElementById("player-transition-loading"); if (loading) loading.hidden = false; return;
@@ -3895,6 +3896,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
 
             const ownerMode = isCurrentTrackOwner(track);
             const startSec = Math.max(0, getTargetPlaybackSec(track));
+            const scheduledWaitMs = Number(track.updatedAt || track.startedAt || 0) - getServerNow();
+            const waitingForScheduledStart = Boolean(track.isPlaying && scheduledWaitMs > 250);
 
             // หากเป็นเพลงเดิมที่กำลังเล่นอยู่ ให้แค่ซิงก์เวลา
             if (!forceRecreate && ytPlayer && ytPlayerReady && currentLoadedInstanceId === track.instanceId) {
@@ -3907,6 +3910,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
 
             // ใช้ iframe เดิมเปลี่ยนเพลงด้วย loadVideoById เพื่อไม่ให้เสียสิทธิ์ Autoplay/เสียงของเบราว์เซอร์เมื่อขึ้นเพลงใหม่
             if (!forceRecreate && ytPlayer && ytPlayerReady && typeof ytPlayer.loadVideoById === "function") {
+                clearScheduledStartTimer();
                 resetSyncRuntime();
                 currentLoadedInstanceId = track.instanceId;
                 playerBufferingStallCount = 0;
@@ -3914,12 +3918,12 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 currentPlayerOwnerMode = ownerMode;
 
                 // Only force mute when playback is meant to be silent or audio has not been unlocked.
-                if (state.isMuted || state.volume <= 0 || !audioUnlocked) {
+                if (state.isMuted || state.volume <= 0 || !audioUnlocked || (IS_IOS_DEVICE && waitingForScheduledStart)) {
                     try { ytPlayer.mute(); } catch { }
                 }
                 const loadOpts = {
                     videoId: track.videoId,
-                    startSeconds: startSec > 1.5 ? Math.max(0, startSec + adaptiveSeekLeadSec) : Math.max(0, startSec)
+                    startSeconds: waitingForScheduledStart ? 0 : (startSec > 1.5 ? Math.max(0, startSec + adaptiveSeekLeadSec) : Math.max(0, startSec))
                 };
                 if (state.videoQuality && state.videoQuality !== "default") {
                     loadOpts.suggestedQuality = state.videoQuality;
@@ -3927,12 +3931,17 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 playerPlaybackRecoveryAttempts = 0;
                 ytPlayer.loadVideoById(loadOpts);
                 if (!IS_IOS_DEVICE || !track.isPlaying) applyVolumeToPlayer();
-                if (track.isPlaying) scheduleTrackPlaybackRecovery(track.instanceId, IS_IOS_DEVICE ? 1100 : 1800);
+                if (track.isPlaying && !waitingForScheduledStart) scheduleTrackPlaybackRecovery(track.instanceId, IS_IOS_DEVICE ? 1100 : 1800);
                 applyVideoQuality(state.videoQuality);
 
                 if (track.isPlaying) {
+                    if (waitingForScheduledStart) {
+                        const loading = document.getElementById("player-transition-loading");
+                        if (loading) { loading.hidden = false; loading.textContent = "กำลังเตรียมเริ่มเพลง…"; }
+                        scheduleTrackStart(track);
+                    }
                     // iOS loadVideoById starts playback itself; avoid a competing playVideo call.
-                    if (!IS_IOS_DEVICE) {
+                    if (!IS_IOS_DEVICE && !waitingForScheduledStart) {
                         try { ytPlayer.playVideo(); } catch { }
                     }
                     if (!ownerMode && !audioUnlocked) scheduleUnmutePromptIfNeeded();
@@ -4006,7 +4015,14 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                             return;
                         }
 
-                        if (!isCurrentTrackOwner(latest)) {
+                        const readyWaitMs = Number(latest?.updatedAt || latest?.startedAt || 0) - getServerNow();
+                        const readyIsScheduled = Boolean(latest?.isPlaying && readyWaitMs > 250);
+                        if (readyIsScheduled) {
+                            if (IS_IOS_DEVICE) { try { ytPlayer.mute(); } catch { } }
+                            const loading = document.getElementById("player-transition-loading");
+                            if (loading) { loading.hidden = false; loading.textContent = "กำลังเตรียมเริ่มเพลง…"; }
+                            scheduleTrackStart(latest);
+                        } else if (!isCurrentTrackOwner(latest)) {
                             if (state.isMuted || state.volume <= 0) { try { ytPlayer.mute(); } catch { } }
                             applyViewerSync(true);
                         } else if (latest && latest.isPlaying) {
@@ -4019,6 +4035,20 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     onStateChange: (event) => {
                         const tapOverlay = document.getElementById("tap-unmute-overlay");
                         if (event.data === window.YT.PlayerState.PLAYING) {
+                            const activeTrack = state.nowPlaying;
+                            const scheduledAt = Number(activeTrack?.updatedAt || activeTrack?.startedAt || 0);
+                            if (activeTrack?.isPlaying && scheduledAt > 0 && getServerNow() < scheduledAt - 120) {
+                                if (IS_IOS_DEVICE) {
+                                    try { ytPlayer.mute(); ytPlayer.seekTo(0, true); } catch { }
+                                } else {
+                                    suppressScheduledPauseBroadcast = true;
+                                    try { ytPlayer.pauseVideo(); ytPlayer.seekTo(0, true); } catch { suppressScheduledPauseBroadcast = false; }
+                                }
+                                const loading = document.getElementById("player-transition-loading");
+                                if (loading) { loading.hidden = false; loading.textContent = "กำลังเตรียมเริ่มเพลง…"; }
+                                scheduleTrackStart(activeTrack);
+                                return;
+                            }
                             playerBufferingStallCount = 0;
                             const transitionLoading = document.getElementById("player-transition-loading");
                             if (transitionLoading) transitionLoading.hidden = true;
@@ -4081,6 +4111,12 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                         }
 
                         if (!state.nowPlaying) return;
+                        if (event.data === window.YT.PlayerState.PAUSED && suppressScheduledPauseBroadcast) {
+                            suppressScheduledPauseBroadcast = false;
+                            updatePulseState();
+                            return;
+                        }
+                        if (event.data === window.YT.PlayerState.PAUSED) clearScheduledStartTimer();
                         if (event.data === window.YT.PlayerState.CUED
                             || event.data === window.YT.PlayerState.UNSTARTED
                             || event.data === window.YT.PlayerState.PAUSED) {
