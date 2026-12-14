@@ -3451,6 +3451,12 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
 
             const tapOverlay = document.getElementById("tap-unmute-overlay"); if (tapOverlay) tapOverlay.hidden = true;
 
+            // Preserve the first four seconds of a fresh intro; manual sync remains explicit.
+            if (protectIntro) {
+                updateSyncIndicator(absRawDrift);
+                return;
+            }
+
             const nowPerf = performance.now();
 
             if (forceSeek) {
