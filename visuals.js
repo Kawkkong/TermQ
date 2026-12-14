@@ -2,13 +2,6 @@
 (function () {
     const artworkPaletteCache = new Map();
     let artworkPaletteRequestId = 0;
-    const liquidBlobZones = [
-        { x: [0.02, 0.34], y: [0.02, 0.34] },
-        { x: [0.66, 0.98], y: [0.02, 0.34] },
-        { x: [0.02, 0.34], y: [0.66, 0.98] },
-        { x: [0.66, 0.98], y: [0.66, 0.98] },
-        { x: [0.28, 0.72], y: [0.28, 0.72] }
-    ];
     const liquidCanvasWidth = 160;
     const liquidCanvasHeight = 160;
     const isLiquidBlobIpad = /iPad/i.test(navigator.userAgent || "")
@@ -46,26 +39,25 @@
         return "rgba(" + Math.round(color[0]) + "," + Math.round(color[1]) + "," + Math.round(color[2]) + "," + alpha + ")";
     }
 
-    function randomLiquidBlobTarget(excludedZones = []) {
-        const choices = liquidBlobZones.map((_, index) => index).filter(index => !excludedZones.includes(index));
-        const zoneIndex = choices.length ? choices[Math.floor(Math.random() * choices.length)] : Math.floor(Math.random() * liquidBlobZones.length);
-        const zone = liquidBlobZones[zoneIndex];
-        return {
-            zone: zoneIndex,
-            tx: zone.x[0] + Math.random() * (zone.x[1] - zone.x[0]),
-            ty: zone.y[0] + Math.random() * (zone.y[1] - zone.y[0]),
-            tr: 0.82 + Math.random() * 0.34
-        };
+    function randomLiquidBlobTarget(index) {
+        let tx = 0.5;
+        let ty = 0.5;
+        for (let attempt = 0; attempt < 15; attempt++) {
+            tx = -0.06 + Math.random() * 1.12;
+            ty = -0.06 + Math.random() * 1.12;
+            const spaced = liquidBlobItems.every((other, otherIndex) =>
+                otherIndex === index || Math.hypot(tx - other.tx, ty - other.ty) >= 0.42
+            );
+            if (spaced) break;
+        }
+        return { tx, ty, tr: 0.92 + Math.random() * 0.26 };
     }
 
     function pickLiquidBlobTarget(item, index, now = performance.now()) {
-        const occupied = liquidBlobItems.filter((other, otherIndex) => otherIndex !== index).map(other => other.targetZone);
-        const target = randomLiquidBlobTarget([item.zone, ...occupied]);
+        const target = randomLiquidBlobTarget(index);
         item.tx = target.tx;
         item.ty = target.ty;
         item.tr = target.tr;
-        item.zone = target.zone;
-        item.targetZone = target.zone;
         item.nextPickAt = now + 6000 + Math.random() * 3000;
     }
 
@@ -101,6 +93,16 @@
         liquidBlobContext.fillStyle = bg;
         liquidBlobContext.fillRect(0, 0, liquidCanvasWidth, liquidCanvasHeight);
         if (liquidBlobColorTargets.length !== 4) liquidBlobColorTargets = getLiquidCanvasColors().map(parseLiquidColor);
+        if (liquidBlobColorTargets.length >= 3) {
+            const isDarkTheme = document.documentElement.dataset.theme === "dark";
+            const underlayAlpha = isDarkTheme ? 0.14 : 0.24;
+            const underlay = liquidBlobContext.createLinearGradient(0, 0, liquidCanvasWidth, liquidCanvasHeight);
+            underlay.addColorStop(0, liquidColorCss(liquidBlobColorTargets[0], underlayAlpha));
+            underlay.addColorStop(0.5, liquidColorCss(liquidBlobColorTargets[1], underlayAlpha));
+            underlay.addColorStop(1, liquidColorCss(liquidBlobColorTargets[2], underlayAlpha));
+            liquidBlobContext.fillStyle = underlay;
+            liquidBlobContext.fillRect(0, 0, liquidCanvasWidth, liquidCanvasHeight);
+        }
         liquidBlobItems.forEach((item, index) => {
             if (now >= item.nextPickAt) pickLiquidBlobTarget(item, index, now);
             item.x += (item.tx - item.x) * ease;
@@ -111,10 +113,10 @@
             for (let channel = 0; channel < 3; channel++) current[channel] += (targetColor[channel] - current[channel]) * Math.min(1, ease * 1.8);
             const x = item.x * liquidCanvasWidth;
             const y = item.y * liquidCanvasHeight;
-            const radius = item.radius * 112;
+            const radius = item.radius * 135;
             const gradient = liquidBlobContext.createRadialGradient(x, y, 0, x, y, radius);
-            gradient.addColorStop(0, liquidColorCss(current, 0.94));
-            gradient.addColorStop(0.5, liquidColorCss(current, 0.48));
+            gradient.addColorStop(0, liquidColorCss(current, 0.86));
+            gradient.addColorStop(0.55, liquidColorCss(current, 0.44));
             gradient.addColorStop(1, liquidColorCss(current, 0));
             liquidBlobContext.fillStyle = gradient;
             liquidBlobContext.fillRect(0, 0, liquidCanvasWidth, liquidCanvasHeight);
@@ -139,11 +141,10 @@
             const initialColors = getLiquidCanvasColors().map(parseLiquidColor);
             liquidBlobColorTargets = initialColors.map(color => color.slice());
             for (let index = 0; index < 4; index++) {
-                const target = randomLiquidBlobTarget(liquidBlobItems.map(item => item.zone));
+                const target = randomLiquidBlobTarget(index);
                 liquidBlobItems.push({
                     x: target.tx, y: target.ty, radius: target.tr,
                     tx: target.tx, ty: target.ty, tr: target.tr,
-                    zone: target.zone, targetZone: target.zone,
                     nextPickAt: performance.now() + 6000 + Math.random() * 3000,
                     color: initialColors[index].slice()
                 });
