@@ -199,6 +199,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         }
 
         let db = null;
+        let autoDjPoolPrewarmed = false;
         let firebaseInitError = "";
         let presenceHeartbeatId = null;
         let presenceUnsubscribe = null;
@@ -2224,10 +2225,13 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             if (/official\s*(music\s*)?(video|mv|audio)|lyric\s*video|lyrics?\s*video|-\s*topic\b|vevo\b/i.test(title + " " + channel)) score += 20;
             if (cleanQuery && (cleanTitle === cleanQuery || cleanTitle.startsWith(cleanQuery))) score += 25;
             const videoId = String(item?.videoId || "");
-            if (videoId && (state.history || []).some(entry => entry?.videoId === videoId)) score += 15;
-            if (videoId && typeof autoDjPoolItems !== "undefined" && Array.isArray(autoDjPoolItems)
-                && autoDjPoolItems.some(entry => entry?.videoId === videoId)) score += 15;
-            if (negative.test(title) && !/official\s*(music\s*)?(video|audio)|official\s*cover/i.test(title)) score -= 35;
+            const isKnownTrack = videoId && (
+                (state.history || []).some(entry => entry?.videoId === videoId)
+                || (typeof autoDjPoolItems !== "undefined" && Array.isArray(autoDjPoolItems)
+                    && autoDjPoolItems.some(entry => entry?.videoId === videoId))
+            );
+            if (isKnownTrack) score += 15;
+            if (negative.test(title) && !/official.*cover|official\s*(music\s*)?(video|mv|audio)/i.test(title)) score -= 35;
             return score;
         }
 
@@ -3990,9 +3994,11 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
 
                         if (!isCurrentTrackOwner(latest)) {
                             if (state.isMuted || state.volume <= 0) { try { ytPlayer.mute(); } catch { } }
-                            const currentSec = Number(ytPlayer.getCurrentTime()) || 0;
-                            const targetSec = getTargetPlaybackSec(latest);
-                            if (Math.abs(currentSec - targetSec) > 1.2) applyViewerSync(true);
+                            if (latest) {
+                                const currentSec = Number(ytPlayer.getCurrentTime()) || 0;
+                                const targetSec = getTargetPlaybackSec(latest);
+                                if (Math.abs(currentSec - targetSec) > 1.2) applyViewerSync(true);
+                            }
                         } else if (latest && latest.isPlaying) {
                             listenerPlaybackEnabled = true;
                             try { ytPlayer.playVideo(); } catch { }
@@ -5359,7 +5365,6 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             db = getDatabase(fbApp);
 
             // Pre-warm the Auto-DJ pool in the background; do not block page startup.
-            loadPopularAutoDjSongPool().catch(() => {});
 
             onValue(ref(db, ".info/serverTimeOffset"), (snap) => {
                 updateServerClockOffset(snap.val());
@@ -5406,6 +5411,10 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     return;
                 }
                 registerRoomPresence();
+                if (!autoDjPoolPrewarmed) {
+                    autoDjPoolPrewarmed = true;
+                    loadPopularAutoDjSongPool().catch(() => { autoDjPoolPrewarmed = false; });
+                }
                 if (state.nowPlaying && ytPlayer && ytPlayerReady) {
                     lockedStreakCount = 0;
                     if (!isCurrentTrackOwner(state.nowPlaying)) applyViewerSync(true);
