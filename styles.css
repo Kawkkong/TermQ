@@ -5916,3 +5916,71 @@
     border: 1px solid var(--card-stroke) !important;
     opacity: 0.72 !important;
 }
+
+
+/* TermQ v23: iPad WebKit compositor stability and ambient canvas */
+:root.is-ipad .bg-backdrop {
+    position: fixed !important;
+    inset: 0 !important;
+    width: 100vw !important;
+    height: 100lvh !important;
+    overflow: hidden !important;
+    background-color: var(--bg-mid) !important;
+    contain: none !important;
+}
+:root.is-ipad .termq-liquid-fx {
+    inset: -12% !important;
+    filter: none !important;
+}
+:root.is-ipad .termq-liquid-fx::before { display: none !important; }
+:root.is-ipad[data-perf="normal"] #termq-ambient-canvas,
+:root.is-ipad[data-perf="normal"] .termq-ambient-canvas {
+    display: block !important;
+    position: fixed !important;
+    inset: 0 !important;
+    width: 100vw !important;
+    height: 100lvh !important;
+    z-index: 3 !important;
+    pointer-events: none !important;
+}
+
+/* Keep thumbnails and scrolling rows in the normal rendering pipeline on Android. */
+:root.is-android .queue-item,
+:root.is-android .search-item,
+:root.is-android .autodj-pool-item,
+:root.is-android .queue-panel,
+:root.is-android .chat-panel,
+:root.is-android img,
+@media (max-width: 767px) {
+    :root .queue-item,
+    :root .search-item,
+    :root .autodj-pool-item,
+    :root .queue-panel,
+    :root .chat-panel,
+    :root img {
+        content-visibility: visible !important;
+        contain: none !important;
+    }
+}
+:root.is-android .queue-item,
+:root.is-android .search-item {
+    content-visibility: visible !important;
+    contain: none !important;
+    will-change: auto !important;
+}
+
+.volume-mute-btn, #volume-mute-btn {
+    width: 26px !important;
+    height: 26px !important;
+    min-width: 26px !important;
+    flex-shrink: 0 !important;
+    overflow: visible !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+}
+.volume-mute-btn svg, #volume-mute-btn svg {
+    width: 16px !important;
+    height: 16px !important;
+    overflow: visible !important;
+}
