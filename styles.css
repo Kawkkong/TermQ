@@ -5538,18 +5538,12 @@
 ) {
     background-color: rgba(24, 20, 42, 0.90) !important;
 }
-:root.is-android :where(.status-pill:not(.user-pill):not(.active-normal):not(.cooldown)) {
-    background-color: rgba(255, 255, 255, 0.88) !important;
-}
-:root.is-android[data-theme="dark"] :where(.status-pill:not(.user-pill):not(.active-normal):not(.cooldown)) {
-    background-color: rgba(24, 20, 42, 0.90) !important;
-}
 :root.is-android[data-perf="battery"] .bg-backdrop {
     display: none !important;
 }
 :root.is-android[data-perf="battery"] :where(
     .glass, .yt-header, .search-popover, .modal-sheet, .autodj-pool-sheet,
-    .chat-panel, .queue-panel, .now-playing-card, .yt-search-box, .queue-item
+    .chat-panel, .queue-panel, .now-playing-card, .yt-search-box
 ) {
     background: #FFFFFF !important;
 }
