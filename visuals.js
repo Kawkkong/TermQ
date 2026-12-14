@@ -2,6 +2,103 @@
 (function () {
     const artworkPaletteCache = new Map();
     let artworkPaletteRequestId = 0;
+    const liquidBlobNames = ["blob-a", "blob-b", "blob-c", "blob-d"];
+    const liquidBlobZones = [
+        { x: [0, 35], y: [0, 35] },
+        { x: [55, 90], y: [0, 35] },
+        { x: [0, 35], y: [55, 90] },
+        { x: [55, 90], y: [55, 90] },
+        { x: [25, 65], y: [25, 65] }
+    ];
+    let liquidBlobTimer = 0;
+    let liquidBlobStaggerTimers = [];
+    let liquidBlobPreviousZones = [-1, -1, -1, -1];
+    let liquidBlobLastVideoId = "";
+
+    function ensureLiquidColorBlobs() {
+        const host = document.querySelector(".termq-liquid-fx");
+        if (!host) return [];
+        return liquidBlobNames.map((name) => {
+            let blob = host.querySelector("." + name);
+            if (!blob) {
+                blob = document.createElement("div");
+                blob.className = "termq-color-blob " + name;
+                blob.setAttribute("aria-hidden", "true");
+                host.appendChild(blob);
+            }
+            return blob;
+        });
+    }
+
+    function shuffleQuadrants() {
+        const blobs = ensureLiquidColorBlobs();
+        if (blobs.length !== 4) return;
+        const available = liquidBlobZones.map((_, index) => index);
+        for (let i = available.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [available[i], available[j]] = [available[j], available[i]];
+        }
+        let chosen = available.slice(0, 4);
+        // Avoid a blob remaining in its previous zone when another zone is available.
+        chosen = chosen.map((zone, index) => {
+            if (zone !== liquidBlobPreviousZones[index]) return zone;
+            const swapIndex = chosen.findIndex((candidate, j) => j !== index
+                && candidate !== liquidBlobPreviousZones[index]
+                && candidate !== liquidBlobPreviousZones[j]);
+            if (swapIndex >= 0) [chosen[index], chosen[swapIndex]] = [chosen[swapIndex], chosen[index]];
+            return chosen[index];
+        });
+        blobs.forEach((blob, index) => {
+            const zoneIndex = chosen[index];
+            const zone = liquidBlobZones[zoneIndex];
+            const x = zone.x[0] + Math.random() * (zone.x[1] - zone.x[0]);
+            const y = zone.y[0] + Math.random() * (zone.y[1] - zone.y[0]);
+            const scale = 0.90 + Math.random() * 0.35;
+            const apply = () => {
+                if (document.hidden || document.documentElement.dataset.perf === "battery") return;
+                blob.style.transform = `translate3d(${x.toFixed(2)}vw, ${y.toFixed(2)}vh, 0) scale(${scale.toFixed(3)})`;
+            };
+            liquidBlobStaggerTimers[index] = window.setTimeout(apply, index * 900);
+            liquidBlobPreviousZones[index] = zoneIndex;
+        });
+    }
+
+    function stopLiquidBlobMotion() {
+        if (liquidBlobTimer) window.clearTimeout(liquidBlobTimer);
+        liquidBlobTimer = 0;
+        liquidBlobStaggerTimers.forEach((timer) => window.clearTimeout(timer));
+        liquidBlobStaggerTimers = [];
+    }
+
+    function scheduleLiquidBlobMotion() {
+        stopLiquidBlobMotion();
+        if (document.hidden || document.documentElement.dataset.perf === "battery") return;
+        ensureLiquidColorBlobs();
+        shuffleQuadrants();
+        liquidBlobTimer = window.setTimeout(() => {
+            scheduleLiquidBlobMotion();
+        }, 5500 + Math.random() * 3000);
+    }
+
+    function syncLiquidBlobMotion() {
+        if (document.hidden || document.documentElement.dataset.perf === "battery") stopLiquidBlobMotion();
+        else scheduleLiquidBlobMotion();
+    }
+
+    function initLiquidBlobMotion() {
+        ensureLiquidColorBlobs();
+        syncLiquidBlobMotion();
+        document.addEventListener("visibilitychange", syncLiquidBlobMotion);
+        const perfObserver = new MutationObserver(syncLiquidBlobMotion);
+        perfObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["data-perf"] });
+    }
+
+    if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", initLiquidBlobMotion, { once: true });
+    } else {
+        initLiquidBlobMotion();
+    }
+
 
     let ambientCanvasMode = "";
     let ambientCanvasFrame = 0;
@@ -191,6 +288,10 @@
             root.style.setProperty("--artwork-color-b", colors[1]);
             root.style.setProperty("--artwork-color-c", colors[2]);
             root.style.setProperty("--artwork-color-d", colors[3] || colors[0]);
+            if (videoId && videoId !== liquidBlobLastVideoId) {
+                liquidBlobLastVideoId = videoId;
+                syncLiquidBlobMotion();
+            }
             root.style.setProperty("--ambient-tint-a", colors[0]);
             root.style.setProperty("--ambient-tint-b", colors[1]);
             root.style.setProperty("--ambient-tint-c", colors[2]);
