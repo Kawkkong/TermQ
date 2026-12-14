@@ -6178,7 +6178,7 @@ html,body{background-color:var(--bg-mid)!important}
 :root.is-android[data-perf="normal"] .termq-liquid-fx .termq-color-blob {
     position: absolute !important; top: -45vmax !important; left: -45vmax !important;
     width: 90vmax !important; height: 90vmax !important; border-radius: 50% !important;
-    pointer-events: none !important; filter: none !important; -webkit-filter: none !important;
+    pointer-events: none !important; filter: saturate(1.45) !important; -webkit-filter: saturate(1.45) !important;
     mix-blend-mode: normal !important; will-change: transform !important;
     transition: transform 6.8s cubic-bezier(0.37, 0, 0.63, 1) !important;
 }
@@ -6186,36 +6186,36 @@ html,body{background-color:var(--bg-mid)!important}
 :root.is-ipad[data-perf="normal"] .termq-liquid-fx .termq-color-blob.blob-a,
 :root.is-android[data-perf="normal"] .termq-liquid-fx .termq-color-blob.blob-a {
     background: radial-gradient(circle closest-side,
-        color-mix(in srgb, var(--artwork-color-a, #ff3d91) 76%, transparent) 0%,
-        color-mix(in srgb, var(--artwork-color-a, #ff3d91) 42%, transparent) 38%,
-        color-mix(in srgb, var(--artwork-color-a, #ff3d91) 14%, transparent) 68%,
+        color-mix(in srgb, var(--artwork-color-a, #ff3d91) 92%, transparent) 0%,
+        color-mix(in srgb, var(--artwork-color-a, #ff3d91) 58%, transparent) 38%,
+        color-mix(in srgb, var(--artwork-color-a, #ff3d91) 24%, transparent) 68%,
         transparent 95%) !important;
 }
 :root[data-perf="normal"] .termq-liquid-fx .termq-color-blob.blob-b,
 :root.is-ipad[data-perf="normal"] .termq-liquid-fx .termq-color-blob.blob-b,
 :root.is-android[data-perf="normal"] .termq-liquid-fx .termq-color-blob.blob-b {
     background: radial-gradient(circle closest-side,
-        color-mix(in srgb, var(--artwork-color-b, #3c9dff) 76%, transparent) 0%,
-        color-mix(in srgb, var(--artwork-color-b, #3c9dff) 42%, transparent) 38%,
-        color-mix(in srgb, var(--artwork-color-b, #3c9dff) 14%, transparent) 68%,
+        color-mix(in srgb, var(--artwork-color-b, #3c9dff) 92%, transparent) 0%,
+        color-mix(in srgb, var(--artwork-color-b, #3c9dff) 58%, transparent) 38%,
+        color-mix(in srgb, var(--artwork-color-b, #3c9dff) 24%, transparent) 68%,
         transparent 95%) !important;
 }
 :root[data-perf="normal"] .termq-liquid-fx .termq-color-blob.blob-c,
 :root.is-ipad[data-perf="normal"] .termq-liquid-fx .termq-color-blob.blob-c,
 :root.is-android[data-perf="normal"] .termq-liquid-fx .termq-color-blob.blob-c {
     background: radial-gradient(circle closest-side,
-        color-mix(in srgb, var(--artwork-color-c, #9635ff) 76%, transparent) 0%,
-        color-mix(in srgb, var(--artwork-color-c, #9635ff) 42%, transparent) 38%,
-        color-mix(in srgb, var(--artwork-color-c, #9635ff) 14%, transparent) 68%,
+        color-mix(in srgb, var(--artwork-color-c, #9635ff) 92%, transparent) 0%,
+        color-mix(in srgb, var(--artwork-color-c, #9635ff) 58%, transparent) 38%,
+        color-mix(in srgb, var(--artwork-color-c, #9635ff) 24%, transparent) 68%,
         transparent 95%) !important;
 }
 :root[data-perf="normal"] .termq-liquid-fx .termq-color-blob.blob-d,
 :root.is-ipad[data-perf="normal"] .termq-liquid-fx .termq-color-blob.blob-d,
 :root.is-android[data-perf="normal"] .termq-liquid-fx .termq-color-blob.blob-d {
     background: radial-gradient(circle closest-side,
-        color-mix(in srgb, var(--artwork-color-d, #18c99a) 76%, transparent) 0%,
-        color-mix(in srgb, var(--artwork-color-d, #18c99a) 42%, transparent) 38%,
-        color-mix(in srgb, var(--artwork-color-d, #18c99a) 14%, transparent) 68%,
+        color-mix(in srgb, var(--artwork-color-d, #18c99a) 92%, transparent) 0%,
+        color-mix(in srgb, var(--artwork-color-d, #18c99a) 58%, transparent) 38%,
+        color-mix(in srgb, var(--artwork-color-d, #18c99a) 24%, transparent) 68%,
         transparent 95%) !important;
 }
 :root[data-perf="battery"] .termq-liquid-fx .termq-color-blob,
