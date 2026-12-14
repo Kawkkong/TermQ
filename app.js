@@ -52,9 +52,9 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         const SYNC_LOCKED_NORMAL_MS = 1500;
         const SYNC_OWNER_MS = 850;
         const SYNC_DEADBAND_SEC = IS_IOS_DEVICE ? 0.18 : (isAndroidDevice ? 0.15 : 0.14);
-        const SYNC_HARD_SEEK_SEC = (IS_IOS_DEVICE || isAndroidDevice) ? 1.05 : 0.90;
-        const SYNC_SOFT_SEEK_SEC = (IS_IOS_DEVICE || isAndroidDevice) ? 0.48 : 0.42;
-        const HARD_SEEK_COOLDOWN_MS = (IS_IOS_DEVICE || isAndroidDevice) ? 3600 : 3000;
+        const SYNC_SOFT_SEEK_SEC = (IS_IOS_DEVICE || isAndroidDevice) ? 0.85 : 0.75;
+        const SYNC_HARD_SEEK_SEC = (IS_IOS_DEVICE || isAndroidDevice) ? 1.50 : 1.35;
+        const HARD_SEEK_COOLDOWN_MS = (IS_IOS_DEVICE || isAndroidDevice) ? 6000 : 5000;
         const BURST_SETTLE_MS = 260;
         const OWNER_DRIFT_BROADCAST_SEC = 0.35;
 
@@ -792,16 +792,16 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             document.addEventListener("wheel", pauseAutoScroll, { passive: true, capture: true });
             document.addEventListener("touchstart", pauseAutoScroll, { passive: true, capture: true });
             document.addEventListener("pointerdown", pauseAutoScroll, { passive: true, capture: true });
-            document.addEventListener("scroll", event => {
-                if (isLyricsTarget(event.target) && performance.now() > lyricsProgrammaticScrollUntil) {
-                    lyricsUserScrollUntil = performance.now() + 4000;
-                }
-            }, { passive: true, capture: true });
             lyricsScrollGuardBound = true;
         }
 
         function getLrcArtistTag(lrc) {
             const match = String(lrc || "").match(/^\s*\[ar:([^\]]+)\]/im);
+            return match ? match[1].trim() : "";
+        }
+
+        function getLrcTitleTag(lrc) {
+            const match = String(lrc || "").match(/^\s*\[ti:([^\]]+)\]/im);
             return match ? match[1].trim() : "";
         }
 
@@ -824,6 +824,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 .replace(/\s*\((official|lyrics?|audio|visuali[sz]er|mv|hd).*?\)\s*/ig, "")
                 .replace(/\s*\[(official|lyrics?|audio|mv).*?\]\s*/ig, "")
                 .replace(/\s*#shorts?\b/ig, "")
+                .replace(/\b(?:official\s*)?(?:omv|m\/v|mv)\b/ig, " ")
                 .replace(/\b(?:ft|feat|featuring|prod)\.?\s+[^()[\]{}|]+$/ig, "")
                 .replace(/\s*[-|｜]\s*(?:official\s*)?(?:mv|lyric(?:s)?\s*video|audio|visualizer).*$/ig, "")
                 .trim();
@@ -927,6 +928,46 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             };
         }
 
+        function isTitleMatchForTrack(returnedTitle, track, allowEmpty = false) {
+            if (typeof returnedTitle !== "string" || !returnedTitle.trim()) return Boolean(allowEmpty);
+            const search = getLyricsSearchTerms(track);
+            const artistNames = [...new Set([...(extractExpectedArtists(track) || []), search.artist, track?.artist, track?.channel].filter(value => typeof value === "string" && value.trim()))];
+            const clean = value => {
+                let result = cleanLyricsTitle(value)
+                    .replace(/\([^)]*(?:official\s*(?:m\/?v|mv|omv)|acoustic|lyrics?|audio|live|visuali[sz]er)[^)]*\)/ig, " ")
+                    .replace(/\[[^\]]*(?:official\s*(?:m\/?v|mv|omv)|acoustic|lyrics?|audio|live|visuali[sz]er)[^\]]*\]/ig, " ")
+                    .replace(/\b(?:ft|feat|featuring)\.?\s+.*$/ig, " ")
+                    .replace(/\b(?:official\s*)?(?:omv|m\/v|mv)\b/ig, " ")
+                    .replace(/[^\p{L}\p{N}\s]+/gu, " ")
+                    .replace(/\s+/g, " ").trim();
+                for (const artist of artistNames) {
+                    const name = String(artist).trim().toLocaleLowerCase();
+                    if (name.length >= 2) result = result.split(name).join(" ");
+                }
+                return result.toLocaleLowerCase().replace(/\s+/g, " ").trim();
+            };
+            const actual = clean(returnedTitle);
+            const targets = [...new Set([search.title, cleanLyricsTitle(track?.title || "")].map(clean).filter(Boolean))];
+            if (!actual || !targets.length) return Boolean(allowEmpty);
+            const partTag = value => /(?:\bpart\s*(?:ii|2)\b|ภาค\s*2)/iu.test(value) ? "2" : "";
+            const tokens = value => value.split(/[^\p{L}\p{N}]+/u).filter(word => [...word].length >= 2);
+            return targets.some(target => {
+                const actualPart = partTag(actual), targetPart = partTag(target);
+                if (actualPart !== targetPart && (actualPart || targetPart)) return false;
+                const a = actual.replace(/\s+/g, ""), t = target.replace(/\s+/g, "");
+                if (a === t || (a.length >= 3 && t.includes(a)) || (t.length >= 3 && a.includes(t))) return true;
+                const wanted = tokens(target), got = new Set(tokens(actual));
+                return wanted.length > 0 && wanted.filter(word => got.has(word)).length / wanted.length >= 0.5;
+            });
+        }
+
+        function isLiriqoTrackCompatible(data, track, expectedArtists, allowVideoIdOnly = false) {
+            if (!isLiriqoArtistCompatible(data, expectedArtists, allowVideoIdOnly)) return false;
+            const returnedTitle = [data?.title, data?.name, data?.primary?.title, data?.primary?.name,
+                data?.primary?.track?.title, data?.track?.title, data?.result?.title, data?.metadata?.title]
+                .find(value => typeof value === "string" && value.trim());
+            return isTitleMatchForTrack(returnedTitle, track, allowVideoIdOnly);
+        }
         function renderLyricsRows() {
             const list = document.getElementById("lyrics-lines");
             const status = document.getElementById("lyrics-status");
@@ -939,6 +980,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             if (status) status.textContent = lyricsSynced ? "เนื้อเพลงพร้อมซิงค์" : "เนื้อเพลงทั่วไป · ไม่มีเวลาไทม์สแตมป์";
             lyricsActiveIndex = -1;
             updateLyricsHighlight(true);
+            if (lyricsOpen) startLyricsTicker();
         }
 
         function updateLyricsHighlight(forceScroll = false) {
@@ -949,7 +991,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 if (lyricsRows[i].time <= time + 0.12) current = i;
                 else break;
             }
-            if (current === lyricsActiveIndex && !forceScroll && performance.now() < lyricsUserScrollUntil) return;
+            if (current === lyricsActiveIndex && !forceScroll) return;
             lyricsActiveIndex = current;
             const container = document.getElementById("lyrics-lines");
             if (!container) return;
@@ -1214,7 +1256,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 const parseJsonRows = (allowVideoIdOnly = false) => async response => {
                     const data = await response.json();
                     const artistFields = [data?.artist, data?.author, data?.primary?.artist, data?.primary?.track?.artist, data?.track?.artist, data?.result?.artist, data?.metadata?.artist].filter(value => typeof value === "string" && value.trim());
-                    const compatible = isLiriqoArtistCompatible(data, expectedArtists, allowVideoIdOnly);
+                    const compatible = isLiriqoTrackCompatible(data, track, expectedArtists, allowVideoIdOnly);
                     if (!compatible) { if (allowVideoIdOnly) videoArtistRejected = true; return []; }
                     if (artistFields.length) sourceArtistVerified = true;
                     return extractLiriqoTimedRows(data);
@@ -1225,7 +1267,9 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     phaseOneTasks.push(fetchLyricsRequest(makeUrl("/v1/lrc",{v:videoId}), async response => {
                         const lrc = await response.text();
                         const arTag = getLrcArtistTag(lrc);
-                        if (arTag && !isArtistMatchForTrack(arTag, expectedArtists, false)) return [];
+                        const tiTag = getLrcTitleTag(lrc);
+                        if (arTag && !isArtistMatchForTrack(arTag, expectedArtists, false)) { videoArtistRejected = true; return []; }
+                        if (!isTitleMatchForTrack(tiTag, track, true)) { videoArtistRejected = true; return []; }
                         if (arTag) sourceArtistVerified = true;
                         return parseLrcLyrics(lrc);
                     }));
@@ -1249,12 +1293,11 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 if (validVideoId && !videoArtistRejected) {
                     phaseTwoTasks.push(fetchLyricsRequest(makeUrl("/v1/plain",{v:videoId}), async response => {
                         const ct = response.headers.get("content-type") || "";
-                        const data = ct.includes("application/json") ? await response.json() : {plain:await response.text()};
-                        if (ct.includes("application/json")) {
-                            const artistFields = [data?.artist, data?.author, data?.primary?.artist, data?.primary?.track?.artist, data?.track?.artist, data?.result?.artist, data?.metadata?.artist].filter(value => typeof value === "string" && value.trim());
-                            if (!isLiriqoArtistCompatible(data, expectedArtists, true)) return [];
-                            if (artistFields.length) sourceArtistVerified = true;
-                        }
+                        if (!ct.includes("application/json")) { videoArtistRejected = true; return []; }
+                        const data = await response.json();
+                        const artistFields = [data?.artist, data?.author, data?.primary?.artist, data?.primary?.track?.artist, data?.track?.artist, data?.result?.artist, data?.metadata?.artist].filter(value => typeof value === "string" && value.trim());
+                        if (!isLiriqoTrackCompatible(data, track, expectedArtists, true)) { videoArtistRejected = true; return []; }
+                        if (artistFields.length) sourceArtistVerified = true;
                         return parsePlainLyrics(extractLiriqoPlainLyrics(data));
                     }));
                 }
@@ -1262,12 +1305,12 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 for (const title of candidates) {
                     phaseTwoTasks.push(fetchLyricsRequest(makeUrl("/v1/lyrics",{title, ...(search.artist ? {artist:search.artist}:{}), full:1}), async response => {
                         const data = await response.json();
-                        if (!isLiriqoArtistCompatible(data, expectedArtists, false)) return [];
+                        if (!isLiriqoTrackCompatible(data, track, expectedArtists, false)) return [];
                         return parsePlainLyrics(extractLiriqoPlainLyrics(data));
                     }));
                     phaseTwoTasks.push(fetchLyricsRequest(makeUrl("/v1/lyrics",{Q:[title,search.artist].filter(Boolean).join(" "),full:1}), async response => {
                         const data = await response.json();
-                        if (!isLiriqoArtistCompatible(data, expectedArtists, false)) return [];
+                        if (!isLiriqoTrackCompatible(data, track, expectedArtists, false)) return [];
                         return extractLiriqoTimedRows(data).length ? extractLiriqoTimedRows(data) : parsePlainLyrics(extractLiriqoPlainLyrics(data));
                     }));
                 }
@@ -1277,7 +1320,10 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     const value = result.value || {};
                     if (value.failed) hadError = true;
                     const clean = sanitizeLyricsRowsForTrack(value.rows || [], track);
-                    if (clean.length) return save(clean, false);
+                    if (clean.length) {
+                        const hasTimed = clean.some(row => Number.isFinite(row.time));
+                        return save(clean, hasTimed);
+                    }
                 }
                 if (hadError) return { rows: [], synced: false, found: false, incomplete: true };
                 return save([], false, true);
@@ -3466,7 +3512,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             if (isCurrentTrackOwner(track)) return;
 
             const targetSec = getTargetPlaybackSec(track);
-            const protectIntro = targetSec < 3.0 && (getServerNow() - Number(track.startedAt || 0)) < 4000;
+            const isFreshIntro = targetSec < 12.0 && (getServerNow() - Number(track.startedAt || 0)) < 13000;
             const playerState = typeof ytPlayer.getPlayerState === "function" ? ytPlayer.getPlayerState() : -1;
             // Every newly joined device follows the room timeline silently by default.
             if (state.isMuted || state.volume <= 0) {
@@ -3476,7 +3522,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             // A newly opened page prepares the exact shared position, then waits for the
             // visitor's tap before starting audible playback (browser autoplay policy).
             if (!listenerPlaybackEnabled) {
-                if (!protectIntro && (forceSeek || Math.abs((Number(ytPlayer.getCurrentTime()) || 0) - targetSec) > 0.2)) {
+                if (!isFreshIntro && (forceSeek || Math.abs((Number(ytPlayer.getCurrentTime()) || 0) - targetSec) > 0.2)) {
                     try { ytPlayer.seekTo(Math.max(0, targetSec), true); } catch { }
                 }
                 if (playerState === window.YT.PlayerState.PLAYING) {
@@ -3506,7 +3552,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             const tapOverlay = document.getElementById("tap-unmute-overlay"); if (tapOverlay) tapOverlay.hidden = true;
 
             // Preserve the first four seconds of a fresh intro; manual sync remains explicit.
-            if (protectIntro) {
+            if (isFreshIntro && !forceSeek) {
                 updateSyncIndicator(absRawDrift);
                 return;
             }
@@ -3514,7 +3560,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             const nowPerf = performance.now();
 
             if (forceSeek) {
-                if (!protectIntro) performAdaptiveHardSeek(targetSec, false);
+                performAdaptiveHardSeek(targetSec, false);
                 updateSyncIndicator(absRawDrift);
                 return;
             }
@@ -4020,12 +4066,13 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                             markCurrentTrackStarted();
                             if (state.nowPlaying && initialPrecisionSeekInstanceId === state.nowPlaying.instanceId) {
                                 initialPrecisionSeekInstanceId = null;
-                                if (isCurrentTrackOwner(state.nowPlaying) && getServerNow() - Number(state.nowPlaying.startedAt || 0) > 4000) {
+                                if (isCurrentTrackOwner(state.nowPlaying)) {
                                     const preciseTarget = getTargetPlaybackSec(state.nowPlaying);
                                     const currentPosition = Number(ytPlayer.getCurrentTime()) || 0;
-                                    if (Math.abs(currentPosition - preciseTarget) > 0.06) {
-                                        performAdaptiveHardSeek(preciseTarget);
-                                    }
+                                    const freshIntro = preciseTarget < 12.0
+                                        && (getServerNow() - Number(state.nowPlaying.startedAt || 0)) < 13000;
+                                    const drift = Math.abs(currentPosition - preciseTarget);
+                                    if (freshIntro ? drift > 1.0 : drift > 0.06) performAdaptiveHardSeek(preciseTarget);
                                 }
                             }
                             scheduleAdaptiveSeekLearning();
@@ -4036,7 +4083,10 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                                 const curPos = getInterpolatedPlayerTime();
                                 const tgtPos = getTargetPlaybackSec(state.nowPlaying);
                                 const absDrift = Math.abs(curPos - tgtPos);
-                                if (absDrift > 0.55 && getServerNow() - Number(state.nowPlaying.startedAt || 0) > 4000) {
+                                const freshIntro = tgtPos < 12.0
+                                    && (getServerNow() - Number(state.nowPlaying.startedAt || 0)) < 13000;
+                                if (freshIntro ? absDrift > 1.0 : (absDrift > 0.55
+                                    && getServerNow() - Number(state.nowPlaying.startedAt || 0) > 4000)) {
                                     try { ytPlayer.seekTo(tgtPos, true); } catch { }
                                 } else {
                                     updateSyncIndicator(absDrift);
@@ -5393,8 +5443,13 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 serverClockReady = true;
                 subscribeTodayChat();
                 if (state.nowPlaying && !isCurrentTrackOwner(state.nowPlaying)) {
-                    lockedStreakCount = 0;
-                    applyViewerSync(true);
+                    const playing = ytPlayer && ytPlayerReady && typeof ytPlayer.getPlayerState === "function"
+                        && ytPlayer.getPlayerState() === window.YT.PlayerState.PLAYING;
+                    const drift = playing ? Math.abs(getInterpolatedPlayerTime() - getTargetPlaybackSec(state.nowPlaying)) : Infinity;
+                    if (!playing || drift > 1.2) {
+                        lockedStreakCount = 0;
+                        applyViewerSync(true);
+                    }
                 }
                 scheduleNextSyncTick();
             }, handleFirebaseListenerError(".info/serverTimeOffset"));
