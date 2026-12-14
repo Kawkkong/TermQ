@@ -5330,3 +5330,24 @@
   display: none !important;
   animation: none !important;
 }
+
+/* Android Chrome: avoid fixed-layer/compositor flashes during initial page paint. */
+@media (hover: none) and (pointer: coarse) {
+    html,
+    body {
+        background-color: var(--bg-mid);
+        transition: none !important;
+    }
+
+    .bg-backdrop {
+        transform: none !important;
+        backface-visibility: visible !important;
+        -webkit-backface-visibility: visible !important;
+    }
+
+    .yt-header,
+    .yt-search-sticky {
+        -webkit-backdrop-filter: none !important;
+        backdrop-filter: none !important;
+    }
+}
