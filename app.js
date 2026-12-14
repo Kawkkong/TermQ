@@ -584,6 +584,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     }
                     state.queue.forEach(track => { if (track.addedById === termqClientId) track.addedBy = name; });
                     if (!state.nowPlaying?.isAutoDj && state.nowPlaying?.addedById === termqClientId) state.nowPlaying.addedBy = name;
+                    await set(ref(db, `room/users/${getMyUserKey()}/displayName`), name);
                     await set(ref(db, `room/presence/${termqPresenceId}/userName`), name);
                     renderQueue();
                     renderNowPlaying(false);
