@@ -53,7 +53,7 @@
     <link
         href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500;600;700&family=Nunito:wght@500;600;700;800&display=swap"
         rel="stylesheet">
-    <link rel="stylesheet" href="./styles.css?v=33">
+    <link rel="stylesheet" href="./styles.css?v=34">
 </head>
 
 <body>
@@ -66,7 +66,12 @@
                 <feDisplacementMap in="SourceGraphic" in2="liquidNoise" scale="86" xChannelSelector="R" yChannelSelector="G" />
             </filter>
         </svg>
-        <div class="termq-liquid-fx"></div>
+        <div class="termq-liquid-fx">
+            <div class="termq-color-blob blob-a" aria-hidden="true"></div>
+            <div class="termq-color-blob blob-b" aria-hidden="true"></div>
+            <div class="termq-color-blob blob-c" aria-hidden="true"></div>
+            <div class="termq-color-blob blob-d" aria-hidden="true"></div>
+        </div>
         <div class="bg-music-aura"></div>
         <canvas class="termq-ambient-canvas" id="termq-ambient-canvas" aria-hidden="true"></canvas>
         <div class="termq-genre-fx" id="termq-genre-fx"></div>
@@ -367,8 +372,8 @@
     <script src="https://www.youtube.com/iframe_api"></script>
 
     <!-- Firebase + Battery-Friendly Precision Sync + Keyboard-Only Control + Auto-DJ (<= 7 min) + Daily Reset Chat -->
-    <script src="./visuals.js?v=32"></script>
-    <script type="module" src="./app.js?v=33"></script>
+    <script src="./visuals.js?v=34"></script>
+    <script type="module" src="./app.js?v=34"></script>
 </body>
 
 </html>
