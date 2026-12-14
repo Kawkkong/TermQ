@@ -3937,7 +3937,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 }
                 playerPlaybackRecoveryAttempts = 0;
                 ytPlayer.loadVideoById(loadOpts);
-                if (!IS_IOS_DEVICE || !track.isPlaying) applyVolumeToPlayer();
+                if ((!IS_IOS_DEVICE || !track.isPlaying) && !waitingForScheduledStart) applyVolumeToPlayer();
                 if (track.isPlaying && !waitingForScheduledStart) scheduleTrackPlaybackRecovery(track.instanceId, IS_IOS_DEVICE ? 1100 : 1800);
                 applyVideoQuality(state.videoQuality);
 
@@ -4008,9 +4008,11 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                         playerReadyWatchdogTimer = null;
                         playerReadyRecoveryAttempts = 0;
                         ytPlayerReady = true;
-                        if (IS_IOS_DEVICE && state.nowPlaying && state.nowPlaying.isPlaying
-                            && (state.isMuted || state.volume <= 0 || !audioUnlocked
-                                || getServerNow() < Number(state.nowPlaying.updatedAt || state.nowPlaying.startedAt || 0) - 120)) {
+                        const readyTrack = state.nowPlaying;
+                        const readyStartAt = Number(readyTrack?.updatedAt || readyTrack?.startedAt || 0);
+                        const waitingAtReady = Boolean(readyTrack?.isPlaying && readyStartAt > getServerNow() + 120);
+                        if (waitingAtReady || (IS_IOS_DEVICE && readyTrack && readyTrack.isPlaying
+                            && (state.isMuted || state.volume <= 0 || !audioUnlocked))) {
                             try { ytPlayer.mute(); } catch { }
                         } else {
                             applyVolumeToPlayer();
