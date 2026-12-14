@@ -1166,7 +1166,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     if(q.type==="exact"){url.searchParams.set("track_name",title);url.searchParams.set("artist_name",artist);}
                     else url.searchParams.set("q",q.value);
                     const response=await fetch(url,{signal:controllers[index].signal});
-                    if(!response.ok) throw new Error(`LRCLIB HTTP ${response.status}`);
+                    if(!response.ok) throw new Error(\`LRCLIB HTTP \${response.status}\`);
                     const results=await response.json();
                     if(!Array.isArray(results)) throw new Error("LRCLIB returned invalid data");
                     return results;
