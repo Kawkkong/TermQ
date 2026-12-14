@@ -6186,7 +6186,7 @@ html,body{background-color:var(--bg-mid)!important}
     pointer-events: none !important; filter: none !important; -webkit-filter: none !important;
     backface-visibility: hidden !important; -webkit-backface-visibility: hidden !important;
     mix-blend-mode: normal !important; will-change: transform !important;
-    transition: transform 6.8s cubic-bezier(0.37, 0, 0.63, 1) !important;
+    transition: none !important;
 }
 :root[data-perf="normal"] .termq-liquid-fx .termq-color-blob.blob-a,
 :root.is-ipad[data-perf="normal"] .termq-liquid-fx .termq-color-blob.blob-a,
