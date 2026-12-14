@@ -5060,9 +5060,7 @@
 :root[data-perf="battery"] .queue-panel,
 :root[data-perf="battery"] .queue-item,
 :root[data-perf="battery"] .modal-sheet,
-:root[data-perf="battery"] .player-stage,
 :root[data-perf="battery"] .yt-header,
-:root[data-perf="battery"] .yt-search-sticky,
 :root[data-perf="battery"] .yt-search-box,
 :root[data-perf="battery"] .search-popover {
   background: #FFFFFF !important;
@@ -5074,18 +5072,31 @@
 :root[data-perf="battery"][data-theme="dark"] .queue-panel,
 :root[data-perf="battery"][data-theme="dark"] .queue-item,
 :root[data-perf="battery"][data-theme="dark"] .modal-sheet,
-:root[data-perf="battery"][data-theme="dark"] .player-stage,
 :root[data-perf="battery"][data-theme="dark"] .yt-header,
-:root[data-perf="battery"][data-theme="dark"] .yt-search-sticky,
 :root[data-perf="battery"][data-theme="dark"] .yt-search-box,
 :root[data-perf="battery"][data-theme="dark"] .search-popover {
   background: #1B1828 !important;
   border-color: #2E2942 !important;
 }
-:root[data-perf="battery"] :where(input, textarea, select, .chat-input, .search-input) {
+:root[data-perf="battery"] :where(input:not([type="range"]):not(.yt-search-input), textarea, select, .chat-input) {
   background: var(--surface-input) !important;
   color: inherit !important;
   border-color: var(--card-border) !important;
+}
+:root[data-perf="battery"] .yt-search-input {
+  background: transparent !important;
+  border: 0 !important;
+}
+:root[data-perf="battery"] #search-sticky,
+:root[data-perf="battery"] .yt-search-sticky {
+  background: transparent !important;
+  border: 0 !important;
+}
+:root[data-perf="battery"] .player-stage {
+  background: #000000 !important;
+}
+:root[data-perf="battery"][data-theme="dark"] .player-stage {
+  background: #000000 !important;
 }
 :root[data-perf="battery"] .queue-item,
 :root[data-perf="battery"] .chat-message,
@@ -5318,8 +5329,9 @@
 @media (max-width: 1024px), (hover: none) and (pointer: coarse) {
   .termq-liquid-fx, .termq-liquid-fx::before, .termq-liquid-fx::after { filter: none !important; }
   :root[data-perf="normal"] .termq-liquid-fx {
+    inset: -22% !important;
     filter: none !important;
-    animation: termqLiquidMain 14s ease-in-out infinite alternate !important;
+    animation: termqLiquidMobileMain 11s ease-in-out infinite alternate !important;
   }
   :root[data-perf="normal"] .termq-liquid-fx::before { animation: termqLiquidCounter 19s ease-in-out infinite alternate; }
   :root[data-perf="normal"] .termq-liquid-fx::after { animation: termqLiquidCrossfade 25s ease-in-out infinite alternate; }
@@ -5419,7 +5431,7 @@
 }
 :root.is-android .termq-liquid-fx {
     position: absolute !important;
-    inset: -8% !important;
+    inset: -22% !important;
     background:
         radial-gradient(ellipse 58% 52% at 12% 18%, color-mix(in srgb, var(--artwork-color-a, #ff6a9d) 76%, transparent), transparent 74%),
         radial-gradient(ellipse 58% 52% at 88% 18%, color-mix(in srgb, var(--artwork-color-b, #65b8ff) 76%, transparent), transparent 74%),
@@ -5428,7 +5440,7 @@
     filter: none !important;
     opacity: 0.88 !important;
     mix-blend-mode: normal !important;
-    animation: termqAndroidGentleDrift 22s ease-in-out infinite alternate !important;
+    animation: termqAndroidGentleDrift 12s ease-in-out infinite alternate !important;
     will-change: transform !important;
 }
 :root.is-android .termq-liquid-fx::before,
@@ -5444,8 +5456,9 @@
     animation: none !important;
 }
 @keyframes termqAndroidGentleDrift {
-    from { transform: translate3d(-2%, -2%, 0); }
-    to   { transform: translate3d(2%, 2%, 0); }
+    0% { transform: translate3d(-8%, -6%, 0) rotate(-6deg) scale(1.06); }
+    50% { transform: translate3d(7%, -3%, 0) rotate(5deg) scale(1.16); }
+    100% { transform: translate3d(-4%, 8%, 0) rotate(-3deg) scale(1.10); }
 }
 :root.is-android :where(
     .glass,
@@ -5490,4 +5503,70 @@
 :root.is-android[data-perf="battery"] .termq-liquid-fx {
     display: none !important;
     animation: none !important;
+}
+
+@media (max-width: 1024px), (hover: none) and (pointer: coarse) {
+  @keyframes termqLiquidMobileMain {
+    0% { transform: translate3d(-8%, -6%, 0) rotate(-6deg) scale(1.06); }
+    50% { transform: translate3d(7%, -3%, 0) rotate(5deg) scale(1.16); }
+    100% { transform: translate3d(-4%, 8%, 0) rotate(-3deg) scale(1.10); }
+  }
+}
+
+/* Keep the Android battery palette solid and preserve semantic status colors. */
+:root.is-android :where(
+    .glass,
+    .yt-header,
+    #search-sticky .yt-search-box,
+    .search-popover,
+    .modal-sheet,
+    .autodj-pool-sheet,
+    .chat-panel,
+    .queue-panel,
+    .now-playing-card
+) {
+    background-color: rgba(255, 255, 255, 0.88) !important;
+}
+:root.is-android[data-theme="dark"] :where(
+    .glass,
+    .yt-header,
+    #search-sticky .yt-search-box,
+    .search-popover,
+    .modal-sheet,
+    .autodj-pool-sheet,
+    .chat-panel,
+    .queue-panel,
+    .now-playing-card
+) {
+    background-color: rgba(24, 20, 42, 0.90) !important;
+}
+:root.is-android :where(.status-pill:not(.user-pill):not(.active-normal):not(.cooldown)) {
+    background-color: rgba(255, 255, 255, 0.88) !important;
+}
+:root.is-android[data-theme="dark"] :where(.status-pill:not(.user-pill):not(.active-normal):not(.cooldown)) {
+    background-color: rgba(24, 20, 42, 0.90) !important;
+}
+:root.is-android[data-perf="battery"] .bg-backdrop {
+    display: none !important;
+}
+:root.is-android[data-perf="battery"] :where(
+    .glass, .yt-header, .search-popover, .modal-sheet, .autodj-pool-sheet,
+    .chat-panel, .queue-panel, .now-playing-card, .yt-search-box, .queue-item
+) {
+    background: #FFFFFF !important;
+}
+:root.is-android[data-perf="battery"][data-theme="dark"] :where(
+    .glass, .yt-header, .search-popover, .modal-sheet, .autodj-pool-sheet,
+    .chat-panel, .queue-panel, .now-playing-card, .yt-search-box, .queue-item
+) {
+    background: #1B1828 !important;
+}
+:root.is-android[data-perf="battery"] .player-stage {
+    background: #000000 !important;
+}
+:root.is-android[data-perf="battery"] .yt-search-input,
+:root.is-android[data-perf="battery"] #search-sticky,
+:root.is-android[data-perf="battery"] .yt-search-sticky {
+    background: transparent !important;
+    border: 0 !important;
 }
