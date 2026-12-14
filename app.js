@@ -3136,6 +3136,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 };
 
                 if (next) {
+                    preselectedNextTrack = null;
+                    const scheduledAt = getServerNow() + TRACK_START_LEAD_MS;
                     const nextPayload = {
                         instanceId: makeInstanceId(),
                         videoId: next.videoId,
@@ -3148,13 +3150,13 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                         playbackOwnerId: finished.playbackOwnerId || finished.addedById || next.addedById || "",
                         isPlaying: true,
                         basePosition: 0,
-                        startedAt: getServerNow() + TRACK_START_LEAD_MS,
+                        startedAt: scheduledAt,
                         playStartedAt: null,
-                        updatedAt: 0
+                        updatedAt: scheduledAt
                     };
-                    nextPayload.updatedAt = nextPayload.startedAt;
                     const loading = document.getElementById("player-transition-loading");
                     if (loading) { loading.hidden = false; loading.textContent = "กำลังเตรียมเริ่มเพลง…"; }
+                    prefetchedLyricsKey = String(nextPayload.videoId || "");
                     preloadLyricsForTrack(nextPayload).then(result => applyPreloadedLyricsToCurrentTrack(nextPayload, result))
                         .catch(error => console.warn("[TermQ] Background lyrics preload failed:", error));
                     const tx = await runTransaction(ref(db, "room/nowPlaying"), (cur) => {
@@ -3188,8 +3190,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                         });
                     }
 
-                    // Search only after clearing the ended item. If someone adds a song
-                    // during the search, the null-only transaction below will not overwrite it.
+                    // Reuse the preselected Auto-DJ result when it belongs to this finished track.
+                    // Otherwise search only after clearing the ended item.
                     let autoTrack = null;
                     if (preselectedNextTrack?.forInstanceId === finished?.instanceId) {
                         autoTrack = preselectedNextTrack.track;
@@ -3199,6 +3201,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     }
                     if (autoTrack) {
                         const autoPayload = makeAutoPayload(autoTrack);
+                        prefetchedLyricsKey = String(autoPayload.videoId || "");
                         const loading = document.getElementById("player-transition-loading");
                         if (loading) { loading.hidden = false; loading.textContent = "กำลังเตรียมเริ่มเพลง…"; }
                         preloadLyricsForTrack(autoPayload).then(result => applyPreloadedLyricsToCurrentTrack(autoPayload, result))
