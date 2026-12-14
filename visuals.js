@@ -117,9 +117,9 @@
         let hue = 0;
         for (let i = 0; i < key.length; i++) hue = (hue * 31 + key.charCodeAt(i)) % 360;
         return [
-            `hsl(${hue} 98% 60%)`,
-            `hsl(${(hue + 92) % 360} 96% 58%)`,
-            `hsl(${(hue + 190) % 360} 97% 62%)`,
+            `hsl(${hue} 94% 60%)`,
+            `hsl(${(hue + 92) % 360} 92% 58%)`,
+            `hsl(${(hue + 190) % 360} 93% 62%)`,
             `hsl(${(hue + 278) % 360} 88% 60%)`
         ];
     }
@@ -242,23 +242,23 @@
                     const primary = rgbToHsl(selected[0]);
                     const enriched = selected.slice(0, 4).map(color => {
                         const [h, saturation, lightness] = rgbToHsl(color);
-                        return hslToRgb([h, Math.min(1, Math.max(0.72, saturation * 1.7)), Math.max(0.24, Math.min(0.76, lightness))]);
+                        return hslToRgb([h, Math.min(0.96, Math.max(0.68, saturation * 1.45)), Math.max(0.24, Math.min(0.76, lightness))]);
                     });
                     const usedHues = enriched.map(color => rgbToHsl(color)[0]);
                     for (const offset of [35, -35, 70, 180]) {
                         if (enriched.length >= 4) break;
                         const hue = (primary[0] + offset + 360) % 360;
                         if (usedHues.some(existing => Math.min(Math.abs(existing - hue), 360 - Math.abs(existing - hue)) < 22)) continue;
-                        enriched.push(hslToRgb([hue, Math.min(0.98, Math.max(0.78, primary[1] * 1.45)), Math.max(0.38, Math.min(0.66, primary[2]))]));
+                        enriched.push(hslToRgb([hue, Math.min(0.94, Math.max(0.72, primary[1] * 1.3)), Math.max(0.38, Math.min(0.66, primary[2]))]));
                         usedHues.push(hue);
                     }
                     while (enriched.length < 3) {
                         const hue = (primary[0] + (enriched.length === 1 ? 35 : -35) + 360) % 360;
-                        enriched.push(hslToRgb([hue, 0.92, 0.54]));
+                        enriched.push(hslToRgb([hue, 0.86, 0.54]));
                     }
                     while (enriched.length < 4) {
                         const [h, saturation, lightness] = rgbToHsl(enriched[enriched.length - 1]);
-                        enriched.push(hslToRgb([(h + 35) % 360, Math.max(0.88, saturation), lightness]));
+                        enriched.push(hslToRgb([(h + 35) % 360, Math.max(0.82, saturation), lightness]));
                     }
                     resolve(enriched.map(([r, g, b]) => `rgb(${r} ${g} ${b})`));
                 } catch {
