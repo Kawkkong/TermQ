@@ -8,9 +8,9 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         const MIN_AUTODJ_DURATION_SEC = 75; // กันคลิป YouTube Shorts (<= 60-74 วิ)
         const MIN_SEARCH_DURATION_SEC = 65; // กรองคลิป Short ออกจากการค้นหาด้วย
         const MAX_AUTODJ_DURATION_SEC = 7 * 60; // ไม่สุ่มเพลงที่ยาวเกิน 7 นาที (420 วินาที)
-        const LOCAL_CACHE_KEY = "termq_yt_search_cache_v5";
-        const LOCAL_CACHE_TTL_MS = 14 * 24 * 60 * 60 * 1000;
-        const SHARED_CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+        const LOCAL_CACHE_KEY = "termq_yt_search_cache_v6";
+        const LOCAL_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+        const SHARED_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
         const AUTODJ_CACHE_TTL_MS = 6 * 60 * 60 * 1000; // รีเฟรชคลัง Auto-DJ ทุก 6 ชม. ไม่ซ้ำวน
 
         // กรองคลิป Shorts และรวมเพลง/อัลบั้มเต็ม/ไลฟ์ยาว
@@ -153,6 +153,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         // Keyboard Search Navigation State
         let currentSearchItems = [];
         let selectedSearchIndex = -1;
+        let searchKeyboardNavActive = false;
         let searchRequestId = 0;
         let activeSearchController = null;
 
@@ -2110,7 +2111,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         async function readSharedSearchCache(queryKey, ttlMs = SHARED_CACHE_TTL_MS) {
             if (!db) return null;
             try {
-                const snap = await get(ref(db, `room/searchCache/${queryKey}`));
+                const snap = await get(ref(db, `room/searchCacheV2/${queryKey}`));
                 const val = snap.val();
                 if (!val || !Array.isArray(val.items)) return null;
                 if (getServerNow() - (val.ts || 0) > ttlMs) return null;
@@ -2184,7 +2185,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             else externalSignal?.addEventListener("abort", abortFromCaller, { once: true });
             try {
                 const ids = [...new Set(videoIds)].slice(0, 50).join(",");
-                const url = `https://www.googleapis.com/youtube/v3/videos?part=contentDetails&id=${encodeURIComponent(ids)}&key=${encodeURIComponent(ytKey)}`;
+                const url = `https://www.googleapis.com/youtube/v3/videos?part=contentDetails,statistics&id=${encodeURIComponent(ids)}&key=${encodeURIComponent(ytKey)}`;
                 const res = await fetch(url, { signal: controller.signal });
                 if (res.status === 403) {
                     const detail = await res.json().catch(() => ({}));
@@ -2197,8 +2198,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 if (!res.ok) return map;
                 const data = await res.json();
                 (data.items || []).forEach(it => {
-                    const sec = parseIsoDurationToSec(it.contentDetails && it.contentDetails.duration);
-                    if (sec !== null) map[it.id] = sec;
+                    const durationSec = parseIsoDurationToSec(it.contentDetails && it.contentDetails.duration);
+                    map[it.id] = { durationSec, viewCount: Number(it.statistics?.viewCount || 0) };
                 });
             } catch (error) {
                 if (controller.signal.aborted && !externalSignal?.aborted) throw new Error("ค้นหาช้าเกินไป ลองกดค้นหาอีกครั้ง");
@@ -2235,7 +2236,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             return score;
         }
 
-        async function callYouTubeSearchApi(q, maxResults = 10, options = {}) {
+        async function callYouTubeSearchApi(q, maxResults = 30, options = {}) {
             if (state.apiQuotaExhausted) return null;
             const ytKey = (window.TERMQ_YOUTUBE_API_KEY || "").trim();
             if (!ytKey || ytKey.includes("ใส่_YOUTUBE_API_KEY")) return null;
@@ -2243,7 +2244,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             const forAutoDj = Boolean(options.forAutoDj);
             const minDur = forAutoDj ? MIN_AUTODJ_DURATION_SEC : MIN_SEARCH_DURATION_SEC;
 
-            const requestedMaxResults = forAutoDj ? maxResults : 15;
+            const requestedMaxResults = forAutoDj ? maxResults : 30;
             let url = `https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&videoEmbeddable=true&maxResults=${requestedMaxResults}&q=${encodeURIComponent(q)}&key=${encodeURIComponent(ytKey)}`;
             if (!forAutoDj) url += "&regionCode=TH&relevanceLanguage=th";
             if (forAutoDj) {
@@ -2299,7 +2300,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             if (items.length > 0) {
                 const durMap = await fetchVideoDurationsMap(items.map((it) => it.videoId), { signal: options.signal });
                 items = items
-                    .map((it) => ({ ...it, durationSec: durMap[it.videoId] ?? null }))
+                    .map((it) => ({ ...it, durationSec: durMap[it.videoId]?.durationSec ?? null, viewCount: durMap[it.videoId]?.viewCount ?? 0 }))
                     .filter((it) => {
                         // ตัดคลิป #shorts เสมอ
                         if (SHORT_TITLE_RE.test(it.title || "")) return false;
@@ -2316,7 +2317,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 items = items
                     .map((item, index) => ({ item, index, score: scoreYouTubeSearchItem(item, q) }))
                     .sort((left, right) => right.score - left.score || left.index - right.index)
-                    .slice(0, 12)
+                    .slice(0, 25)
                     .map(entry => entry.item);
             }
             return items;
@@ -4750,7 +4751,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             }
         }
 
-        async function performFullYouTubeSearch(queryText) {
+        async function performFullYouTubeSearch(queryText, { forceRefresh = false } = {}) {
             const q = String(queryText || "").trim();
             const reqId = ++searchRequestId;
             activeSearchController?.abort();
@@ -4783,7 +4784,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     return;
                 }
                 const qKey = safeKey(q);
-                const localHit = readLocalSearchCache(qKey);
+                const localHit = forceRefresh ? null : readLocalSearchCache(qKey);
                 if (Array.isArray(localHit) && localHit.length > 0) {
                     if (!isCurrent()) return;
                     elCacheBadge.hidden = false;
@@ -4791,10 +4792,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     else { elCatalogLabel.textContent = `ผลการค้นหา (${localHit.length})`; renderSearchItems(localHit, check.ok); }
                     return;
                 }
-                const sharedHit = await Promise.race([
-                    readSharedSearchCache(qKey),
-                    new Promise(resolve => setTimeout(() => resolve(null), 2000))
-                ]);
+                const sharedHit = forceRefresh ? null : await readSharedSearchCache(qKey);
                 if (!isCurrent()) return;
                 if (Array.isArray(sharedHit) && sharedHit.length > 0) {
                     writeLocalSearchCache(qKey, sharedHit);
@@ -4817,7 +4815,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     if (!showLocalFallback()) showStatus("โควตาค้นหา YouTube วันนี้เต็มแล้ว — วางลิงก์ YouTube ในช่องค้นหาได้โดยตรง");
                     return;
                 }
-                const items = await callYouTubeSearchApi(q, 15, { forAutoDj: false, signal: controller.signal });
+                const items = await callYouTubeSearchApi(q, 30, { forAutoDj: false, signal: controller.signal });
                 if (!isCurrent()) return;
                 if (!Array.isArray(items) || !items.length) {
                     if (!showLocalFallback()) showStatus(items === null && state.apiQuotaExhausted ? "โควตาค้นหา YouTube วันนี้เต็มแล้ว" : (items === null ? "ค้นหาเพลงไม่สำเร็จ ลองอีกครั้ง" : "ไม่พบเพลงที่ตรงกับคำค้นหา"));
