@@ -171,31 +171,16 @@
                     }
 
                     const isMonochrome = sampleCount > 0
-                        && lowSaturationCount / sampleCount >= 0.90
-                        && saturationTotal / sampleCount <= 0.085;
+                        && lowSaturationCount / sampleCount >= 0.88
+                        && saturationTotal / sampleCount <= 0.10;
                     if (isMonochrome && luminances.length) {
-                        luminances.sort((a, b) => a - b);
-                        const toneAt = (percentile) => {
-                            const index = Math.min(luminances.length - 1, Math.round((luminances.length - 1) * percentile));
-                            return Math.max(10, Math.min(250, Math.round(luminances[index])));
-                        };
-                        const tones = [toneAt(0.22), toneAt(0.54), toneAt(0.88)];
-                        const base = tones[1];
-                        const hslToRgb = (h, s, l) => {
-                            const c = (1 - Math.abs(2 * l - 1)) * s, x = c * (1 - Math.abs((h / 60) % 2 - 1)), m = l - c / 2;
-                            const rgb = h < 60 ? [c,x,0] : h < 120 ? [x,c,0] : h < 180 ? [0,c,x]
-                                : h < 240 ? [0,x,c] : h < 300 ? [x,0,c] : [c,0,x];
-                            return rgb.map(value => Math.round((value + m) * 255));
-                        };
-                        // Monochrome covers still get four vivid accents, with brightness anchored to the artwork.
-                        const baseLightness = Math.max(0.34, Math.min(0.66, base / 255));
-                        const colors = [
-                            hslToRgb(332, 0.96, baseLightness),
-                            hslToRgb(24, 0.98, Math.min(0.70, baseLightness + 0.035)),
-                            hslToRgb(202, 0.96, Math.max(0.30, baseLightness - 0.025)),
-                            hslToRgb(276, 0.94, Math.min(0.68, baseLightness + 0.015))
-                        ];
-                        resolve(colors.map(([r,g,b]) => `rgb(${r} ${g} ${b})`));
+                        // Keep grayscale artwork strictly monochrome: deep black, clean white, and two strong gray tones.
+                        resolve([
+                            "rgb(8 8 8)",
+                            "rgb(248 248 248)",
+                            "rgb(38 38 38)",
+                            "rgb(218 218 218)"
+                        ]);
                         return;
                     }
 
