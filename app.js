@@ -3605,7 +3605,34 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     const observed = Number(ytPlayer.getCurrentTime());
                     if (Number.isFinite(observed)) {
                         const duration = Number(ytPlayer.getDuration?.() || state.nowPlaying.durationSec || 0);
-                        if (duration > 0 && duration - observed <= 20 && state.queue[0]) preloadLyricsForTrack(state.queue[0], 4000).catch(() => {});
+                        const remainingSec = duration - observed;
+                        if (duration > 30 && remainingSec <= 20 && remainingSec > 2) {
+                            const queuedTrack = state.queue[0];
+                            if (queuedTrack) {
+                                const queueLyricsKey = String(queuedTrack.videoId || "");
+                                if (queueLyricsKey && prefetchedLyricsKey !== queueLyricsKey) {
+                                    prefetchedLyricsKey = queueLyricsKey;
+                                    preloadLyricsForTrack(queuedTrack).catch(() => {});
+                                }
+                            } else if (isCurrentTrackAdvancer(state.nowPlaying)
+                                && preselectedNextTrack?.forInstanceId !== state.nowPlaying.instanceId
+                                && !autoDjPreselectPromise) {
+                                const sourceInstanceId = state.nowPlaying.instanceId;
+                                autoDjPreselectPromise = pickAutoDjTrack(state.nowPlaying).then(picked => {
+                                    if (picked && state.nowPlaying?.instanceId === sourceInstanceId
+                                        && state.nowPlaying?.isPlaying && state.queue.length === 0) {
+                                        preselectedNextTrack = { forInstanceId: sourceInstanceId, track: picked };
+                                        const lyricsKey = String(picked.videoId || "");
+                                        if (lyricsKey) prefetchedLyricsKey = lyricsKey;
+                                        preloadLyricsForTrack(picked).catch(() => {});
+                                    }
+                                }).catch(error => {
+                                    console.warn("[TermQ] Auto-DJ preselection failed:", error);
+                                }).finally(() => {
+                                    autoDjPreselectPromise = null;
+                                });
+                            }
+                        }
                         if (state.nowPlaying.isAutoDj) lastAutoDjObservedPosition = observed;
                         const seekSlider = document.getElementById("song-seek-slider");
                         if (seekSlider && document.activeElement !== seekSlider) updateSeekTimeline(observed);
