@@ -229,6 +229,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         let preselectedNextTrack = null;
         let prefetchedLyricsKey = "";
         let autoDjPreselectPromise = null;
+        let autoDjPreselectedForInstanceId = null;
 
         function clearScheduledStartTimer() {
             if (scheduledStartTimer !== null) {
@@ -3623,9 +3624,10 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                                 }
                             } else if ((isCurrentTrackOwner(state.nowPlaying)
                                 || state.nowPlaying.playbackOwnerId === termqClientId)
-                                && preselectedNextTrack?.forInstanceId !== state.nowPlaying.instanceId
+                                && autoDjPreselectedForInstanceId !== state.nowPlaying.instanceId
                                 && !autoDjPreselectPromise) {
                                 const sourceInstanceId = state.nowPlaying.instanceId;
+                                autoDjPreselectedForInstanceId = sourceInstanceId;
                                 autoDjPreselectPromise = pickAutoDjTrack(state.nowPlaying).then(picked => {
                                     if (picked && state.nowPlaying?.instanceId === sourceInstanceId
                                         && state.nowPlaying?.isPlaying && state.queue.length === 0) {
@@ -3923,7 +3925,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 currentPlayerOwnerMode = ownerMode;
 
                 // Only force mute when playback is meant to be silent or audio has not been unlocked.
-                if (state.isMuted || state.volume <= 0 || !audioUnlocked || (IS_IOS_DEVICE && waitingForScheduledStart)) {
+                if (state.isMuted || state.volume <= 0 || !audioUnlocked || waitingForScheduledStart) {
                     try { ytPlayer.mute(); } catch { }
                 }
                 const loadOpts = {
@@ -3965,6 +3967,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 return;
             }
 
+            clearScheduledStartTimer();
             resetSyncRuntime();
             if (ytPlayer && typeof ytPlayer.destroy === "function") {
                 ytPlayer.destroy();
@@ -4024,7 +4027,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                         const readyWaitMs = Number(latest?.updatedAt || latest?.startedAt || 0) - getServerNow();
                         const readyIsScheduled = Boolean(latest?.isPlaying && readyWaitMs > 250);
                         if (readyIsScheduled) {
-                            if (IS_IOS_DEVICE) { try { ytPlayer.mute(); } catch { } }
+                            try { ytPlayer.mute(); } catch { }
                             const loading = document.getElementById("player-transition-loading");
                             if (loading) { loading.hidden = false; loading.textContent = "กำลังเตรียมเริ่มเพลง…"; }
                             scheduleTrackStart(latest);
@@ -4036,7 +4039,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                             try { ytPlayer.playVideo(); } catch { }
                         }
                         scheduleNextSyncTick();
-                        if (latest && latest.isPlaying) scheduleTrackPlaybackRecovery(latest.instanceId);
+                        if (latest && latest.isPlaying && !readyIsScheduled) scheduleTrackPlaybackRecovery(latest.instanceId);
                     },
                     onStateChange: (event) => {
                         const tapOverlay = document.getElementById("tap-unmute-overlay");
