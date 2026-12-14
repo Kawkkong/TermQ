@@ -3832,7 +3832,7 @@
             width: 100%;
             height: 100%;
             pointer-events: none;
-            opacity: .26;
+            opacity: .85;
         }
 
         .player-transition-loading {
@@ -6050,3 +6050,34 @@ html,body{background-color:var(--bg-mid)!important}
     .glass, .now-playing-card, .queue-panel, .chat-panel, .yt-header,
     .yt-search-box, #search-sticky .yt-search-box, .search-popover, .modal-sheet, .autodj-pool-sheet
 ) { background: #161228 !important; }
+
+/* TermQ v28: iPad WebKit tile stability, visible motes, and banner glass */
+:root.is-ipad .bg-backdrop {
+ position:fixed!important; inset:0!important; width:100vw!important; height:100lvh!important;
+ overflow:hidden!important; background:var(--bg-mid)!important;
+ -webkit-backdrop-filter:none!important; backdrop-filter:none!important;
+ isolation:auto!important; transform:translate3d(0,0,0)!important;
+}
+:root.is-ipad .termq-liquid-fx {
+ inset:-14%!important; filter:none!important; mix-blend-mode:normal!important;
+ animation:termqIpadLiquidV28 12s ease-in-out infinite alternate!important; will-change:transform!important;
+}
+:root.is-ipad .termq-liquid-fx::before {display:none!important;animation:none!important}
+:root.is-ipad .termq-liquid-fx::after {
+ inset:0!important; opacity:.45!important; animation:none!important; transform:none!important;
+ filter:none!important; mix-blend-mode:normal!important; will-change:auto!important;
+}
+@keyframes termqIpadLiquidV28 {
+ 0%{transform:translate3d(-5%,-4%,0) scale(1.06)}
+ 50%{transform:translate3d(6%,5%,0) scale(1.12)}
+ 100%{transform:translate3d(-4%,5%,0) scale(1.08)}
+}
+:root.is-ipad[data-perf="normal"] .yt-header {
+ background:rgba(255,255,255,.78)!important;
+ -webkit-backdrop-filter:blur(10px) saturate(140%)!important;
+ backdrop-filter:blur(10px) saturate(140%)!important;
+ isolation:auto!important; transform:translate3d(0,0,0)!important;
+}
+:root.is-ipad[data-theme="dark"][data-perf="normal"] .yt-header {background:rgba(22,18,40,.78)!important}
+:root.is-ipad[data-theme="light"][data-perf="normal"] .yt-header {background:rgba(255,255,255,.78)!important}
+:root[data-perf="normal"] .termq-ambient-canvas {opacity:.85!important}
