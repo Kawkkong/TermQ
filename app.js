@@ -789,6 +789,65 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 .trim();
         }
 
+
+        function normalizeArtistName(value) {
+            return String(value || "").toLocaleLowerCase().replace(/[^\\p{L}\\p{N}]+/gu, "");
+        }
+
+        function extractExpectedArtists(track) {
+            const values = new Set();
+            const add = value => {
+                const clean = String(value || "").trim().replace(/^[-–—|\\s]+|[-–—|\\s]+$/g, "");
+                if (!clean) return;
+                values.add(clean);
+                const normalized = normalizeArtistName(clean);
+                if (normalized) {
+                    values.add(normalized);
+                    const withoutChannelNumber = normalized.replace(/\\d+$/, "");
+                    if (withoutChannelNumber && withoutChannelNumber !== normalized) values.add(withoutChannelNumber);
+                }
+            };
+            const title = String(track?.title || "");
+            const channel = String(track?.channel || "");
+            const separators = /\\s+(?:-|–|—|\\|)\\s+|\\s+\\b(?:by|x|ft\\.?|feat\\.?)\\s+/i;
+            title.split(separators).slice(0, -1).forEach(add);
+            const channelArtist = channel
+                .replace(/\\s*-\\s*topic\\s*$/i, "")
+                .replace(/\\b(?:official|vevo|records?|music|channel|lyrics|tv|entertainment)\\b/ig, " ")
+                .replace(/[()[\\]{}]/g, " ")
+                .replace(/\\s+/g, " ").trim();
+            add(channelArtist);
+            add(track?.artist);
+            return [...values];
+        }
+
+        function isArtistMatchForTrack(returnedArtist, expectedArtists, allowVideoIdOnly = false) {
+            const returned = String(returnedArtist || "").trim();
+            const expected = Array.isArray(expectedArtists) ? expectedArtists : [];
+            if (!returned) return Boolean(allowVideoIdOnly);
+            if (!expected.length) return false;
+            const actual = normalizeArtistName(returned);
+            if (!actual) return false;
+            for (const candidate of expected) {
+                const wanted = normalizeArtistName(candidate);
+                if (!wanted) continue;
+                if (actual.includes(wanted) || wanted.includes(actual)) return true;
+                const actualWords = String(returned).toLocaleLowerCase().split(/[^\\p{L}\\p{N}]+/u).filter(word => word.length >= 2);
+                const wantedWords = String(candidate).toLocaleLowerCase().split(/[^\\p{L}\\p{N}]+/u).filter(word => word.length >= 2);
+                if (actualWords.some(word => wantedWords.includes(word))) return true;
+            }
+            return false;
+        }
+
+        function isLiriqoArtistCompatible(data, expectedArtists, allowVideoIdOnly = false) {
+            const artists = [
+                data?.artist, data?.author, data?.primary?.artist,
+                data?.track?.artist, data?.result?.artist
+            ].filter(value => typeof value === "string" && value.trim());
+            if (!artists.length) return Boolean(allowVideoIdOnly);
+            return artists.some(artist => isArtistMatchForTrack(artist, expectedArtists, false));
+        }
+
         function getLyricsSearchTerms(track) {
             const rawTitle = cleanLyricsTitle(track?.title || "");
             const split = rawTitle.split(/\s[-–—|｜]\s/).map(part => part.trim()).filter(Boolean);
@@ -994,20 +1053,25 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     else hadError = true;
                 });
                 const wantedTitle = normalize(title);
-                const wantedArtist = normalize(artist);
+                const expectedArtists = extractExpectedArtists(track);
+                const playerDuration = ytPlayer && ytPlayerReady && typeof ytPlayer.getDuration === "function"
+                    ? Number(ytPlayer.getDuration()) || duration : duration;
                 const ranked = [...new Map(allResults.map(item => [String(item?.id ?? JSON.stringify([item?.trackName,item?.artistName,item?.duration])), item])).values()]
                     .map(item => {
                         const resultTitle = normalize(item.trackName);
-                        const resultArtist = normalize(item.artistName);
-                        const titleMatch = resultTitle === wantedTitle ? 4 : (wantedTitle && (resultTitle.includes(wantedTitle) || wantedTitle.includes(resultTitle)) ? 2 : 0);
-                        const artistMatch = !wantedArtist ? 0 : (resultArtist === wantedArtist ? 2 : (resultArtist.includes(wantedArtist) || wantedArtist.includes(resultArtist) ? 1 : 0));
-                        const durationDiff = duration > 0 && Number(item.duration) > 0 ? Math.abs(Number(item.duration) - duration) : 0;
-                        return { item, score: titleMatch + artistMatch - (durationDiff > 12 ? 2 : durationDiff > 5 ? 1 : 0), durationDiff };
+                        const titleMatch = Boolean(wantedTitle && resultTitle === wantedTitle);
+                        const durationDiff = playerDuration > 0 && Number(item.duration) > 0
+                            ? Math.abs(Number(item.duration) - playerDuration) : Number.POSITIVE_INFINITY;
+                        const artistMatch = isArtistMatchForTrack(item.artistName, expectedArtists, false);
+                        return { item, titleMatch, artistMatch, durationDiff };
                     })
-                    .filter(entry => entry.score >= (wantedArtist ? 3 : 2))
-                    .sort((a,b) => b.score-a.score || a.durationDiff-b.durationDiff);
+                    .filter(entry => entry.titleMatch && entry.artistMatch)
+                    .sort((a,b) => a.durationDiff-b.durationDiff);
                 let syncedRows = [], plainRows = [];
-                for (const {item} of ranked) {
+                const bestDurationDiff = ranked[0]?.durationDiff;
+                for (const {item,durationDiff} of ranked) {
+                    if (Number.isFinite(bestDurationDiff) && Number.isFinite(durationDiff)
+                        && durationDiff > 20 && bestDurationDiff <= 20) continue;
                     if (!syncedRows.length && typeof item.syncedLyrics === "string") {
                         const rows = parseLrcLyrics(item.syncedLyrics);
                         const uniqueTimes = new Set(rows.map(row => Math.round(row.time * 10)));
@@ -1100,13 +1164,15 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     Object.entries(params).forEach(([key,value]) => url.searchParams.set(key, String(value)));
                     return url;
                 };
-                const parseJsonRows = async response => {
+                const expectedArtists = extractExpectedArtists(track);
+                const parseJsonRows = (allowVideoIdOnly = false) => async response => {
                     const data = await response.json();
+                    if (!isLiriqoArtistCompatible(data, expectedArtists, allowVideoIdOnly)) return [];
                     return extractLiriqoTimedRows(data);
                 };
                 const phaseOneTasks = [];
                 if (validVideoId) {
-                    phaseOneTasks.push(fetchLyricsRequest(makeUrl("/v1/lyrics",{v:videoId,full:1}), parseJsonRows));
+                    phaseOneTasks.push(fetchLyricsRequest(makeUrl("/v1/lyrics",{v:videoId,full:1}), parseJsonRows(true)));
                     phaseOneTasks.push(fetchLyricsRequest(makeUrl("/v1/lrc",{v:videoId}), async response => parseLrcLyrics(await response.text())));
                 }
                 const lrclibPromise = fetchLrclibLyrics(track, undefined).catch(error => ({syncedRows:[],plainRows:[],hadError:true,error}));
@@ -1128,6 +1194,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     phaseTwoTasks.push(fetchLyricsRequest(makeUrl("/v1/plain",{v:videoId}), async response => {
                         const ct = response.headers.get("content-type") || "";
                         const data = ct.includes("application/json") ? await response.json() : {plain:await response.text()};
+                        if (ct.includes("application/json") && !isLiriqoArtistCompatible(data, expectedArtists, true)) return [];
                         return parsePlainLyrics(extractLiriqoPlainLyrics(data));
                     }));
                 }
@@ -1135,10 +1202,12 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 for (const title of candidates) {
                     phaseTwoTasks.push(fetchLyricsRequest(makeUrl("/v1/lyrics",{title, ...(search.artist ? {artist:search.artist}:{}), full:1}), async response => {
                         const data = await response.json();
+                        if (!isLiriqoArtistCompatible(data, expectedArtists, false)) return [];
                         return parsePlainLyrics(extractLiriqoPlainLyrics(data));
                     }));
                     phaseTwoTasks.push(fetchLyricsRequest(makeUrl("/v1/lyrics",{Q:[title,search.artist].filter(Boolean).join(" "),full:1}), async response => {
                         const data = await response.json();
+                        if (!isLiriqoArtistCompatible(data, expectedArtists, false)) return [];
                         return extractLiriqoTimedRows(data).length ? extractLiriqoTimedRows(data) : parsePlainLyrics(extractLiriqoPlainLyrics(data));
                     }));
                 }
@@ -1181,6 +1250,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             if (button) {
                 button.classList.toggle("is-open", lyricsOpen);
                 button.setAttribute("aria-expanded", String(lyricsOpen));
+                button.setAttribute("aria-pressed", String(lyricsOpen));
                 button.setAttribute("aria-label", lyricsOpen ? "ปิดเนื้อเพลง" : "เปิดเนื้อเพลง");
                 button.title = lyricsOpen ? "ปิดเนื้อเพลง" : "เปิดเนื้อเพลง";
             }
@@ -4319,7 +4389,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             <div class="np-added-top-row">
               <span class="added-by-chip ${isAutoDj ? "autodj" : ""}" id="np-added-chip">${addedChipText}</span>
               <button type="button" class="lyrics-toggle" id="lyrics-toggle" aria-label="เปิดเนื้อเพลง" aria-expanded="false" title="เปิดเนื้อเพลง">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><line x1="8" y1="8" x2="16" y2="8"/><line x1="8" y1="12" x2="13" y2="12"/></svg><span>เนื้อเพลง</span>
               </button>
             </div>
             <section class="lyrics-panel" id="lyrics-panel" aria-label="เนื้อเพลง" hidden>
