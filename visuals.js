@@ -221,11 +221,15 @@
         if (!ctx) return;
 
         const resize = () => {
-            const dpr = Math.min(window.devicePixelRatio || 1, isIpadDevice ? 1.25 : 1.5);
+            const dpr = isIpadDevice ? 1 : Math.min(window.devicePixelRatio || 1, 1.5);
             canvas.width = Math.max(1, Math.round(window.innerWidth * dpr));
             canvas.height = Math.max(1, Math.round(window.innerHeight * dpr));
             ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         };
+        if (ambientCanvasResizeHandler) {
+            window.removeEventListener("resize", ambientCanvasResizeHandler);
+            ambientCanvasResizeHandler = null;
+        }
         resize();
         ambientCanvasResizeHandler = resize;
         window.addEventListener("resize", resize, { passive: true });
@@ -242,17 +246,17 @@
             ? ["rgba(255,220,160,.82)", "rgba(255,190,210,.78)", "rgba(160,220,255,.78)", "rgba(255,240,210,.68)"]
             : ["rgba(235, 160, 45, .62)", "rgba(168, 108, 245, .52)", "rgba(240, 105, 165, .54)"];
         const colors = mode === "aurora" ? auroraPalette : (palettes[mode] || palettes.aurora);
-        const count = mode === "aurora" ? (isIpadDevice ? 38 : 58) : mode === "rain" ? 105 : mode === "leaves" ? 34 : mode === "fire" ? 50 : 40;
+        const count = mode === "aurora" ? (isIpadDevice ? 24 : 38) : mode === "rain" ? 105 : mode === "leaves" ? 34 : mode === "fire" ? 50 : 40;
 
         const seed = () => ({
             x: Math.random() * window.innerWidth,
             y: Math.random() * window.innerHeight,
             vx: mode === "rain" ? -42 : mode === "leaves" ? (Math.random() - 0.3) * 30 : mode === "aurora" ? (Math.random() - 0.5) * 10 : (Math.random() - 0.5) * 22,
             vy: mode === "rain" ? 270 + Math.random() * 170 : mode === "leaves" ? 32 + Math.random() * 42 : mode === "fire" ? -(42 + Math.random() * 78) : mode === "aurora" ? (Math.random() - 0.5) * 8 : -(12 + Math.random() * 22),
-            size: mode === "leaves" ? 7 + Math.random() * 7 : mode === "aurora" ? 2.2 + Math.random() * 3 : mode === "fire" ? 2 + Math.random() * 3.5 : 2 + Math.random() * 3,
+            size: mode === "leaves" ? 7 + Math.random() * 7 : mode === "aurora" ? 1.4 + Math.random() * 1.8 : mode === "fire" ? 2 + Math.random() * 3.5 : 2 + Math.random() * 3,
             rot: Math.random() * 6.28,
             spin: (Math.random() - 0.5) * 1.6,
-            alpha: mode === "aurora" ? (isDarkTheme ? 0.45 + Math.random() * 0.40 : 0.52 + Math.random() * 0.30) : 0.34 + Math.random() * 0.44,
+            alpha: mode === "aurora" ? 0.20 + Math.random() * 0.26 : 0.34 + Math.random() * 0.44,
             colorIdx: mode === "aurora" ? Math.floor(Math.random() * (isDarkTheme ? 4 : 3)) : (Math.random() < 0.5 ? 0 : 1)
         });
         for (let i = 0; i < count; i++) ambientCanvasParticles.push(seed());
@@ -262,7 +266,11 @@
                 ambientCanvasFrame = 0;
                 return;
             }
-            const dt = Math.min(0.04, ambientCanvasLastTime ? (time - ambientCanvasLastTime) / 1000 : 1 / 60);
+            if (isIpadDevice && ambientCanvasLastTime && time - ambientCanvasLastTime < 32) {
+                ambientCanvasFrame = requestAnimationFrame(draw);
+                return;
+            }
+            const dt = Math.min(0.04, ambientCanvasLastTime ? (time - ambientCanvasLastTime) / 1000 : 1 / 30);
             ambientCanvasLastTime = time;
             const w = window.innerWidth;
             const h = window.innerHeight;
@@ -341,18 +349,11 @@
                     ctx.fill();
                 } else if (mode === "aurora") {
                     const twinkle = 0.72 + 0.28 * Math.sin(time * 0.0012 + p.rot * 1.7);
-                    const radius = p.size * (1.35 + 0.18 * Math.sin(time * 0.0012 + p.rot));
+                    const radius = p.size * (1.15 + 0.12 * Math.sin(time * 0.0012 + p.rot));
                     ctx.globalAlpha = p.alpha * twinkle;
-                    ctx.shadowBlur = isDarkTheme ? 9 : 6;
-                    ctx.shadowColor = colors[p.colorIdx];
                     ctx.fillStyle = colors[p.colorIdx];
                     ctx.beginPath();
                     ctx.arc(0, 0, radius, 0, Math.PI * 2);
-                    ctx.fill();
-                    ctx.shadowBlur = 0;
-                    ctx.fillStyle = "rgba(255,255,255,.92)";
-                    ctx.beginPath();
-                    ctx.arc(0, 0, Math.max(.8, p.size * .24), 0, Math.PI * 2);
                     ctx.fill();
                 }
                 ctx.restore();
