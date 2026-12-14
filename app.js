@@ -2807,7 +2807,6 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     const curLastAt = Number(cur.lastActiveAt || cur.updatedAt || 0);
                     const curAbandoned = Boolean(cur.isPlaying && curLastAt > 0 && (now - curLastAt) > 35000);
                     if (!curPausedEmpty && !curAbandoned) return;
-                    if (onlinePresenceCount >= 2) return;
                     const curBase = Math.max(0, Number(cur.basePosition || 0));
                     const curRef = Number(cur.updatedAt || cur.startedAt || now);
                     const calculatedPosition = cur.isPlaying && now >= curRef
