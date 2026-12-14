@@ -6207,3 +6207,57 @@ html,body{background-color:var(--bg-mid)!important}
     transform: none !important;
     filter: none !important;
 }
+
+
+/* v34.1: hard-reset legacy rectangular liquid layers on every device */
+:root[data-perf="normal"] .termq-liquid-fx,
+:root.is-ipad[data-perf="normal"] .termq-liquid-fx,
+:root.is-android[data-perf="normal"] .termq-liquid-fx {
+    display: block !important;
+    position: absolute !important;
+    inset: 0 !important;
+    width: 100% !important;
+    height: 100% !important;
+    margin: 0 !important;
+    background: none !important;
+    background-image: none !important;
+    animation: none !important;
+    transform: none !important;
+    filter: none !important;
+    -webkit-filter: none !important;
+    mix-blend-mode: normal !important;
+    opacity: 1 !important;
+    overflow: hidden !important;
+}
+:root[data-perf="normal"] .termq-liquid-fx::before,
+:root[data-perf="normal"] .termq-liquid-fx::after,
+:root.is-ipad[data-perf="normal"] .termq-liquid-fx::before,
+:root.is-ipad[data-perf="normal"] .termq-liquid-fx::after,
+:root.is-android[data-perf="normal"] .termq-liquid-fx::before,
+:root.is-android[data-perf="normal"] .termq-liquid-fx::after {
+    display: none !important;
+    content: none !important;
+    background: none !important;
+    background-image: none !important;
+    animation: none !important;
+    transform: none !important;
+    filter: none !important;
+    opacity: 0 !important;
+}
+:root[data-perf="normal"] .termq-liquid-fx .termq-color-blob,
+:root.is-ipad[data-perf="normal"] .termq-liquid-fx .termq-color-blob,
+:root.is-android[data-perf="normal"] .termq-liquid-fx .termq-color-blob {
+    display: block !important;
+    position: absolute !important;
+    top: -35vmax !important;
+    left: -35vmax !important;
+    width: 70vmax !important;
+    height: 70vmax !important;
+    border-radius: 50% !important;
+    pointer-events: none !important;
+    filter: none !important;
+    -webkit-filter: none !important;
+    mix-blend-mode: normal !important;
+    will-change: transform !important;
+    transition: transform 6.8s cubic-bezier(0.37, 0, 0.63, 1) !important;
+}
