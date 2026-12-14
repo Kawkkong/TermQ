@@ -3945,10 +3945,11 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                                 if (state.isMuted || state.volume <= 0) { try { ytPlayer.mute(); } catch { } }
                                 const curPos = getInterpolatedPlayerTime();
                                 const tgtPos = getTargetPlaybackSec(state.nowPlaying);
-                                if (Math.abs(curPos - tgtPos) > 0.42) {
-                                    applyViewerSync(true);
+                                const absDrift = Math.abs(curPos - tgtPos);
+                                if (absDrift > SYNC_DEADBAND_SEC) {
+                                    convergeSyncToGreen({ silent: true, maxAttempts: 5 });
                                 } else {
-                                    updateSyncIndicator(Math.abs(curPos - tgtPos));
+                                    updateSyncIndicator(absDrift);
                                 }
                             }
                             clearTimeout(unmuteCheckTimer);
@@ -5186,12 +5187,11 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             if (track && ytPlayer && ytPlayerReady) {
                 lockedStreakCount = 0;
                 playerPlaybackRecoveryAttempts = 0;
-                if (!isCurrentTrackOwner(track)) {
-                    const target = getTargetPlaybackSec(track), current = Number(ytPlayer.getCurrentTime()) || 0;
-                    applyViewerSync(Math.abs(current - target) > SYNC_SOFT_SEEK_SEC);
-                    if (track.isPlaying) scheduleTrackPlaybackRecovery(track.instanceId, 500);
-                } else if (track.isPlaying) {
+                if (track.isPlaying) {
                     const playerState = typeof ytPlayer.getPlayerState === "function" ? ytPlayer.getPlayerState() : -1;
+                    const target = getTargetPlaybackSec(track);
+                    const current = Number(ytPlayer.getCurrentTime()) || 0;
+                    const drift = Math.abs(current - target);
                     if (playerState !== window.YT.PlayerState.PLAYING
                         && playerState !== window.YT.PlayerState.BUFFERING) {
                         try {
@@ -5199,6 +5199,16 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                             ytPlayer.playVideo();
                         } catch { }
                         scheduleTrackPlaybackRecovery(track.instanceId, 500);
+                    }
+                    if (playerState === window.YT.PlayerState.PLAYING || drift > SYNC_DEADBAND_SEC) {
+                        convergeSyncToGreen({ silent: true, maxAttempts: 6 });
+                    }
+                } else if (!isCurrentTrackOwner(track)) {
+                    const target = getTargetPlaybackSec(track), current = Number(ytPlayer.getCurrentTime()) || 0;
+                    if (Math.abs(current - target) > SYNC_DEADBAND_SEC) {
+                        convergeSyncToGreen({ silent: true, maxAttempts: 6 });
+                    } else {
+                        updateSyncIndicator(Math.abs(current - target));
                     }
                 }
             }
