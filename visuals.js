@@ -21,6 +21,12 @@
     let liquidBlobLastRender = 0;
     let liquidBlobLastVideoId = "";
     let liquidBlobColorTargets = [];
+    let liquidBgColor = "#f8fafc";
+    let liquidScrollPausedUntil = 0;
+    let liquidScrollResumeTimer = 0;
+    const liquidColorProbe = document.createElement("canvas");
+    liquidColorProbe.width = liquidColorProbe.height = 1;
+    const liquidColorProbeContext = liquidColorProbe.getContext("2d", { willReadFrequently: true });
 
     function getLiquidCanvasColors() {
         const rootStyle = getComputedStyle(document.documentElement);
@@ -28,9 +34,7 @@
     }
 
     function parseLiquidColor(value) {
-        const probe = document.createElement("canvas");
-        probe.width = probe.height = 1;
-        const context = probe.getContext("2d", { willReadFrequently: true });
+        const context = liquidColorProbeContext;
         context.fillStyle = "#000";
         context.fillStyle = value;
         context.fillRect(0, 0, 1, 1);
@@ -86,11 +90,12 @@
             liquidBlobFrame = requestAnimationFrame(liquidBlobAnimationFrame);
             return;
         }
-        const dt = liquidBlobLastFrame ? Math.min(0.05, (now - liquidBlobLastFrame) / 1000) : 0;
+        const dt = liquidBlobLastFrame ? Math.min(isLiquidBlobIpad ? 0.033 : 0.05, (now - liquidBlobLastFrame) / 1000) : 0;
         liquidBlobLastFrame = now;
         liquidBlobLastRender = now;
         const ease = 1 - Math.exp(-dt * 0.48);
-        const bg = getComputedStyle(document.documentElement).getPropertyValue("--bg-mid").trim() || (document.documentElement.dataset.theme === "dark" ? "#111827" : "#f8fafc");
+        if (isLiquidBlobIpad && now < liquidScrollPausedUntil) { liquidBlobFrame = requestAnimationFrame(liquidBlobAnimationFrame); return; }
+        const bg = liquidBgColor;
         liquidBlobContext.clearRect(0, 0, liquidCanvasWidth, liquidCanvasHeight);
         liquidBlobContext.fillStyle = bg;
         liquidBlobContext.fillRect(0, 0, liquidCanvasWidth, liquidCanvasHeight);
@@ -152,8 +157,29 @@
 
     function initLiquidBlobMotion() {
         liquidBlobCanvas = document.getElementById("termq-liquid-canvas");
+        const updateLiquidBgColor = () => {
+            const style = getComputedStyle(document.documentElement);
+            liquidBgColor = style.getPropertyValue("--bg-mid").trim() || (document.documentElement.dataset.theme === "dark" ? "#111827" : "#f8fafc");
+        };
+        updateLiquidBgColor();
         syncLiquidBlobMotion();
         document.addEventListener("visibilitychange", syncLiquidBlobMotion);
+        if (isLiquidBlobIpad) {
+            const pauseForScroll = () => {
+                liquidScrollPausedUntil = performance.now() + 140;
+                if (liquidScrollResumeTimer) clearTimeout(liquidScrollResumeTimer);
+                liquidScrollResumeTimer = window.setTimeout(() => {
+                    liquidScrollPausedUntil = 0; liquidBlobLastFrame = 0;
+                    if (!liquidBlobFrame) syncLiquidBlobMotion();
+                }, 145);
+            };
+            document.addEventListener("touchmove", pauseForScroll, { passive: true });
+            window.addEventListener("scroll", pauseForScroll, { passive: true });
+        }
+        const themeObserver = new MutationObserver(records => {
+            if (records.some(record => record.attributeName === "data-theme")) updateLiquidBgColor();
+        });
+        themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
         const perfObserver = new MutationObserver(syncLiquidBlobMotion);
         perfObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["data-perf"] });
     }
@@ -399,7 +425,8 @@
             ? ["rgba(255,220,160,.82)", "rgba(255,190,210,.78)", "rgba(160,220,255,.78)", "rgba(255,240,210,.68)"]
             : ["rgba(235, 160, 45, .62)", "rgba(168, 108, 245, .52)", "rgba(240, 105, 165, .54)"];
         const colors = mode === "aurora" ? auroraPalette : (palettes[mode] || palettes.aurora);
-        const count = mode === "aurora" ? (isIpadDevice ? 24 : 38) : mode === "rain" ? 105 : mode === "leaves" ? 34 : mode === "fire" ? 50 : 40;
+        const isDesktopMotion = window.matchMedia && window.matchMedia("(hover: hover) and (pointer: fine)").matches && !isIpadDevice && !/Android|iPhone|iPod|Mobile/i.test(navigator.userAgent || "");
+        const count = mode === "aurora" ? (isIpadDevice ? 16 : 38) : mode === "rain" ? (isIpadDevice ? 38 : 105) : mode === "leaves" ? (isIpadDevice ? 14 : 34) : mode === "fire" ? (isIpadDevice ? 22 : 50) : mode === "wind" ? (isIpadDevice ? 10 : 30) : (isIpadDevice ? 16 : 40);
 
         const seed = () => ({
             x: Math.random() * window.innerWidth,
@@ -410,7 +437,7 @@
             rot: Math.random() * 6.28,
             spin: (Math.random() - 0.5) * 1.6,
             alpha: mode === "aurora" ? 0.20 + Math.random() * 0.26 : 0.34 + Math.random() * 0.44,
-            colorIdx: mode === "aurora" ? Math.floor(Math.random() * (isDarkTheme ? 4 : 3)) : (Math.random() < 0.5 ? 0 : 1)
+            colorIdx: mode === "aurora" ? Math.floor(Math.random() * (isDarkTheme ? 4 : 3)) : (Math.random() < 0.5 ? 0 : 1), depth: Math.random(), trailX: 0, trailY: 0
         });
         for (let i = 0; i < count; i++) ambientCanvasParticles.push(seed());
 
@@ -430,13 +457,21 @@
             const scrollY = window.scrollY || window.pageYOffset || 0;
             ctx.clearRect(0, 0, w, h);
 
-            if (mode === "fire") {
+            if (mode === "fire" && isDesktopMotion) {
                 const g = ctx.createLinearGradient(0, h, 0, h * 0.56);
                 g.addColorStop(0, "rgba(255,80,20,.26)");
                 g.addColorStop(0.5, "rgba(255,145,35,.10)");
                 g.addColorStop(1, "rgba(255,95,35,0)");
                 ctx.fillStyle = g;
                 ctx.fillRect(0, h * 0.56, w, h * 0.44);
+            }
+            if (mode === "wind" && isDesktopMotion) {
+                for (let band = 0; band < 9; band++) { const y = h * (.18 + band * .075) + Math.sin(time * .00055 + band) * 24; ctx.beginPath(); ctx.moveTo(-40, y); ctx.quadraticCurveTo(w * .32, y - 65 + Math.sin(time * .0007 + band) * 35, w * .58, y + 8); ctx.quadraticCurveTo(w * .82, y + 75, w + 40, y - 20); ctx.strokeStyle = "rgba(170,215,255,.13)"; ctx.lineWidth = 1.2 + (band % 3) * .5; ctx.stroke(); }
+            }
+            if (mode === "rain" && isDesktopMotion) {
+                const mist = ctx.createLinearGradient(0, h * .55, 0, h); mist.addColorStop(0, "rgba(120,165,210,0)"); mist.addColorStop(1, "rgba(120,165,210,.10)"); ctx.fillStyle = mist; ctx.fillRect(0, h * .55, w, h * .45);
+                ctx.strokeStyle = "rgba(170,205,235,.24)"; ctx.lineWidth = 1;
+                for (let ripple = 0; ripple < 7; ripple++) { const rx = ((time * .035 + ripple * w / 7) % (w + 80)) - 40; const phase = (time * .0015 + ripple) % 1; ctx.globalAlpha = (1 - phase) * .35; ctx.beginPath(); ctx.ellipse(rx, h - 5, 3 + phase * 22, 1 + phase * 5, 0, 0, Math.PI * 2); ctx.stroke(); } ctx.globalAlpha = 1;
             }
             if (mode === "meadow") {
                 const mg = ctx.createLinearGradient(0, h, 0, h * 0.84);
@@ -456,11 +491,16 @@
             }
 
             for (const p of ambientCanvasParticles) {
+                p.trailX = p.x; p.trailY = p.y;
                 p.x += p.vx * dt;
                 p.y += p.vy * dt;
                 p.rot += p.spin * dt;
                 if (mode === "rain") {
+                    if (isDesktopMotion) p.vy = (270 + p.depth * 190) * (p.depth < .5 ? .78 : 1.18);
                     if (p.y > h + 16) { p.y = -16; p.x = Math.random() * (w + 120); }
+                } else if (mode === "wind") {
+                    p.x += (24 + Math.sin(time * .001 + p.rot) * 22) * dt; p.y += Math.sin(time * .0014 + p.rot) * 18 * dt;
+                    if (p.x > w + 30) { p.x = -30; p.y = Math.random() * h; }
                 } else if (mode === "leaves") {
                     p.x += Math.sin(time * 0.002 + p.rot) * 14 * dt;
                     if (p.y > h + 24) { p.y = -24; p.x = Math.random() * w; }
@@ -494,6 +534,9 @@
                     ctx.moveTo(0, 0);
                     ctx.lineTo(-4, 13);
                     ctx.stroke();
+                } else if (mode === "wind") {
+                    ctx.strokeStyle = "rgba(185,225,255,.38)"; ctx.lineWidth = .8 + p.depth * 1.2; ctx.beginPath(); ctx.moveTo(-10, 0); ctx.quadraticCurveTo(0, -4 - p.size, 14 + p.size * 2, 0); ctx.stroke();
+                    ctx.fillStyle = "rgba(255,210,220,.55)"; ctx.beginPath(); ctx.arc(14 + p.size * 2, 0, 1.5, 0, Math.PI * 2); ctx.fill();
                 } else if (mode === "leaves") {
                     ctx.beginPath();
                     ctx.moveTo(-p.size, 0);
@@ -501,6 +544,7 @@
                     ctx.quadraticCurveTo(0, p.size * 0.65, -p.size, 0);
                     ctx.fill();
                 } else if (mode === "fire" || mode === "meadow") {
+                    if (mode === "fire" && isDesktopMotion) { ctx.save(); ctx.globalAlpha = p.alpha * .42; ctx.strokeStyle = colors[0]; ctx.lineWidth = p.size * 1.2; ctx.beginPath(); ctx.moveTo(p.trailX - p.x, p.trailY - p.y); ctx.lineTo(0, 0); ctx.stroke(); ctx.restore(); }
                     ctx.beginPath();
                     ctx.arc(0, 0, p.size, 0, Math.PI * 2);
                     ctx.fill();
@@ -529,12 +573,13 @@
         if (/metal|hardcore|punk|rock/.test(genre + " " + title)) mode = "fire";
         else if (/indie|folk|lukthung|ลูกทุ่ง/.test(genre + " " + title)) mode = "leaves";
         else if (/sad|ballad|lofi|lo-fi|เศร้า/.test(genre + " " + title)) mode = "rain";
-        else if (/chill|acoustic|relax|ambient/.test(genre + " " + title)) mode = "meadow";
+        else if (/wind|sky|breeze|cloud|sea|ocean|ลม|ฟ้า|เมฆ|ทะเล/.test(genre + " " + title) || /acoustic|chill/.test(genre)) mode = "wind";
+        else if (/relax|ambient/.test(genre + " " + title)) mode = "meadow";
 
         root.classList.toggle("ambient-fx-active", active);
         root.classList.remove(
             "ambient-fx-pop", "ambient-fx-rock", "ambient-fx-rain", "ambient-fx-dance",
-            "ambient-fx-bokeh", "ambient-fx-fire", "ambient-fx-leaves", "ambient-fx-meadow", "ambient-fx-clouds", "ambient-fx-aurora"
+            "ambient-fx-bokeh", "ambient-fx-wind", "ambient-fx-fire", "ambient-fx-leaves", "ambient-fx-meadow", "ambient-fx-clouds", "ambient-fx-aurora"
         );
         if (active) root.classList.add("ambient-fx-" + mode);
 
@@ -543,6 +588,7 @@
             leaves: ["#e86a2c", "#f5b041", "#9b4dca"],
             rain: ["#2563eb", "#06b6d4", "#8b5cf6"],
             meadow: ["#10b981", "#38bdf8", "#facc15"],
+            wind: ["#7dd3fc", "#c4b5fd", "#fbcfe8"],
             aurora: ["#ff3e9d", "#00d2ff", "#8b5cf6"]
         };
         const colors = palettes[mode];
