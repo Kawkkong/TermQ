@@ -470,6 +470,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         const elSearchPopoverClose = document.getElementById("search-popover-close");
         const elCatalogLabel = document.getElementById("catalog-label");
         const elCacheBadge = document.getElementById("cache-badge");
+        const elCacheRefreshBtn = document.getElementById("cache-refresh-btn");
         const elSearchQuotaError = document.getElementById("search-quota-error");
         const elSearchResults = document.getElementById("search-results");
 
@@ -2093,7 +2094,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 const hay = `${item.title || ""} ${item.channel || ""}`.toLowerCase();
                 if (lower && !hay.includes(lower)) return;
                 seen.add(item.videoId);
-                matches.push({ videoId: item.videoId, title: item.title, channel: item.channel, durationSec: item.durationSec });
+                matches.push({ videoId: item.videoId, title: item.title, channel: item.channel, durationSec: item.durationSec, viewCount: item.viewCount || 0 });
             };
 
             // แสดงเพลงที่เล่นล่าสุดก่อน โดยประวัติห้องเรียงจากเก่าไปใหม่
@@ -4786,6 +4787,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 if (Array.isArray(localHit) && localHit.length > 0) {
                     if (!isCurrent()) return;
                     elCacheBadge.hidden = false;
+                    if (elCacheRefreshBtn) elCacheRefreshBtn.hidden = false;
                     if (!localHit.length) showStatus("ไม่พบเพลงที่ตรงกับคำค้นหา");
                     else { elCatalogLabel.textContent = `ผลการค้นหา (${localHit.length})`; renderSearchItems(localHit, check.ok); }
                     return;
@@ -4795,6 +4797,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 if (Array.isArray(sharedHit) && sharedHit.length > 0) {
                     writeLocalSearchCache(qKey, sharedHit);
                     elCacheBadge.hidden = false;
+                    if (elCacheRefreshBtn) elCacheRefreshBtn.hidden = false;
                     if (!sharedHit.length) showStatus("ไม่พบเพลงที่ตรงกับคำค้นหา");
                     else { elCatalogLabel.textContent = `ผลการค้นหา (${sharedHit.length})`; renderSearchItems(sharedHit, check.ok); }
                     return;
@@ -4978,6 +4981,9 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         elSearchSubmitBtn.addEventListener("click", () => {
             if (!state.currentUser) { openNameModal(false); return; }
             performFullYouTubeSearch(elSearchInput.value);
+        });
+        if (elCacheRefreshBtn) elCacheRefreshBtn.addEventListener("click", () => {
+            performFullYouTubeSearch(elSearchInput.value, { forceRefresh: true });
         });
         elSearchPopoverClose.addEventListener("click", () => {
             closeSearchPopoverAndReset();
