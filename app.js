@@ -582,7 +582,11 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                             return { ...cur, addedBy: name };
                         });
                     }
+                    state.queue.forEach(track => { if (track.addedById === termqClientId) track.addedBy = name; });
+                    if (!state.nowPlaying?.isAutoDj && state.nowPlaying?.addedById === termqClientId) state.nowPlaying.addedBy = name;
                     await set(ref(db, `room/presence/${termqPresenceId}/userName`), name);
+                    renderQueue();
+                    renderNowPlaying(false);
                 } catch (error) {
                     console.warn("[TermQ] Nickname propagation failed:", error);
                     showKbToast("เปลี่ยนชื่อแล้ว แต่ซิงก์ชื่อในห้องบางส่วนไม่สำเร็จ");
