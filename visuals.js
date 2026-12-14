@@ -60,6 +60,7 @@
         item.tx = target.tx;
         item.ty = target.ty;
         item.tr = target.tr;
+        item.zone = target.zone;
         item.targetZone = target.zone;
         item.nextPickAt = now + 6000 + Math.random() * 3000;
     }
@@ -93,15 +94,14 @@
         liquidBlobContext.clearRect(0, 0, liquidCanvasWidth, liquidCanvasHeight);
         liquidBlobContext.fillStyle = bg;
         liquidBlobContext.fillRect(0, 0, liquidCanvasWidth, liquidCanvasHeight);
-        const currentColors = getLiquidCanvasColors().map(parseLiquidColor);
-        if (liquidBlobColorTargets.length !== 4) liquidBlobColorTargets = currentColors.map(color => color.slice());
+        if (liquidBlobColorTargets.length !== 4) liquidBlobColorTargets = getLiquidCanvasColors().map(parseLiquidColor);
         liquidBlobItems.forEach((item, index) => {
             if (now >= item.nextPickAt) pickLiquidBlobTarget(item, index, now);
             item.x += (item.tx - item.x) * ease;
             item.y += (item.ty - item.y) * ease;
             item.radius += (item.tr - item.radius) * ease;
             const current = item.color;
-            const targetColor = liquidBlobColorTargets[index] || currentColors[index];
+            const targetColor = liquidBlobColorTargets[index] || item.color;
             for (let channel = 0; channel < 3; channel++) current[channel] += (targetColor[channel] - current[channel]) * Math.min(1, ease * 1.8);
             const x = item.x * liquidCanvasWidth;
             const y = item.y * liquidCanvasHeight;
