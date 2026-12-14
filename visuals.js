@@ -14,6 +14,8 @@
     let liquidBlobStaggerTimers = [];
     let liquidBlobPreviousZones = [-1, -1, -1, -1];
     let liquidBlobLastVideoId = "";
+    let lastScrollAt = 0;
+    window.addEventListener("scroll", () => { lastScrollAt = Date.now(); }, { passive: true });
 
     function ensureLiquidColorBlobs() {
         const host = document.querySelector(".termq-liquid-fx");
@@ -56,7 +58,16 @@
             const scale = 0.90 + Math.random() * 0.35;
             const apply = () => {
                 if (document.hidden || document.documentElement.dataset.perf === "battery") return;
-                blob.style.transform = `translate3d(${x.toFixed(2)}vw, ${y.toFixed(2)}vh, 0) scale(${scale.toFixed(3)})`;
+                if (Date.now() - lastScrollAt < 400) {
+                    window.setTimeout(apply, 450);
+                    return;
+                }
+                const host = document.querySelector(".termq-liquid-fx");
+                const hostW = host?.clientWidth || window.innerWidth;
+                const hostH = host?.clientHeight || Math.max(window.innerHeight, host?.clientHeight || 0);
+                const xPx = Math.round((x / 100) * hostW);
+                const yPx = Math.round((y / 100) * hostH);
+                blob.style.transform = `translate3d(${xPx}px, ${yPx}px, 0) scale(${scale.toFixed(3)})`;
             };
             liquidBlobStaggerTimers[index] = window.setTimeout(apply, index * 900);
             liquidBlobPreviousZones[index] = zoneIndex;
