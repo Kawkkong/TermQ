@@ -5469,8 +5469,7 @@
     .autodj-pool-sheet,
     .chat-panel,
     .queue-panel,
-    .now-playing-card,
-    .status-pill
+    .now-playing-card
 ) {
     -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;
@@ -5485,8 +5484,7 @@
     .autodj-pool-sheet,
     .chat-panel,
     .queue-panel,
-    .now-playing-card,
-    .status-pill
+    .now-playing-card
 ) {
     background-color: rgba(24, 20, 42, 0.90) !important;
 }
