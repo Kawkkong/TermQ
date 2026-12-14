@@ -2215,22 +2215,22 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             const title = String(item?.title || "").toLocaleLowerCase("th-TH").trim();
             const channel = String(item?.channel || "").toLocaleLowerCase("th-TH").trim();
             const queryText = String(query || "").toLocaleLowerCase("th-TH").trim();
-            const compact = value => value.replace(/[\\[\\](){}【】「」『』]/g, " ").replace(/[|_–—-]/g, " ").replace(/\\s+/g, " ").trim();
+            const compact = value => value.replace(/[\[\](){}【】「」『』]/g, " ").replace(/[|_–—-]/g, " ").replace(/\s+/g, " ").trim();
             const cleanTitle = compact(title);
             const cleanChannel = compact(channel);
             const cleanQuery = compact(queryText);
             const haystack = compact(title + " " + channel);
-            const tokens = cleanQuery.split(/\\s+/).filter(Boolean);
+            const tokens = cleanQuery.split(/\s+/).filter(Boolean);
             const views = Number(item?.viewCount || 0);
             let score = views > 0 ? Math.min(62, Math.log10(views + 1) * 7.5) : 0;
             if (tokens.length && tokens.every(token => haystack.includes(token))) score += 24;
             if (cleanQuery && (cleanTitle === cleanQuery || cleanTitle.startsWith(cleanQuery) || cleanChannel === cleanQuery || cleanChannel.startsWith(cleanQuery))) score += 22;
-            const officialRe = /official\\s*(music\\s*)?(video|mv|audio)|lyric\\s*video|lyrics?\\s*video|(?:^|\\s)-\\s*topic\\b|\\bvevo\\b/i;
-            if ((cleanTitle.includes(cleanQuery) && /\\s-\\s/.test(title)) || /\\b(topic|official|vevo)\\b/i.test(channel)) score += 18;
+            const officialRe = /official\s*(music\s*)?(video|mv|audio)|lyric\s*video|lyrics?\s*video|(?:^|\s)-\s*topic\b|\bvevo\b/i;
+            if ((cleanTitle.includes(cleanQuery) && /\s-\s/.test(title)) || /\b(topic|official|vevo)\b/i.test(channel)) score += 18;
             if (officialRe.test(title + " " + channel)) score += 22;
             const thaiChannels = /genierock|gmm|what the duck|what theduck|smallroom|loveis|boxx music|genelab|spicydisc|muzik move|wayfer|high cloud|yupp|grammy|big ass|bodyslam|potato|three man down|tilly birds|cocktail|paper planes|bowkylion|jeff satur|ink waruntorn|silly fools|loso|tattoo colour|nont tanont|illslick|p9d/i;
-            if (/[\\u0E00-\\u0E7F]/.test(title + " " + channel) || thaiChannels.test(title + " " + channel)) score += 16;
-            const junk = /\\bcover\\b|คัฟเวอร์|karaoke|คาราโอเกะ|instrumental|reaction|รีแอค|tutorial|สอนเล่น|guitar lesson|drum cover|slowed|reverb|nightcore|8d audio|trailer|ตัวอย่างหนัง|podcast|1\\s*hour|10\\s*hours?|full album|รวมเพลง|non.?stop|medley/i;
+            if (/[\u0E00-\u0E7F]/.test(title + " " + channel) || thaiChannels.test(title + " " + channel)) score += 16;
+            const junk = /\bcover\b|คัฟเวอร์|karaoke|คาราโอเกะ|instrumental|reaction|รีแอค|tutorial|สอนเล่น|guitar lesson|drum cover|slowed|reverb|nightcore|8d audio|trailer|ตัวอย่างหนัง|podcast|1\s*hour|10\s*hours?|full album|รวมเพลง|non.?stop|medley/i;
             if (junk.test(title) && !officialRe.test(title)) score -= 42;
             return score;
         }
