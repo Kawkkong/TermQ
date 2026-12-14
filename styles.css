@@ -5376,7 +5376,24 @@
         background-attachment: scroll !important;
     }
 
+    /*
+     * Keep the full artwork visible on touch devices, but let it belong to
+     * the document instead of a viewport-fixed compositor layer. This lets
+     * the artwork move with the page during fast scrolls without white tiles.
+     */
+    body {
+        position: relative;
+        isolation: isolate;
+    }
+
     .bg-backdrop {
-        display: none !important;
+        display: block !important;
+        position: absolute !important;
+        inset: 0 !important;
+        height: auto !important;
+        min-height: 100% !important;
+        transform: none !important;
+        isolation: auto !important;
+        contain: none !important;
     }
 }
