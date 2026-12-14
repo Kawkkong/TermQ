@@ -143,7 +143,7 @@
                     const primary = rgbToHsl(selected[0]);
                     const enriched = selected.slice(0, 4).map(color => {
                         const [h, saturation, lightness] = rgbToHsl(color);
-                        return hslToRgb([h, Math.min(0.92, Math.max(0.12, saturation * 1.14)), Math.max(0.24, Math.min(0.76, lightness))]);
+                        return hslToRgb([h, Math.min(0.95, Math.max(0.38, saturation * 1.25)), Math.max(0.24, Math.min(0.76, lightness))]);
                     });
                     const usedHues = enriched.map(color => rgbToHsl(color)[0]);
                     for (const offset of [35, -35, 70, 180]) {
