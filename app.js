@@ -52,7 +52,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         const SYNC_LOCKED_NORMAL_MS = 1500;
         const SYNC_OWNER_MS = 850;
         const SYNC_DEADBAND_SEC = IS_IOS_DEVICE ? 0.18 : (isAndroidDevice ? 0.15 : 0.14);
-        const SYNC_SOFT_SEEK_SEC = (IS_IOS_DEVICE || isAndroidDevice) ? 0.85 : 0.75;
+        const SYNC_SOFT_SEEK_SEC = isAndroidDevice ? 0.42 : (IS_IOS_DEVICE ? 0.75 : 0.65);
         const SYNC_HARD_SEEK_SEC = (IS_IOS_DEVICE || isAndroidDevice) ? 1.50 : 1.35;
         const HARD_SEEK_COOLDOWN_MS = (IS_IOS_DEVICE || isAndroidDevice) ? 6000 : 5000;
         const BURST_SETTLE_MS = 260;
@@ -234,7 +234,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         let autoDjPreselectPromise = null;
         let autoDjPreselectedForInstanceId = null;
 
-        const ANDROID_AUDIO_LEAD_SEC = isAndroidDevice ? 0.12 : 0;
+        const ANDROID_AUDIO_LEAD_SEC = isAndroidDevice ? 0.26 : 0;
         let syncTimerId = null;
         let lockedStreakCount = 0;
         let lastSyncDotMode = "";
@@ -248,7 +248,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         let burstActiveUntil = 0;
         let burstRestoreTimer = null;
         let postPlayLockTimer = null;
-        let adaptiveSeekLeadSec = isAndroidDevice ? 0.30 : (IS_IOS_DEVICE ? 0.30 : 0.20);
+        let adaptiveSeekLeadSec = isAndroidDevice ? 0.38 : (IS_IOS_DEVICE ? 0.30 : 0.20);
         let currentChatDateKey = "";
         let unsubscribeChatListener = null;
         let unreadChatCount = 0;
@@ -3505,8 +3505,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 const errorSec = observedSec - expectedSec;
                 if (Number.isFinite(errorSec) && Math.abs(errorSec) <= 2.5) {
                     // Behind the shared clock => increase the lead; ahead => reduce it.
-                    const learnedLead = Math.min(0.55, Math.max(0.04, pending.leadUsedSec - errorSec * 0.32));
-                    adaptiveSeekLeadSec = Math.min(0.55, Math.max(0.04, adaptiveSeekLeadSec * 0.65 + learnedLead * 0.35));
+                    const learnedLead = Math.min(0.75, Math.max(0.04, pending.leadUsedSec - errorSec * 0.32));
+                    adaptiveSeekLeadSec = Math.min(0.75, Math.max(0.04, adaptiveSeekLeadSec * 0.65 + learnedLead * 0.35));
                 }
                 pendingSeekCheck = null;
             }, 420);
@@ -3533,7 +3533,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             // Lead compensation is reserved for routine adaptive corrections; applying it to
             // a forced recovery makes the verification readout look permanently out of sync.
             const lead = compensateLead && track && track.isPlaying
-                ? Math.min(0.55, Math.max(0.04, adaptiveSeekLeadSec)) : 0;
+                ? Math.min(0.75, Math.max(0.04, adaptiveSeekLeadSec)) : 0;
             const seekPos = Math.max(0, Number(targetSec) + lead);
             pendingSeekCheck = lead > 0 ? {
                 issuedAtPerf: nowPerf,
@@ -3683,7 +3683,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             if (isCurrentTrackOwner(track)) return;
 
             const targetSec = getTargetPlaybackSec(track);
-            const isFreshIntro = targetSec < 12.0 && (getServerNow() - Number(track.startedAt || 0)) < 13000;
+            const isFreshIntro = targetSec < 8.0 && (getServerNow() - Number(track.startedAt || 0)) < 13000;
             const playerState = typeof ytPlayer.getPlayerState === "function" ? ytPlayer.getPlayerState() : -1;
             // Every newly joined device follows the room timeline silently by default.
             if (state.isMuted || state.volume <= 0) {
@@ -3722,7 +3722,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
 
             const tapOverlay = document.getElementById("tap-unmute-overlay"); if (tapOverlay) tapOverlay.hidden = true;
 
-            // Preserve the first 12 seconds of a fresh intro; manual sync remains explicit.
+            // Preserve the first 8 seconds of a fresh intro; manual sync remains explicit.
             if (isFreshIntro && !forceSeek) {
                 updateSyncIndicator(absRawDrift);
                 return;
@@ -3731,7 +3731,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             const nowPerf = performance.now();
 
             if (forceSeek) {
-                performAdaptiveHardSeek(targetSec, false);
+                performAdaptiveHardSeek(targetSec, isAndroidDevice);
                 updateSyncIndicator(absRawDrift);
                 return;
             }
@@ -3895,7 +3895,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 return true;
             }
 
-            let lead = clamp(Number(adaptiveSeekLeadSec) || (isAndroidDevice ? 0.30 : 0.18), 0.04, 0.55);
+            let lead = clamp(Number(adaptiveSeekLeadSec) || (isAndroidDevice ? 0.38 : 0.18), 0.04, 0.75);
             let greenStreak = 0;
             let finalDrift = Infinity;
             for (let attempt = 0; attempt < Math.max(1, maxAttempts); attempt++) {
@@ -3940,7 +3940,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     greenStreak = 0;
                 } else {
                     greenStreak = 0;
-                    lead = clamp(lead - drift, 0.04, 0.55);
+                    lead = clamp(lead - drift, 0.04, 0.75);
                     adaptiveSeekLeadSec = lead;
                     if (isDesktopDevice && finalDrift <= 0.55 && attempt < maxAttempts - 1) {
                         try { ytPlayer.setPlaybackRate?.(drift < 0 ? 1.12 : 0.88); } catch { }
@@ -4240,7 +4240,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                                 if (isCurrentTrackOwner(state.nowPlaying)) {
                                     const preciseTarget = getTargetPlaybackSec(state.nowPlaying);
                                     const currentPosition = Number(ytPlayer.getCurrentTime()) || 0;
-                                    const freshIntro = preciseTarget < 12.0
+                                    const freshIntro = preciseTarget < 8.0
                                         && (getServerNow() - Number(state.nowPlaying.startedAt || 0)) < 13000;
                                     const drift = Math.abs(currentPosition - preciseTarget);
                                     if (freshIntro ? drift > 1.0 : drift > 0.06) performAdaptiveHardSeek(preciseTarget);
