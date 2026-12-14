@@ -6277,3 +6277,21 @@ html,body{background-color:var(--bg-mid)!important}
  :root[data-perf="normal"] .btn, :root[data-perf="normal"] button, :root[data-perf="normal"] .card, :root[data-perf="normal"] .queue-item, :root[data-perf="normal"] .chat-bubble { transition:transform 260ms cubic-bezier(.16,1,.3,1),box-shadow 260ms ease,border-color 260ms ease,filter 260ms ease; }
  :root[data-perf="normal"] .btn:hover, :root[data-perf="normal"] button:hover, :root[data-perf="normal"] .card:hover, :root[data-perf="normal"] .queue-item:hover { transform:translateY(-2px); box-shadow:0 12px 28px rgba(40,55,95,.13),inset 0 1px 0 rgba(255,255,255,.48); border-color:rgba(255,255,255,.48); }
 }
+
+/* TermQ v42: visible ambient FX layer on PC and iPad */
+.watch-shell { z-index: 3 !important; }
+#termq-liquid-canvas, .termq-liquid-canvas { z-index: 0 !important; }
+#termq-ambient-canvas, .termq-ambient-canvas {
+ display:block !important; position:fixed !important; inset:0 !important;
+ width:100% !important; height:100% !important; z-index:2 !important;
+ pointer-events:none !important; opacity:.92 !important;
+}
+:root.is-ipad[data-perf="normal"] #termq-ambient-canvas {
+ display:block !important; opacity:.92 !important;
+}
+.search-cache-refresh {
+ flex:0 0 auto; display:inline-flex; align-items:center; justify-content:center;
+ border:1px solid var(--card-stroke); background:var(--surface-input);
+ color:var(--ink); cursor:pointer; min-width:36px; min-height:36px;
+ border-radius:10px; font-size:20px; line-height:1; opacity:1; visibility:visible;
+}
