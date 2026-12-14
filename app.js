@@ -656,6 +656,24 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             }
         }
 
+        function updateFullscreenButton() {
+            const button = document.getElementById("fullscreen-btn");
+            const exitButton = document.getElementById("fs-exit-btn");
+            const stage = document.getElementById("player-stage");
+            const active = Boolean(document.fullscreenElement || document.webkitFullscreenElement || stage?.classList.contains("is-pseudo-fullscreen"));
+            const icon = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3M21 16v3a2 2 0 0 1-2 2h-3"/></svg>';
+            if (button) {
+                button.innerHTML = icon;
+                button.setAttribute("aria-label", "เต็มจอ");
+                button.title = "เต็มจอ (F)";
+            }
+            if (exitButton) {
+                exitButton.innerHTML = icon;
+                exitButton.setAttribute("aria-label", "ออกจากเต็มจอ");
+                exitButton.title = "เต็มจอ (F)";
+            }
+        }
+
         async function togglePlayerFullscreen() {
             const stage = document.getElementById("player-stage");
             if (!stage) return;
@@ -667,26 +685,31 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
                 } catch { }
                 stage.classList.remove("is-pseudo-fullscreen");
+                updateFullscreenButton();
                 return;
             }
 
             if (stage.classList.contains("is-pseudo-fullscreen")) {
                 stage.classList.remove("is-pseudo-fullscreen");
+                updateFullscreenButton();
                 return;
             }
 
             try {
                 if (stage.requestFullscreen) {
                     await stage.requestFullscreen();
+                    updateFullscreenButton();
                     return;
                 }
                 if (stage.webkitRequestFullscreen) {
                     stage.webkitRequestFullscreen();
+                    updateFullscreenButton();
                     return;
                 }
             } catch { }
             // Fallback สำหรับมือถือ (เช่น iPhone/iOS) ที่ไม่รองรับ Fullscreen API บน div
             stage.classList.add("is-pseudo-fullscreen");
+            updateFullscreenButton();
         }
 
         if (elThemeTogglePill) {
@@ -4363,7 +4386,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             <div id="yt-player-host"></div>
             <div class="player-transition-loading" id="player-transition-loading" hidden>กำลังโหลดเพลงถัดไป…</div>
             <div class="viewer-shield" id="viewer-shield" aria-hidden="true"></div>
-            <button type="button" class="fs-exit-btn" id="fs-exit-btn">✕ ออกจากเต็มจอ</button>
+            <button type="button" class="fs-exit-btn" id="fs-exit-btn" aria-label="ออกจากเต็มจอ" title="เต็มจอ (F)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3M21 16v3a2 2 0 0 1-2 2h-3"/></svg></button>
             <div class="tap-unmute-overlay" id="tap-unmute-overlay" hidden>
               <button type="button" class="btn btn-primary" id="tap-unmute-btn">▶️ กดเพื่อฟังพร้อมซิงก์</button>
             </div>
@@ -4389,8 +4412,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
           <div class="np-added-row">
             <div class="np-added-top-row">
               <span class="added-by-chip ${isAutoDj ? "autodj" : ""}" id="np-added-chip">${addedChipText}</span>
-              <button type="button" class="lyrics-toggle" id="lyrics-toggle" aria-label="เปิดเนื้อเพลง" aria-expanded="false" title="เปิดเนื้อเพลง">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><line x1="8" y1="8" x2="16" y2="8"/><line x1="8" y1="12" x2="13" y2="12"/></svg><span>เนื้อเพลง</span>
+              <button type="button" class="lyrics-toggle" id="lyrics-toggle" aria-label="เนื้อเพลง" aria-expanded="false" aria-pressed="false" title="เนื้อเพลง">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><line x1="8" y1="8" x2="16" y2="8"/><line x1="8" y1="12" x2="13" y2="12"/></svg>
               </button>
             </div>
             <section class="lyrics-panel" id="lyrics-panel" aria-label="เนื้อเพลง" hidden>
@@ -4403,13 +4426,13 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 <span class="volume-pct" id="volume-pct">${effectiveVol}%</span>
               </div>
               <select class="quality-select" id="quality-select" aria-label="คุณภาพวิดีโอ" title="ปรับคุณภาพวิดีโอ">
-                <option value="default" ${state.videoQuality === "default" ? "selected" : ""}>อัตโนมัติ</option>
+                <option value="default" ${state.videoQuality === "default" ? "selected" : ""}>Auto</option>
                 <option value="hd1080" ${state.videoQuality === "hd1080" ? "selected" : ""}>1080p</option>
                 <option value="hd720" ${state.videoQuality === "hd720" ? "selected" : ""}>720p</option>
                 <option value="large" ${state.videoQuality === "large" ? "selected" : ""}>480p</option>
                 <option value="medium" ${state.videoQuality === "medium" ? "selected" : ""}>360p</option>
               </select>
-              <button type="button" class="btn btn-sync-sm" id="fullscreen-btn" title="เข้าโหมดเต็มจอ (F)">⛶ เต็มจอ</button>
+              <button type="button" class="btn btn-sync-sm" id="fullscreen-btn" aria-label="เต็มจอ" title="เต็มจอ (F)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3M21 16v3a2 2 0 0 1-2 2h-3"/></svg></button>
               <span id="np-skip-slot">${skipBtnHtml}</span>
             </div>
           </div>
@@ -4420,6 +4443,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             lyricsToggle?.addEventListener("click", () => setLyricsOpen(!lyricsOpen, state.nowPlaying));
             ensureLyricsTrack(track);
             setLyricsOpen(lyricsOpen, track);
+            updateFullscreenButton();
 
             const elVolMute = document.getElementById("volume-mute-btn");
             const elVolSlider = document.getElementById("volume-slider");
