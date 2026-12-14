@@ -3412,6 +3412,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             if (isCurrentTrackOwner(track)) return;
 
             const targetSec = getTargetPlaybackSec(track);
+            const protectIntro = targetSec < 3.0 && (getServerNow() - Number(track.startedAt || 0)) < 4000;
             const playerState = typeof ytPlayer.getPlayerState === "function" ? ytPlayer.getPlayerState() : -1;
             // Every newly joined device follows the room timeline silently by default.
             if (state.isMuted || state.volume <= 0) {
@@ -3421,7 +3422,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             // A newly opened page prepares the exact shared position, then waits for the
             // visitor's tap before starting audible playback (browser autoplay policy).
             if (!listenerPlaybackEnabled) {
-                if (forceSeek || Math.abs((Number(ytPlayer.getCurrentTime()) || 0) - targetSec) > 0.2) {
+                if (!protectIntro && (forceSeek || Math.abs((Number(ytPlayer.getCurrentTime()) || 0) - targetSec) > 0.2)) {
                     try { ytPlayer.seekTo(Math.max(0, targetSec), true); } catch { }
                 }
                 if (playerState === window.YT.PlayerState.PLAYING) {
@@ -3453,7 +3454,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             const nowPerf = performance.now();
 
             if (forceSeek) {
-                performAdaptiveHardSeek(targetSec, false);
+                if (!protectIntro) performAdaptiveHardSeek(targetSec, false);
                 updateSyncIndicator(absRawDrift);
                 return;
             }
@@ -3938,7 +3939,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                             try { ytPlayer.playVideo(); } catch { }
                         }
                         scheduleNextSyncTick();
-                        if (latest && latest.isPlaying && true) scheduleTrackPlaybackRecovery(latest.instanceId);
+                        if (latest && latest.isPlaying) scheduleTrackPlaybackRecovery(latest.instanceId);
                     },
                     onStateChange: (event) => {
                         const tapOverlay = document.getElementById("tap-unmute-overlay");
@@ -5241,7 +5242,7 @@ if (event.data === window.YT.PlayerState.PAUSED)
                     const target = getTargetPlaybackSec(track);
                     const current = Number(ytPlayer.getCurrentTime()) || 0;
                     const drift = Math.abs(current - target);
-                    if (drift > 0.65) { try { ytPlayer.seekTo(target, true); } catch { } }
+                    
                     if (playerState !== window.YT.PlayerState.PLAYING
                         && playerState !== window.YT.PlayerState.BUFFERING) {
                         try {
@@ -5251,7 +5252,7 @@ if (event.data === window.YT.PlayerState.PAUSED)
                         scheduleTrackPlaybackRecovery(track.instanceId, 500);
                     }
                     if (playerState === window.YT.PlayerState.PLAYING && drift <= 0.65) updateSyncIndicator(drift);
-                    else if (drift > 0.55 && getServerNow() - Number(track.startedAt || 0) > 4000) { try { ytPlayer.seekTo(target, true); } catch { } }
+                    else if (drift > 0.65 && getServerNow() - Number(track.startedAt || 0) > 4000) { try { ytPlayer.seekTo(target, true); } catch { } }
                 } else if (!isCurrentTrackOwner(track)) {
                     const target = getTargetPlaybackSec(track), current = Number(ytPlayer.getCurrentTime()) || 0;
                     if (Math.abs(current - target) > 0.55) { try { ytPlayer.seekTo(target, true); } catch { }
