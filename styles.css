@@ -5950,10 +5950,15 @@
 :root.is-android .autodj-pool-item,
 :root.is-android .queue-panel,
 :root.is-android .chat-panel,
-:root.is-android img,
+:root.is-android .search-row,
+:root.is-android img {
+    content-visibility: visible !important;
+    contain: none !important;
+}
 @media (max-width: 767px) {
     :root .queue-item,
     :root .search-item,
+    :root .search-row,
     :root .autodj-pool-item,
     :root .queue-panel,
     :root .chat-panel,
