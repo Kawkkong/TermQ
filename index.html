@@ -23,6 +23,28 @@
         window.TERMQ_YOUTUBE_API_KEY = "AIzaSyCBjWCUFdRGSO8Ks-MWcwGh8HB9Uw-PBRA";
     </script>
 
+    <script>
+        // Apply saved appearance before the first paint to prevent a theme/background flash.
+        (function () {
+            try {
+                var root = document.documentElement;
+                var theme = localStorage.getItem("termq_theme");
+                root.setAttribute("data-theme", theme === "dark" ? "dark" : "light");
+
+                var perf = localStorage.getItem("termq_perf_mode");
+                if (perf !== "normal" && perf !== "battery") {
+                    var finePointer = window.matchMedia && window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+                    var mobileUa = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || "");
+                    perf = finePointer && !mobileUa ? "normal" : "battery";
+                }
+                root.setAttribute("data-perf", perf);
+            } catch (error) {
+                document.documentElement.setAttribute("data-theme", "light");
+                document.documentElement.setAttribute("data-perf", "battery");
+            }
+        })();
+    </script>
+
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link
