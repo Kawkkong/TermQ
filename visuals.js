@@ -197,9 +197,9 @@
         });
     }
 
-    function setAmbientCanvasMode(mode, state, isDesktopDevice) {
+    function setAmbientCanvasMode(mode, state, allowAmbientCanvas, isIpadDevice = false) {
         const canvas = document.getElementById("termq-ambient-canvas");
-        if (!canvas || !(isDesktopDevice || isTabletDevice) || state.perfMode !== "normal" || !state.nowPlaying || !state.nowPlaying.isPlaying || !mode || isFullscreenActive()) {
+        if (!canvas || !allowAmbientCanvas || state.perfMode !== "normal" || !state.nowPlaying || !state.nowPlaying.isPlaying || !mode || isFullscreenActive()) {
             if (ambientCanvasFrame) cancelAnimationFrame(ambientCanvasFrame);
             ambientCanvasFrame = 0;
             ambientCanvasMode = "";
@@ -221,7 +221,7 @@
         if (!ctx) return;
 
         const resize = () => {
-            const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+            const dpr = Math.min(window.devicePixelRatio || 1, isIpadDevice ? 1.25 : 1.5);
             canvas.width = Math.max(1, Math.round(window.innerWidth * dpr));
             canvas.height = Math.max(1, Math.round(window.innerHeight * dpr));
             ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -356,7 +356,7 @@
         ambientCanvasFrame = requestAnimationFrame(draw);
     }
 
-    function updateAmbientFxMode(track, profile, state, isDesktopDevice) {
+    function updateAmbientFxMode(track, profile, state, allowAmbientCanvas, isIpadDevice = false) {
         const root = document.documentElement;
         const active = Boolean((isDesktopDevice || isTabletDevice) && state.perfMode === "normal" && track && track.isPlaying && !isFullscreenActive());
         const genre = String((profile && profile.genre) || "").toLowerCase();
@@ -385,10 +385,10 @@
         root.style.setProperty("--ambient-tint-a", colors[0]);
         root.style.setProperty("--ambient-tint-b", colors[1]);
         root.style.setProperty("--ambient-tint-c", colors[2]);
-        setAmbientCanvasMode(active ? mode : "", state, isDesktopDevice);
+        setAmbientCanvasMode(active ? mode : "", state, allowAmbientCanvas, isIpadDevice);
     }
 
-    function updatePulseState(state, detectTrackProfile, getThumbUrl, isDesktopDevice) {
+    function updatePulseState(state, detectTrackProfile, getThumbUrl, allowAmbientCanvas, isIpadDevice = false) {
         const track = state.nowPlaying;
         const root = document.documentElement;
         const aura = document.querySelector(".bg-music-aura");
@@ -397,11 +397,11 @@
             if (aura) aura.classList.remove("is-active");
             root.classList.remove("music-playing");
             root.style.setProperty("--music-aura-opacity", "0");
-            updateAmbientFxMode(null, null, state, isDesktopDevice);
+            updateAmbientFxMode(null, null, state, allowAmbientCanvas, isIpadDevice);
             return;
         }
         const profile = detectTrackProfile(track.title, track.channel);
-        updateAmbientFxMode(track, profile, state, isDesktopDevice);
+        updateAmbientFxMode(track, profile, state, allowAmbientCanvas, isIpadDevice);
         root.style.setProperty("--pulse-duration", "9s");
         root.style.setProperty("--pulse-c1", profile.pulseColors[0]);
         root.style.setProperty("--pulse-c2", profile.pulseColors[1]);
