@@ -364,6 +364,10 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             scheduledStartInstanceId = track.instanceId;
             scheduledStartTimer = setTimeout(() => {
                 scheduledStartTimer = null;
+                if (getServerNow() < startAt) {
+                    scheduleTrackStart(state.nowPlaying);
+                    return;
+                }
                 const expectedInstanceId = scheduledStartInstanceId;
                 if (!expectedInstanceId || state.nowPlaying?.instanceId !== expectedInstanceId
                     || !state.nowPlaying?.isPlaying || !ytPlayer || !ytPlayerReady) {
@@ -3617,7 +3621,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                                     prefetchedLyricsKey = queueLyricsKey;
                                     preloadLyricsForTrack(queuedTrack).catch(() => {});
                                 }
-                            } else if (isCurrentTrackAdvancer(state.nowPlaying)
+                            } else if ((isCurrentTrackOwner(state.nowPlaying)
+                                || state.nowPlaying.playbackOwnerId === termqClientId)
                                 && preselectedNextTrack?.forInstanceId !== state.nowPlaying.instanceId
                                 && !autoDjPreselectPromise) {
                                 const sourceInstanceId = state.nowPlaying.instanceId;
@@ -4001,7 +4006,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                         playerReadyRecoveryAttempts = 0;
                         ytPlayerReady = true;
                         if (IS_IOS_DEVICE && state.nowPlaying && state.nowPlaying.isPlaying
-                            && (state.isMuted || state.volume <= 0 || !audioUnlocked)) {
+                            && (state.isMuted || state.volume <= 0 || !audioUnlocked
+                                || getServerNow() < Number(state.nowPlaying.updatedAt || state.nowPlaying.startedAt || 0) - 120)) {
                             try { ytPlayer.mute(); } catch { }
                         } else {
                             applyVolumeToPlayer();
@@ -4590,6 +4596,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             const sharedSeekSlider = document.getElementById("song-seek-slider");
             if (sharedSeekSlider) {
                 sharedSeekSlider.addEventListener("input", () => {
+                    clearScheduledStartTimer();
                     updateSeekTimeline(Number(sharedSeekSlider.value));
                 });
                 sharedSeekSlider.addEventListener("change", () => {
