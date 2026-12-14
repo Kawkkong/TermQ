@@ -845,7 +845,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 data?.track?.artist, data?.result?.artist
             ].filter(value => typeof value === "string" && value.trim());
             if (!artists.length) return Boolean(allowVideoIdOnly);
-            return artists.some(artist => isArtistMatchForTrack(artist, expectedArtists, false));
+            return artists.every(artist => isArtistMatchForTrack(artist, expectedArtists, false));
         }
 
         function getLyricsSearchTerms(track) {
@@ -1065,7 +1065,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                         const artistMatch = isArtistMatchForTrack(item.artistName, expectedArtists, false);
                         return { item, titleMatch, artistMatch, durationDiff };
                     })
-                    .filter(entry => entry.titleMatch && entry.artistMatch)
+                    .filter(entry => entry.titleMatch && entry.artistMatch
+                        && (!(playerDuration > 0 && Number(entry.item.duration) > 0) || entry.durationDiff <= 20))
                     .sort((a,b) => a.durationDiff-b.durationDiff);
                 let syncedRows = [], plainRows = [];
                 const bestDurationDiff = ranked[0]?.durationDiff;
