@@ -222,6 +222,21 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         let lastAutoDjSeekPublishAt = 0;
         let lastAutoDjObservedPosition = null;
         let ignoreAutoDjSeekUntil = 0;
+        const TRACK_START_LEAD_MS = 2200;
+        let scheduledStartTimer = null;
+        let scheduledStartInstanceId = null;
+        let suppressScheduledPauseBroadcast = false;
+        let preselectedNextTrack = null;
+        let prefetchedLyricsKey = "";
+        let autoDjPreselectPromise = null;
+
+        function clearScheduledStartTimer() {
+            if (scheduledStartTimer !== null) {
+                clearTimeout(scheduledStartTimer);
+                scheduledStartTimer = null;
+            }
+            scheduledStartInstanceId = null;
+        }
 
         // Adaptive Sync Runtime State
         let syncTimerId = null;
@@ -332,11 +347,56 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             const base = Number(track.basePosition || 0);
             if (!track.isPlaying) return Math.max(0, base);
             const refTime = Number(track.updatedAt || track.startedAt || getServerNow());
-            const elapsed = Math.max(0, (getServerNow() - refTime) / 1000);
+            const serverNow = getServerNow();
+            if (serverNow < refTime) return 0;
+            const elapsed = Math.max(0, (serverNow - refTime) / 1000);
             return base + elapsed + ANDROID_AUDIO_LEAD_SEC;
         }
 
         // Volume Control Helpers (Per-Device) — Apple-style SVG Icons
+        function scheduleTrackStart(track) {
+            clearScheduledStartTimer();
+            if (!track?.isPlaying || !track.instanceId) return;
+            const startAt = Number(track.updatedAt || track.startedAt || 0);
+            if (!startAt) return;
+            const waitMs = startAt - getServerNow();
+            if (waitMs <= 0) return;
+            scheduledStartInstanceId = track.instanceId;
+            scheduledStartTimer = setTimeout(() => {
+                scheduledStartTimer = null;
+                const expectedInstanceId = scheduledStartInstanceId;
+                if (!expectedInstanceId || state.nowPlaying?.instanceId !== expectedInstanceId
+                    || !state.nowPlaying?.isPlaying || !ytPlayer || !ytPlayerReady) {
+                    scheduledStartInstanceId = null;
+                    return;
+                }
+                const currentTrack = state.nowPlaying;
+                scheduledStartInstanceId = null;
+                const loading = document.getElementById("player-transition-loading");
+                if (loading) loading.hidden = true;
+                try {
+                    const current = Number(ytPlayer.getCurrentTime?.() || 0);
+                    if (current > 0.25) ytPlayer.seekTo(0, true);
+                    if (IS_IOS_DEVICE) {
+                        ytPlayer.seekTo(0, true);
+                        applyVolumeToPlayer();
+                    }
+                    ytPlayer.playVideo();
+                    if (!state.isMuted && state.volume > 0) applyVolumeToPlayer();
+                } catch (error) {
+                    console.warn("[TermQ] Scheduled track start failed:", error);
+                }
+                setTimeout(() => {
+                    if (state.nowPlaying?.instanceId !== currentTrack.instanceId || !ytPlayer || !ytPlayerReady) return;
+                    const position = Number(ytPlayer.getCurrentTime?.() || 0);
+                    if (position > 0.35) {
+                        const expected = getTargetPlaybackSec(currentTrack);
+                        if (Math.abs(position - expected) > 0.35) scheduleNextSyncTick();
+                    }
+                }, 800);
+            }, Math.max(0, waitMs));
+        }
+
         function getVolumeIcon(vol, muted) {
             if (muted || vol <= 0) return "🔇";
             if (vol <= 35) return "🔈";
