@@ -5568,3 +5568,69 @@
     background: transparent !important;
     border: 0 !important;
 }
+
+
+/* v19: centered lyrics and a consistent lyrics-control capsule. */
+#lyrics-panel {
+    width: 100%;
+    margin-inline: auto;
+    text-align: center;
+}
+#lyrics-panel .lyrics-lines,
+.lyrics-lines {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    width: 100%;
+    padding-inline: 12px;
+    box-sizing: border-box;
+}
+#lyrics-panel .lyrics-line,
+#lyrics-panel .lyrics-empty,
+.lyrics-line,
+.lyrics-empty {
+    width: 100%;
+    text-align: center;
+    margin-inline: auto;
+    box-sizing: border-box;
+}
+.np-added-top-row {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+#np-added-chip,
+#lyrics-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 30px;
+    min-height: 30px;
+    padding: 0 12px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1;
+    margin: 0;
+    vertical-align: middle;
+    box-sizing: border-box;
+}
+#lyrics-toggle {
+    width: auto;
+    flex: 0 0 auto;
+    border: 1px solid color-mix(in srgb, var(--muted) 24%, transparent);
+    color: var(--muted);
+    background: color-mix(in srgb, var(--surface, white) 72%, transparent);
+    white-space: nowrap;
+}
+#lyrics-toggle svg { width: 14px; height: 14px; flex: 0 0 14px; }
+#lyrics-toggle.is-open,
+#lyrics-toggle[aria-pressed="true"] {
+    color: var(--pink);
+    background: color-mix(in srgb, var(--pink) 15%, transparent);
+    border-color: color-mix(in srgb, var(--pink) 42%, transparent);
+    box-shadow: 0 0 14px color-mix(in srgb, var(--pink) 20%, transparent);
+}
