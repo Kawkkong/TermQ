@@ -469,6 +469,18 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         const elSearchPopover = document.getElementById("search-popover");
         const elSearchPopoverClose = document.getElementById("search-popover-close");
         const elCatalogLabel = document.getElementById("catalog-label");
+        // Keep the search source visible and distinguish cache from fresh YouTube results.
+        const catalogLabelObserver = new MutationObserver(() => {
+            const label = elCatalogLabel.textContent || "";
+            elCatalogLabel.classList.toggle("source-fresh", label.startsWith("ผลการค้นหาใหม่จาก YouTube"));
+            elCatalogLabel.classList.toggle("source-local-cache", label.startsWith("ผลการค้นหาจากแคชในเครื่อง"));
+            elCatalogLabel.classList.toggle("source-shared-cache", label.startsWith("ผลการค้นหาจากแคชส่วนกลาง"));
+            elCatalogLabel.classList.toggle("source-history", label.startsWith("ผลการค้นหาจากประวัติ/คลังเพลง"));
+            elCatalogLabel.classList.toggle("source-status", !/^(ผลการค้นหาใหม่จาก YouTube|ผลการค้นหาจากแคชในเครื่อง|ผลการค้นหาจากแคชส่วนกลาง|ผลการค้นหาจากประวัติ\/คลังเพลง)/.test(label));
+        });
+        catalogLabelObserver.observe(elCatalogLabel, { childList: true, characterData: true, subtree: true });
+        catalogLabelObserver.takeRecords();
+        elCatalogLabel.dispatchEvent(new Event("termq-catalog-label-ready"));
         const elCacheBadge = document.getElementById("cache-badge");
         const elCacheRefreshBtn = document.getElementById("cache-refresh-btn");
         const elSearchQuotaError = document.getElementById("search-quota-error");
