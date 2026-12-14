@@ -234,7 +234,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         let autoDjPreselectPromise = null;
         let autoDjPreselectedForInstanceId = null;
 
-        const ANDROID_AUDIO_LEAD_SEC = 0;
+        const ANDROID_AUDIO_LEAD_SEC = isAndroidDevice ? 0.12 : 0;
         let syncTimerId = null;
         let lockedStreakCount = 0;
         let lastSyncDotMode = "";
@@ -248,7 +248,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         let burstActiveUntil = 0;
         let burstRestoreTimer = null;
         let postPlayLockTimer = null;
-        let adaptiveSeekLeadSec = isAndroidDevice ? 0.22 : (IS_IOS_DEVICE ? 0.30 : 0.20);
+        let adaptiveSeekLeadSec = isAndroidDevice ? 0.30 : (IS_IOS_DEVICE ? 0.30 : 0.20);
         let currentChatDateKey = "";
         let unsubscribeChatListener = null;
         let unreadChatCount = 0;
@@ -3895,7 +3895,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 return true;
             }
 
-            let lead = clamp(Number(adaptiveSeekLeadSec) || (isAndroidDevice ? 0.22 : 0.18), 0.04, 0.55);
+            let lead = clamp(Number(adaptiveSeekLeadSec) || (isAndroidDevice ? 0.30 : 0.18), 0.04, 0.55);
             let greenStreak = 0;
             let finalDrift = Infinity;
             for (let attempt = 0; attempt < Math.max(1, maxAttempts); attempt++) {
@@ -4258,7 +4258,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                                     && (getServerNow() - Number(state.nowPlaying.startedAt || 0)) < 13000;
                                 if (freshIntro ? absDrift > 1.0 : (absDrift > 0.55
                                     && getServerNow() - Number(state.nowPlaying.startedAt || 0) > 4000)) {
-                                    try { ytPlayer.seekTo(tgtPos, true); } catch { }
+                                    try { ytPlayer.seekTo(Math.max(0, tgtPos + (isAndroidDevice ? adaptiveSeekLeadSec : 0)), true); } catch { }
                                 } else {
                                     updateSyncIndicator(absDrift);
                                 }
@@ -5575,7 +5575,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                         scheduleTrackPlaybackRecovery(track.instanceId, 500);
                     }
                     if (playerState === window.YT.PlayerState.PLAYING && drift <= 0.65) updateSyncIndicator(drift);
-                    else if (drift > 0.65 && getServerNow() - Number(track.startedAt || 0) > 4000) { try { ytPlayer.seekTo(target, true); } catch { } }
+                    else if (drift > 0.65 && getServerNow() - Number(track.startedAt || 0) > 4000) { try { ytPlayer.seekTo(Math.max(0, target + (isAndroidDevice ? adaptiveSeekLeadSec : 0)), true); } catch { } }
                 } else if (!isCurrentTrackOwner(track)) {
                     const target = getTargetPlaybackSec(track), current = Number(ytPlayer.getCurrentTime()) || 0;
                     if (Math.abs(current - target) > 0.55) { try { ytPlayer.seekTo(target, true); } catch { }
