@@ -910,10 +910,10 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             const separators = /\s*(?:-|–|—|\|)\s*|\s+\b(?:by|x|ft\.?|feat\.?)\s+/i;
             title.split(separators).forEach(add);
             const channelArtist = channel
-                .replace(/\\s*-\\s*topic\\s*$/i, "")
-                .replace(/\\b(?:official|vevo|records?|music|channel|lyrics|tv|entertainment)\\b/ig, " ")
-                .replace(/[()[\\]{}]/g, " ")
-                .replace(/\\s+/g, " ").trim();
+                .replace(/\s*-\s*topic\s*$/i, "")
+                .replace(/\b(?:official|vevo|records?|music|channel|lyrics|tv|entertainment)\b/ig, " ")
+                .replace(/[()[\]{}]/g, " ")
+                .replace(/\s+/g, " ").trim();
             add(channelArtist);
             add(track?.artist);
             return [...values];
@@ -1268,7 +1268,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 const expectedArtists = extractExpectedArtists(track);
                 let videoArtistRejected = false;
                 let sourceArtistVerified = false;
-                const thaiSource = isThaiTrack(track) || /(genierock|gmm|big\\s*ass)/i.test(`${track?.title || ""} ${track?.channel || ""}`);
+                const thaiSource = isThaiTrack(track) || /(genierock|gmm|big\s*ass)/i.test(`${track?.title || ""} ${track?.channel || ""}`);
                 const parseJsonRows = (allowVideoIdOnly = false) => async response => {
                     const data = await response.json();
                     const artistFields = [data?.artist, data?.author, data?.primary?.artist, data?.primary?.track?.artist, data?.track?.artist, data?.result?.artist, data?.metadata?.artist].filter(value => typeof value === "string" && value.trim());
@@ -1374,10 +1374,11 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             }
             if (lyricsOpen) {
                 if (track) {
+                    if (state.nowPlaying?.instanceId !== track.instanceId) return;
                     const currentKey = getLyricsTrackKey(track);
                     if (lyricsTrackKey !== currentKey) ensureLyricsTrack(track);
                     const cached = lyricsCache.get(String(track.videoId || ""));
-                    if (cached) {
+                    if (cached && state.nowPlaying?.instanceId === track.instanceId && lyricsTrackKey === currentKey) {
                         lyricsRows = cached.rows || [];
                         lyricsSynced = Boolean(cached.synced);
                         if (cached.found) renderLyricsRows();
@@ -1491,7 +1492,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             });
             } catch (error) {
                 console.warn("[TermQ] ensureLyricsTrack recovered:", error);
-                if (track && state.nowPlaying?.videoId === track.videoId) {
+                if (track && state.nowPlaying?.instanceId === track.instanceId) {
                     const status = document.getElementById("lyrics-status");
                     const list = document.getElementById("lyrics-lines");
                     if (status) status.textContent = "ค้นหาเนื้อเพลงไม่สำเร็จ";
@@ -2806,7 +2807,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     const curLastAt = Number(cur.lastActiveAt || cur.updatedAt || 0);
                     const curAbandoned = Boolean(cur.isPlaying && curLastAt > 0 && (now - curLastAt) > 35000);
                     if (!curPausedEmpty && !curAbandoned) return;
-                    if (onlinePresenceCount >= 2 && !curPausedEmpty) return;
+                    if (onlinePresenceCount >= 2) return;
                     const curBase = Math.max(0, Number(cur.basePosition || 0));
                     const curRef = Number(cur.updatedAt || cur.startedAt || now);
                     const calculatedPosition = cur.isPlaying && now >= curRef
@@ -2814,7 +2815,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                         : curBase;
                     const trulyEmpty = curPausedEmpty
                         || (onlinePresenceCount === 1 && previousPresenceCount === 0 && (now - curLastAt) > 45000);
-                    const mayUseLastActive = trulyEmpty && calculatedPosition >= Number(cur.durationSec || Infinity);
+                    const mayUseLastActive = onlinePresenceCount < 2 && trulyEmpty && calculatedPosition >= Number(cur.durationSec || Infinity);
                     const resumePos = mayUseLastActive
                         ? Math.max(0, Number(cur.lastActivePos ?? cur.basePosition ?? 0))
                         : calculatedPosition;
@@ -2864,7 +2865,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                         const presence = child.val() || {};
                         const lastSeen = Number(presence.lastSeen || 0);
                         if (lastSeen > 0 && now - lastSeen <= 30000 && presence.clientId) {
-                            onlinePresenceClientIds.add(String(presence.clientId).split("_")[0]);
+                            onlinePresenceClientIds.add(String(presence.clientId).replace(/_[^_]+_[^_]+$/, ""));
                         }
                     });
                     onlinePresenceCount = activeCount;
@@ -4939,8 +4940,15 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             } catch (err) {
                 if (!isCurrent()) return;
                 console.error("TermQ YouTube search failed:", err);
-                showStatus(err?.message === "ค้นหาช้าเกินไป ลองกดค้นหาอีกครั้ง" ? err.message : (err?.message || "ค้นหาไม่สำเร็จ"));
-                currentSearchItems = [];
+                const fallback = searchLocalSuggestions(q);
+                if (fallback.length) {
+                    elCatalogLabel.textContent = `ผลการค้นหาจากประวัติ/แคช (${fallback.length})`;
+                    elCacheBadge.hidden = false;
+                    renderSearchItems(fallback, check.ok);
+                } else {
+                    showStatus(err?.message === "ค้นหาช้าเกินไป ลองกดค้นหาอีกครั้ง" ? err.message : (err?.message || "ค้นหาไม่สำเร็จ"));
+                }
+                currentSearchItems = fallback;
             } finally {
                 if (reqId === searchRequestId) {
                     elSearchSubmitBtn.disabled = false;
