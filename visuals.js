@@ -274,6 +274,7 @@
             ambientCanvasLastTime = time;
             const w = window.innerWidth;
             const h = window.innerHeight;
+            const scrollY = window.scrollY || window.pageYOffset || 0;
             ctx.clearRect(0, 0, w, h);
 
             if (mode === "fire") {
@@ -327,7 +328,10 @@
                 }
                 ctx.save();
                 ctx.globalAlpha = p.alpha;
-                ctx.translate(p.x, p.y);
+                const drawY = mode === "aurora"
+                    ? ((p.y - scrollY) % (h + 32) + (h + 32)) % (h + 32) - 16
+                    : p.y;
+                ctx.translate(p.x, drawY);
                 ctx.rotate(mode === "aurora" || mode === "rain" ? 0 : p.rot);
                 ctx.fillStyle = colors[p.colorIdx];
                 if (mode === "rain") {
