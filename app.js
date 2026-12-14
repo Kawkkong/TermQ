@@ -1570,7 +1570,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
 
         const AUTODJ_DISCOVERY_GARBAGE_RE = /\b(?:cover|karaoke|reaction|tutorial|slowed|reverb|nightcore|8d\s*audio|trailer|podcast|full\s*album|compilation)\b|คัฟเวอร์|คาราโอเกะ|รวมเพลง|รีแอ็กชัน|สอนร้อง/i;
         function isOfficialAutoDjSource(item) {
-            return /\bofficial\s*(?:music\s*)?(?:mv|video|audio)\b|\bvevo\b|\s-\s*topic\b/i.test(String(item?.title || "") + " " + String(item?.channel || ""));
+            return /\bofficial\s*(?:music\s*)?(?:mv|video|audio)\b|\blyric\s*video\b|\bvevo\b|\s-\s*topic\b/i.test(String(item?.title || "") + " " + String(item?.channel || ""));
         }
         async function absorbTracksIntoAutoDjPool(tracks, { fromUserQueue = false } = {}) {
             const accepted = [];
@@ -1583,7 +1583,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     const duration = Number(item.durationSec);
                     if (!Number.isFinite(duration) || duration < MIN_AUTODJ_DURATION_SEC || duration > MAX_AUTODJ_DURATION_SEC) continue;
                 }
-                if (!fromUserQueue && !(Number(item.viewCount || 0) >= 50000 || isOfficialAutoDjSource(item))) continue;
+                if (!fromUserQueue && !(Number(item.viewCount || 0) >= 10000 || isOfficialAutoDjSource(item))) continue;
                 accepted.push({
                     videoId: String(item.videoId), title: String(item.title || "").slice(0, 240),
                     channel: String(item.channel || "YouTube").slice(0, 160),
@@ -1591,7 +1591,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     ...(Number(item.viewCount) > 0 ? { viewCount: Number(item.viewCount) } : {}),
                     discoveredAt: getServerNow()
                 });
-                if (!fromUserQueue && accepted.length >= 3) break;
+                if (!fromUserQueue && accepted.length >= 5) break;
             }
             if (!accepted.length) return autoDjDiscoveredTracks;
             try {
@@ -2524,7 +2524,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             if (Array.isArray(parsedDiscovered)) autoDjDiscoveredTracks = parsedDiscovered.filter(isAllowedAutoDjTrack);
         } catch { }
         function mergeAutoDjDiscoveredTracks(items) {
-            return filterAutoDjExcludedSongs([...new Map([...(items || []), ...autoDjDiscoveredTracks]
+            return filterAutoDjExcludedSongs([...new Map([...autoDjDiscoveredTracks].reverse().concat(items || [])
                 .filter(isAllowedAutoDjTrack).map(item => [String(item.videoId), item])).values()]);
         }
         function filterAutoDjExcludedSongs(items) {
@@ -4507,7 +4507,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     const raw = safeGetStorage(POPULAR_AUTODJ_POOL_KEY);
                     const cached = raw ? JSON.parse(raw) : null;
                     if (Array.isArray(cached?.items)) {
-                        autoDjPoolItems = filterAutoDjExcludedSongs(cached.items.filter(isAllowedAutoDjTrack));
+                        autoDjPoolItems = mergeAutoDjDiscoveredTracks(cached.items.filter(isAllowedAutoDjTrack));
                         if (autoDjPoolItems.length) renderAutoDjPoolList();
                     }
                 } catch { }
@@ -4943,7 +4943,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             const directId = extractYouTubeId(q);
             if (directId) {
                 elCatalogLabel.textContent = "พบลิงก์ YouTube";
-                elCacheBadge.hidden = false;
+                elCacheBadge.hidden = true;
                 const meta = await fetchYouTubeOEmbed(directId);
                 renderSearchItems([meta], check.ok);
                 return;
@@ -4952,7 +4952,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             const freeHits = searchLocalSuggestions(q);
             if (freeHits.length > 0) {
                 elCatalogLabel.textContent = "เพลงที่เคยเล่น/ค้นหาในห้อง";
-                elCacheBadge.hidden = false;
+                elCacheBadge.hidden = true;
                 renderSearchItems(freeHits, check.ok);
             } else {
                 elCatalogLabel.textContent = "ไม่พบเพลงในประวัติ พิมพ์ชื่อเพลงเพื่อค้นหา";
@@ -4997,7 +4997,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 const localHit = forceRefresh ? null : readLocalSearchCache(qKey);
                 if (Array.isArray(localHit) && localHit.length > 0) {
                     if (!isCurrent()) return;
-                    elCacheBadge.hidden = false;
+                    absorbTracksIntoAutoDjPool(localHit.slice(0, 10)).catch(() => {});
+                    elCacheBadge.hidden = true;
                     if (elCacheRefreshBtn) elCacheRefreshBtn.hidden = false;
                     if (!localHit.length) showStatus("ไม่พบเพลงที่ตรงกับคำค้นหา");
                     else { elCatalogLabel.textContent = `ผลการค้นหา (${localHit.length})`; renderSearchItems(localHit, check.ok); }
@@ -5007,7 +5008,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 if (!isCurrent()) return;
                 if (Array.isArray(sharedHit) && sharedHit.length > 0) {
                     writeLocalSearchCache(qKey, sharedHit);
-                    elCacheBadge.hidden = false;
+                    absorbTracksIntoAutoDjPool(sharedHit.slice(0, 10)).catch(() => {});
+                    elCacheBadge.hidden = true;
                     if (elCacheRefreshBtn) elCacheRefreshBtn.hidden = false;
                     if (!sharedHit.length) showStatus("ไม่พบเพลงที่ตรงกับคำค้นหา");
                     else { elCatalogLabel.textContent = `ผลการค้นหา (${sharedHit.length})`; renderSearchItems(sharedHit, check.ok); }
@@ -5017,7 +5019,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     const fallback = searchLocalSuggestions(q);
                     if (fallback.length) {
                         elCatalogLabel.textContent = `ผลการค้นหาจากประวัติ/แคช (${fallback.length})`;
-                        elCacheBadge.hidden = false;
+                        elCacheBadge.hidden = true;
                         renderSearchItems(fallback, check.ok);
                         return true;
                     }
@@ -5033,7 +5035,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     if (!showLocalFallback()) showStatus(items === null && state.apiQuotaExhausted ? "โควตาค้นหา YouTube วันนี้เต็มแล้ว" : (items === null ? "ค้นหาเพลงไม่สำเร็จ ลองอีกครั้ง" : "ไม่พบเพลงที่ตรงกับคำค้นหา"));
                     return;
                 }
-                absorbTracksIntoAutoDjPool(items.slice(0, 5)).catch(error => console.warn("[TermQ] Search discovery failed:", error));
+                absorbTracksIntoAutoDjPool(items.slice(0, 10)).catch(() => {});
                 writeLocalSearchCache(qKey, items);
                 writeSharedSearchCache(qKey, items);
                 if (!isCurrent()) return;
@@ -5045,7 +5047,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 const fallback = searchLocalSuggestions(q);
                 if (fallback.length) {
                     elCatalogLabel.textContent = `ผลการค้นหาจากประวัติ/แคช (${fallback.length})`;
-                    elCacheBadge.hidden = false;
+                    elCacheBadge.hidden = true;
                     renderSearchItems(fallback, check.ok);
                 } else {
                     showStatus(err?.message === "ค้นหาช้าเกินไป ลองกดค้นหาอีกครั้ง" ? err.message : (err?.message || "ค้นหาไม่สำเร็จ"));
