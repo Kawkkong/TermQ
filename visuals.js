@@ -117,9 +117,9 @@
         let hue = 0;
         for (let i = 0; i < key.length; i++) hue = (hue * 31 + key.charCodeAt(i)) % 360;
         return [
-            `hsl(${hue} 88% 60%)`,
-            `hsl(${(hue + 92) % 360} 85% 58%)`,
-            `hsl(${(hue + 190) % 360} 86% 62%)`,
+            `hsl(${hue} 98% 60%)`,
+            `hsl(${(hue + 92) % 360} 96% 58%)`,
+            `hsl(${(hue + 190) % 360} 97% 62%)`,
             `hsl(${(hue + 278) % 360} 88% 60%)`
         ];
     }
@@ -187,11 +187,13 @@
                                 : h < 240 ? [0,x,c] : h < 300 ? [x,0,c] : [c,0,x];
                             return rgb.map(value => Math.round((value + m) * 255));
                         };
+                        // Monochrome covers still get four vivid accents, with brightness anchored to the artwork.
+                        const baseLightness = Math.max(0.34, Math.min(0.66, base / 255));
                         const colors = [
-                            [base, base, base],
-                            hslToRgb(35, 0.34, Math.max(0.38, Math.min(0.66, base / 255))),
-                            hslToRgb(325, 0.34, Math.max(0.38, Math.min(0.66, base / 255))),
-                            [tones[2], tones[2], tones[2]]
+                            hslToRgb(332, 0.96, baseLightness),
+                            hslToRgb(24, 0.98, Math.min(0.70, baseLightness + 0.035)),
+                            hslToRgb(202, 0.96, Math.max(0.30, baseLightness - 0.025)),
+                            hslToRgb(276, 0.94, Math.min(0.68, baseLightness + 0.015))
                         ];
                         resolve(colors.map(([r,g,b]) => `rgb(${r} ${g} ${b})`));
                         return;
@@ -240,23 +242,23 @@
                     const primary = rgbToHsl(selected[0]);
                     const enriched = selected.slice(0, 4).map(color => {
                         const [h, saturation, lightness] = rgbToHsl(color);
-                        return hslToRgb([h, Math.min(0.95, Math.max(0.38, saturation * 1.25)), Math.max(0.24, Math.min(0.76, lightness))]);
+                        return hslToRgb([h, Math.min(1, Math.max(0.72, saturation * 1.7)), Math.max(0.24, Math.min(0.76, lightness))]);
                     });
                     const usedHues = enriched.map(color => rgbToHsl(color)[0]);
                     for (const offset of [35, -35, 70, 180]) {
                         if (enriched.length >= 4) break;
                         const hue = (primary[0] + offset + 360) % 360;
                         if (usedHues.some(existing => Math.min(Math.abs(existing - hue), 360 - Math.abs(existing - hue)) < 22)) continue;
-                        enriched.push(hslToRgb([hue, Math.min(0.82, Math.max(0.42, primary[1] * 1.12)), Math.max(0.38, Math.min(0.66, primary[2]))]));
+                        enriched.push(hslToRgb([hue, Math.min(0.98, Math.max(0.78, primary[1] * 1.45)), Math.max(0.38, Math.min(0.66, primary[2]))]));
                         usedHues.push(hue);
                     }
                     while (enriched.length < 3) {
                         const hue = (primary[0] + (enriched.length === 1 ? 35 : -35) + 360) % 360;
-                        enriched.push(hslToRgb([hue, 0.58, 0.54]));
+                        enriched.push(hslToRgb([hue, 0.92, 0.54]));
                     }
                     while (enriched.length < 4) {
                         const [h, saturation, lightness] = rgbToHsl(enriched[enriched.length - 1]);
-                        enriched.push(hslToRgb([(h + 35) % 360, Math.max(0.42, saturation), lightness]));
+                        enriched.push(hslToRgb([(h + 35) % 360, Math.max(0.88, saturation), lightness]));
                     }
                     resolve(enriched.map(([r, g, b]) => `rgb(${r} ${g} ${b})`));
                 } catch {
