@@ -814,8 +814,6 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         }
         // Real-time Lyrics: timed LRCLIB first, then plain-lyrics fallback.
         const lyricsCache = new Map();
-        let liriqoCooldownUntil = 0;
-        let liriqoConsecutiveFailures = 0;
         const lyricsInFlight = new Map();
         let lyricsOpen = false;
         let lyricsTrackKey = "";
@@ -1153,90 +1151,90 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         }
 
         async function fetchLrclibLyrics(track, signal) {
-            const search=getLyricsSearchTerms(track), duration=Number(track?.duration||track?.durationSec)||0;
-            const cleanQuery=value=>String(value||"").replace(/\b(?:ft|feat|featuring|prod)\.?\s+[^()[\]{}|]+/ig," ").replace(/\([^)]*\)|\[[^\]]*\]/g," ").replace(/\b(?:official\s*(?:mv|music video|video)|lyric(?:s)?\s*video|audio|visualizer)\b/ig," ").replace(/\s+/g," ").trim();
-            const title=cleanQuery(search.title), artist=cleanQuery(search.artist);
-            const queries=[{type:"q",value:[title,artist].filter(Boolean).join(" ")},{type:"q",value:title},...(title&&artist?[{type:"exact",value:""}]:[])].filter((q,i,all)=>q.type==="exact"||(q.value&&all.findIndex(x=>x.type===q.type&&x.value===q.value)===i)).slice(0,3);
-            const controllers=queries.map(()=>new AbortController()), timeout=setTimeout(()=>controllers.forEach(c=>c.abort()),4200);
-            const abortFromCaller=()=>controllers.forEach(c=>c.abort());
-            if(signal?.aborted) abortFromCaller(); else signal?.addEventListener("abort",abortFromCaller,{once:true});
+            const search = getLyricsSearchTerms(track);
+            const duration = Number(track?.duration || track?.durationSec) || 0;
+            const cleanQuery = value => String(value || "")
+                .replace(/\b(?:ft|feat|featuring|prod)\.?\s+[^()[\]{}|]+/ig, " ")
+                .replace(/\([^)]*\)|\[[^\]]*\]/g, " ")
+                .replace(/\b(?:official\s*(?:mv|music video|video)|lyric(?:s)?\s*video|audio|visualizer)\b/ig, " ")
+                .replace(/\s+/g, " ").trim();
+            const normalize = value => cleanQuery(value).toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+            const title = cleanQuery(search.title);
+            const artist = cleanQuery(search.artist);
+            const queries = [...new Set([[title, artist].filter(Boolean).join(" "), title].filter(Boolean))].slice(0, 2);
+            const controllers = queries.map(() => new AbortController());
+            const timeout = setTimeout(() => controllers.forEach(c => c.abort()), 3500);
+            const abortFromCaller = () => controllers.forEach(c => c.abort());
+            if (signal?.aborted) abortFromCaller();
+            else signal?.addEventListener("abort", abortFromCaller, { once: true });
             try {
-                const settled=await Promise.allSettled(queries.map(async(q,index)=>{
-                    const url=new URL("https://lrclib.net/api/search");
-                    if(q.type==="exact"){url.searchParams.set("track_name",title);url.searchParams.set("artist_name",artist);}
-                    else url.searchParams.set("q",q.value);
-                    const response=await fetch(url,{signal:controllers[index].signal});
-                    if(!response.ok) throw new Error(\`LRCLIB HTTP \${response.status}\`);
-                    const results=await response.json();
-                    if(!Array.isArray(results)) throw new Error("LRCLIB returned invalid data");
+                const settled = await Promise.allSettled(queries.map(async (queryText, index) => {
+                    const url = new URL("https://lrclib.net/api/search");
+                    url.searchParams.set("q", queryText);
+                    const response = await fetch(url, { signal: controllers[index].signal });
+                    if (!response.ok) throw new Error(`LRCLIB HTTP ${response.status}`);
+                    const results = await response.json();
+                    if (!Array.isArray(results)) throw new Error("LRCLIB returned invalid data");
                     return results;
                 }));
-                const allResults=[]; let hadError=false, successCount=0;
-                settled.forEach(r=>{if(r.status==="fulfilled"){successCount++;allResults.push(...r.value);}else hadError=true;});
-                const expectedArtists=extractExpectedArtists(track);
-                const playerDuration=ytPlayer&&ytPlayerReady&&typeof ytPlayer.getDuration==="function"?Number(ytPlayer.getDuration())||duration:duration;
-                const ranked=[...new Map(allResults.map(item=>[String(item?.id??JSON.stringify([item?.trackName,item?.artistName,item?.duration])),item])).values()]
-                    .map(item=>({item,titleMatch:isTitleMatchForTrack(item.trackName,track,false),durationDiff:playerDuration>0&&Number(item.duration)>0?Math.abs(Number(item.duration)-playerDuration):Number.POSITIVE_INFINITY,artistMatch:isArtistMatchForTrack(item.artistName,expectedArtists,false)}))
-                    .filter(e=>e.titleMatch&&e.artistMatch&&(!(playerDuration>0&&Number(e.item.duration)>0)||e.durationDiff<=20)).sort((x,y)=>x.durationDiff-y.durationDiff);
-                let syncedRows=[],plainRows=[]; const bestDurationDiff=ranked[0]?.durationDiff;
-                for(const {item,durationDiff} of ranked){
-                    if(Number.isFinite(bestDurationDiff)&&Number.isFinite(durationDiff)&&durationDiff>20&&bestDurationDiff<=20) continue;
-                    if(!syncedRows.length&&typeof item.syncedLyrics==="string"){const rows=parseLrcLyrics(item.syncedLyrics),times=new Set(rows.map(row=>Math.round(row.time*10)));if(rows.length>1&&rows.some(row=>row.time>0)&&times.size>1)syncedRows=rows;}
-                    if(!plainRows.length&&typeof item.plainLyrics==="string"&&item.plainLyrics.trim())plainRows=parsePlainLyrics(item.plainLyrics);
-                    if(syncedRows.length||plainRows.length)break;
+                const allResults = [];
+                let hadError = false;
+                settled.forEach(result => {
+                    if (result.status === "fulfilled") allResults.push(...result.value);
+                    else hadError = true;
+                });
+                const wantedTitle = normalize(title);
+                const expectedArtists = extractExpectedArtists(track);
+                const playerDuration = ytPlayer && ytPlayerReady && typeof ytPlayer.getDuration === "function"
+                    ? Number(ytPlayer.getDuration()) || duration : duration;
+                const ranked = [...new Map(allResults.map(item => [String(item?.id ?? JSON.stringify([item?.trackName,item?.artistName,item?.duration])), item])).values()]
+                    .map(item => {
+                        const resultTitle = normalize(item.trackName);
+                        const titleMatch = Boolean(wantedTitle && resultTitle === wantedTitle);
+                        const durationDiff = playerDuration > 0 && Number(item.duration) > 0
+                            ? Math.abs(Number(item.duration) - playerDuration) : Number.POSITIVE_INFINITY;
+                        const artistMatch = isArtistMatchForTrack(item.artistName, expectedArtists, false);
+                        return { item, titleMatch, artistMatch, durationDiff };
+                    })
+                    .filter(entry => entry.titleMatch && entry.artistMatch
+                        && (!(playerDuration > 0 && Number(entry.item.duration) > 0) || entry.durationDiff <= 20))
+                    .sort((a,b) => a.durationDiff-b.durationDiff);
+                let syncedRows = [], plainRows = [];
+                const bestDurationDiff = ranked[0]?.durationDiff;
+                for (const {item,durationDiff} of ranked) {
+                    if (Number.isFinite(bestDurationDiff) && Number.isFinite(durationDiff)
+                        && durationDiff > 20 && bestDurationDiff <= 20) continue;
+                    if (!syncedRows.length && typeof item.syncedLyrics === "string") {
+                        const rows = parseLrcLyrics(item.syncedLyrics);
+                        const uniqueTimes = new Set(rows.map(row => Math.round(row.time * 10)));
+                        if (rows.length > 1 && rows.some(row => row.time > 0) && uniqueTimes.size > 1) syncedRows = rows;
+                    }
+                    if (!plainRows.length && typeof item.plainLyrics === "string" && item.plainLyrics.trim()) plainRows = parsePlainLyrics(item.plainLyrics);
+                    if (syncedRows.length || plainRows.length) break;
                 }
-                return {syncedRows,plainRows,hadError,successCount};
-            } finally {clearTimeout(timeout);signal?.removeEventListener("abort",abortFromCaller);}
+                return { syncedRows, plainRows, hadError };
+            } finally {
+                clearTimeout(timeout);
+                signal?.removeEventListener("abort", abortFromCaller);
+            }
         }
 
         async function fetchLyricsRequest(url, parser) {
-            const isLiriqo=url instanceof URL&&url.hostname==="api.liriqo-alfarrizi.my.id";
-            if(isLiriqo&&Date.now()<liriqoCooldownUntil)return {rows:[],failed:true,skipped:true};
-            const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),3200);
+            const controller = new AbortController();
+            const timer = setTimeout(() => controller.abort(), 4500);
             try {
-                const response=await fetch(url,{signal:controller.signal});
-                if(response.status===404){if(isLiriqo)liriqoConsecutiveFailures=0;return {rows:[],failed:false,success:true};}
-                if(!response.ok){
-                    const failed=response.status>=400;
-                    if(isLiriqo&&failed){liriqoConsecutiveFailures++;if(liriqoConsecutiveFailures>=2)liriqoCooldownUntil=Date.now()+180000;}
-                    return {rows:[],failed,success:!failed};
-                }
-                const rows=await parser(response);
-                if(isLiriqo)liriqoConsecutiveFailures=0;
-                return {rows,failed:false,success:true};
-            }catch(error){
-                if(isLiriqo){liriqoConsecutiveFailures++;if(liriqoConsecutiveFailures>=2)liriqoCooldownUntil=Date.now()+180000;}
-                return {rows:[],failed:true,error};
-            }finally{clearTimeout(timer);}
+                const response = await fetch(url, { signal: controller.signal });
+                if (!response.ok) return { rows: [], failed: response.status >= 500 || response.status === 429 };
+                return { rows: await parser(response), failed: false };
+            } catch (error) {
+                return { rows: [], failed: true, error };
+            } finally {
+                clearTimeout(timer);
+            }
         }
 
-        async function retryIncompleteLyricsSilently(track, result) {
-            if (!result?.incomplete) return result;
-            await new Promise(resolve => setTimeout(resolve, 1200));
-            if (state.nowPlaying?.instanceId !== track?.instanceId) return result;
-            return preloadLyricsForTrack(track);
-        }
-
-        function bindLyricsRetryButton(track, list) {
-            const button=list?.querySelector("[data-lyrics-retry]");
-            if(!button)return;
-            button.addEventListener("click",async()=>{
-                if(state.nowPlaying?.instanceId!==track?.instanceId)return;
-                button.disabled=true;button.textContent="กำลังลองใหม่…";
-                try {
-                    const result=await preloadLyricsForTrack(track);
-                    if(state.nowPlaying?.instanceId===track.instanceId)applyPreloadedLyricsToCurrentTrack(track,result);
-                } catch(error) {
-                    console.warn("[TermQ] Manual lyrics retry failed:",error);
-                    if(state.nowPlaying?.instanceId===track.instanceId){button.disabled=false;button.textContent="ลองใหม่";}
-                }
-            },{once:true});
-        }
-
-        async function applyPreloadedLyricsToCurrentTrack(track, result) {
+        function applyPreloadedLyricsToCurrentTrack(track, result) {
             if (!track || !result || state.nowPlaying?.instanceId !== track.instanceId) return;
-            result = await retryIncompleteLyricsSilently(track, result);
-            if (state.nowPlaying?.instanceId !== track.instanceId) return;
             const key = getLyricsTrackKey(state.nowPlaying);
             if (lyricsTrackKey !== key) ensureLyricsTrack(state.nowPlaying);
             if (state.nowPlaying?.instanceId !== track.instanceId || lyricsTrackKey !== key) return;
@@ -1247,7 +1245,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 const status = document.getElementById("lyrics-status");
                 const list = document.getElementById("lyrics-lines");
                 if (status) status.textContent = "ค้นหาเนื้อเพลงไม่สำเร็จ";
-                if (list) { list.innerHTML = '<div class="lyrics-empty">เชื่อมต่อแหล่งเนื้อเพลงไม่ได้ <button type="button" class="lyrics-retry-btn" data-lyrics-retry>ลองใหม่</button></div>'; list.classList.add("is-empty"); bindLyricsRetryButton(track,list); }
+                if (list) { list.innerHTML = '<div class="lyrics-empty">เชื่อมต่อแหล่งเนื้อเพลงไม่ได้ ลองเปิดใหม่อีกครั้ง</div>'; list.classList.add("is-empty"); }
             } else {
                 const status = document.getElementById("lyrics-status");
                 const list = document.getElementById("lyrics-lines");
@@ -1276,89 +1274,122 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         }
 
         async function preloadLyricsForTrack(track) {
-            const videoId=String(track?.videoId||"").trim();
-            if(!videoId)return {rows:[],synced:false,found:false,pending:false};
-            if(lyricsCache.has(videoId))return lyricsCache.get(videoId);
-            if(lyricsInFlight.has(videoId))return lyricsInFlight.get(videoId);
-            const task=(async()=>{
-                const search=getLyricsSearchTerms(track); let errorCount=0,successCount=0;
-                const save=(rows,synced,cacheEmpty=false)=>{
-                    let cleanRows=sanitizeLyricsRowsForTrack(rows||[],track);
-                    const englishOnly=cleanRows.length>0&&cleanRows.every(row=>/^[\x00-\x7F\s\p{P}\p{N}]+$/u.test(String(row.text||"")));
-                    if(thaiSource&&englishOnly&&!sourceArtistVerified)cleanRows=[];
-                    const value={rows:cleanRows||[],synced:Boolean(synced),found:Boolean(cleanRows?.length)};
-                    if(value.found||cacheEmpty){lyricsCache.set(videoId,value);if(lyricsCache.size>60)lyricsCache.delete(lyricsCache.keys().next().value);}
+            const videoId = String(track?.videoId || "").trim();
+            if (!videoId) return { rows: [], synced: false, found: false, pending: false };
+            if (lyricsCache.has(videoId)) return lyricsCache.get(videoId);
+            if (lyricsInFlight.has(videoId)) return lyricsInFlight.get(videoId);
+            const task = (async () => {
+                const search = getLyricsSearchTerms(track);
+                let hadError = false;
+                const save = (rows, synced, cacheEmpty = false) => {
+                    let cleanRows = sanitizeLyricsRowsForTrack(rows || [], track);
+                    const englishOnly = cleanRows.length > 0 && cleanRows.every(row => /^[\x00-\x7F\s\p{P}\p{N}]+$/u.test(String(row.text || "")));
+                    if (thaiSource && englishOnly && !sourceArtistVerified) cleanRows = [];
+                    const value = { rows: cleanRows || [], synced: Boolean(synced), found: Boolean(cleanRows?.length) };
+                    if (value.found || cacheEmpty) {
+                        lyricsCache.set(videoId, value);
+                        if (lyricsCache.size > 60) lyricsCache.delete(lyricsCache.keys().next().value);
+                    }
                     return value;
                 };
-                const validVideoId=/^[A-Za-z0-9_-]{11}$/.test(videoId);
-                const makeUrl=(path,params={})=>{const url=new URL("https://api.liriqo-alfarrizi.my.id"+path);Object.entries(params).forEach(([key,value])=>url.searchParams.set(key,String(value)));return url;};
-                const expectedArtists=extractExpectedArtists(track);let videoArtistRejected=false,sourceArtistVerified=false;
-                const thaiSource=isThaiTrack(track)||/(genierock|gmm|big\s*ass)/i.test(String(track?.title||"")+" "+String(track?.channel||""));
-                const parseJsonRows=(allowVideoIdOnly=false)=>async response=>{
-                    const data=await response.json();
-                    const artists=[data?.artist,data?.author,data?.primary?.artist,data?.primary?.track?.artist,data?.track?.artist,data?.result?.artist,data?.metadata?.artist].filter(v=>typeof v==="string"&&v.trim());
-                    if(!isLiriqoTrackCompatible(data,track,expectedArtists,allowVideoIdOnly)){if(allowVideoIdOnly)videoArtistRejected=true;return [];}
-                    if(artists.length)sourceArtistVerified=true;
+                const validVideoId = /^[A-Za-z0-9_-]{11}$/.test(videoId);
+                const makeUrl = (path, params = {}) => {
+                    const url = new URL("https://api.liriqo-alfarrizi.my.id" + path);
+                    Object.entries(params).forEach(([key,value]) => url.searchParams.set(key, String(value)));
+                    return url;
+                };
+                const expectedArtists = extractExpectedArtists(track);
+                let videoArtistRejected = false;
+                let sourceArtistVerified = false;
+                const thaiSource = isThaiTrack(track) || /(genierock|gmm|big\s*ass)/i.test(`${track?.title || ""} ${track?.channel || ""}`);
+                const parseJsonRows = (allowVideoIdOnly = false) => async response => {
+                    const data = await response.json();
+                    const artistFields = [data?.artist, data?.author, data?.primary?.artist, data?.primary?.track?.artist, data?.track?.artist, data?.result?.artist, data?.metadata?.artist].filter(value => typeof value === "string" && value.trim());
+                    const compatible = isLiriqoTrackCompatible(data, track, expectedArtists, allowVideoIdOnly);
+                    if (!compatible) { if (allowVideoIdOnly) videoArtistRejected = true; return []; }
+                    if (artistFields.length) sourceArtistVerified = true;
                     return extractLiriqoTimedRows(data);
                 };
-                const phaseOneTasks=[],liriqoAvailable=Date.now()>=liriqoCooldownUntil;
-                if(validVideoId&&liriqoAvailable){
-                    phaseOneTasks.push(fetchLyricsRequest(makeUrl("/v1/lyrics",{v:videoId,full:1}),parseJsonRows(true)));
-                    phaseOneTasks.push(fetchLyricsRequest(makeUrl("/v1/lrc",{v:videoId}),async response=>{
-                        const lrc=await response.text(),arTag=getLrcArtistTag(lrc),tiTag=getLrcTitleTag(lrc);
-                        if(arTag&&!isArtistMatchForTrack(arTag,expectedArtists,false)){videoArtistRejected=true;return [];}
-                        if(!isTitleMatchForTrack(tiTag,track,true)){videoArtistRejected=true;return [];}
-                        if(arTag)sourceArtistVerified=true;return parseLrcLyrics(lrc);
+                const phaseOneTasks = [];
+                if (validVideoId) {
+                    phaseOneTasks.push(fetchLyricsRequest(makeUrl("/v1/lyrics",{v:videoId,full:1}), parseJsonRows(true)));
+                    phaseOneTasks.push(fetchLyricsRequest(makeUrl("/v1/lrc",{v:videoId}), async response => {
+                        const lrc = await response.text();
+                        const arTag = getLrcArtistTag(lrc);
+                        const tiTag = getLrcTitleTag(lrc);
+                        if (arTag && !isArtistMatchForTrack(arTag, expectedArtists, false)) { videoArtistRejected = true; return []; }
+                        if (!isTitleMatchForTrack(tiTag, track, true)) { videoArtistRejected = true; return []; }
+                        if (arTag) sourceArtistVerified = true;
+                        return parseLrcLyrics(lrc);
                     }));
                 }
-                const lrclibPromise=fetchLrclibLyrics(track,undefined).catch(error=>({syncedRows:[],plainRows:[],hadError:true,successCount:0,error}));
-                phaseOneTasks.push(lrclibPromise.then(r=>({rows:r.syncedRows||[],plainRows:r.plainRows||[],failed:Boolean(r.hadError),successCount:Number(r.successCount||0)})));
-                const phaseOne=await Promise.allSettled(phaseOneTasks),lrclibResult=await lrclibPromise;
-                successCount+=Number(lrclibResult.successCount||0);if(lrclibResult.hadError)errorCount++;
-                for(const result of phaseOne){
-                    if(result.status==="rejected"){errorCount++;continue;}
-                    const value=result.value||{};
-                    if(value.success)successCount++;
-                    if(value.failed)errorCount++;
-                    const clean=sanitizeLyricsRowsForTrack(value.rows||[],track);
-                    if(clean.length)return save(clean,true);
+                const lrclibPromise = fetchLrclibLyrics(track, undefined).catch(error => ({syncedRows:[],plainRows:[],hadError:true,error}));
+                phaseOneTasks.push(lrclibPromise.then(result => ({rows:result.syncedRows || [], plainRows:result.plainRows || [], failed:Boolean(result.hadError)})));
+                const phaseOne = await Promise.allSettled(phaseOneTasks);
+                const lrclibResult = await lrclibPromise;
+                for (const result of phaseOne) {
+                    if (result.status === "rejected") { hadError = true; continue; }
+                    if (videoArtistRejected && result === phaseOne[1]) continue;
+                    const value = result.value || {};
+                    if (value.failed) hadError = true;
+                    const clean = sanitizeLyricsRowsForTrack(value.rows || [], track);
+                    if (clean.length) return save(clean, true);
                 }
-                const lrclibPlain=sanitizeLyricsRowsForTrack(lrclibResult.plainRows||[],track);
-                if(lrclibPlain.length)return save(lrclibPlain,false);
-                if(successCount===0&&errorCount>0)return {rows:[],synced:false,found:false,incomplete:true};
-                const phaseTwoTasks=[];
-                if(validVideoId&&!videoArtistRejected&&Date.now()>=liriqoCooldownUntil){
-                    phaseTwoTasks.push(fetchLyricsRequest(makeUrl("/v1/plain",{v:videoId}),async response=>{
-                        const ct=response.headers.get("content-type")||"";if(!ct.includes("application/json")){videoArtistRejected=true;return [];}
-                        const data=await response.json(),artists=[data?.artist,data?.author,data?.primary?.artist,data?.primary?.track?.artist,data?.track?.artist,data?.result?.artist,data?.metadata?.artist].filter(v=>typeof v==="string"&&v.trim());
-                        if(!isLiriqoTrackCompatible(data,track,expectedArtists,true)){videoArtistRejected=true;return [];}
-                        if(artists.length)sourceArtistVerified=true;return parsePlainLyrics(extractLiriqoPlainLyrics(data));
+                const lrclibPlain = sanitizeLyricsRowsForTrack(lrclibResult.plainRows || [], track);
+                if (lrclibPlain.length) return save(lrclibPlain, false);
+
+                const phaseTwoTasks = [];
+                if (validVideoId && !videoArtistRejected) {
+                    phaseTwoTasks.push(fetchLyricsRequest(makeUrl("/v1/plain",{v:videoId}), async response => {
+                        const ct = response.headers.get("content-type") || "";
+                        if (!ct.includes("application/json")) { videoArtistRejected = true; return []; }
+                        const data = await response.json();
+                        const artistFields = [data?.artist, data?.author, data?.primary?.artist, data?.primary?.track?.artist, data?.track?.artist, data?.result?.artist, data?.metadata?.artist].filter(value => typeof value === "string" && value.trim());
+                        if (!isLiriqoTrackCompatible(data, track, expectedArtists, true)) { videoArtistRejected = true; return []; }
+                        if (artistFields.length) sourceArtistVerified = true;
+                        return parsePlainLyrics(extractLiriqoPlainLyrics(data));
                     }));
-                    const candidates=[...new Set([search.title,...(search.candidates||[])].filter(Boolean))].slice(0,2);
-                    for(const title of candidates){
-                        phaseTwoTasks.push(fetchLyricsRequest(makeUrl("/v1/lyrics",{title,...(search.artist?{artist:search.artist}:{}),full:1}),async response=>{
-                            const data=await response.json();if(!isLiriqoTrackCompatible(data,track,expectedArtists,false))return [];return parsePlainLyrics(extractLiriqoPlainLyrics(data));
-                        }));
-                        phaseTwoTasks.push(fetchLyricsRequest(makeUrl("/v1/lyrics",{Q:[title,search.artist].filter(Boolean).join(" "),full:1}),async response=>{
-                            const data=await response.json();if(!isLiriqoTrackCompatible(data,track,expectedArtists,false))return [];
-                            const timed=extractLiriqoTimedRows(data);return timed.length?timed:parsePlainLyrics(extractLiriqoPlainLyrics(data));
-                        }));
+                }
+                const candidates = [...new Set([search.title, ...(search.candidates || [])].filter(Boolean))];
+                for (const title of candidates) {
+                    phaseTwoTasks.push(fetchLyricsRequest(makeUrl("/v1/lyrics",{title, ...(search.artist ? {artist:search.artist}:{}), full:1}), async response => {
+                        const data = await response.json();
+                        if (!isLiriqoTrackCompatible(data, track, expectedArtists, false)) return [];
+                        return parsePlainLyrics(extractLiriqoPlainLyrics(data));
+                    }));
+                    phaseTwoTasks.push(fetchLyricsRequest(makeUrl("/v1/lyrics",{Q:[title,search.artist].filter(Boolean).join(" "),full:1}), async response => {
+                        const data = await response.json();
+                        if (!isLiriqoTrackCompatible(data, track, expectedArtists, false)) return [];
+                        return extractLiriqoTimedRows(data).length ? extractLiriqoTimedRows(data) : parsePlainLyrics(extractLiriqoPlainLyrics(data));
+                    }));
+                }
+                const phaseTwo = await Promise.allSettled(phaseTwoTasks);
+                for (const result of phaseTwo) {
+                    if (result.status === "rejected") { hadError = true; continue; }
+                    const value = result.value || {};
+                    if (value.failed) hadError = true;
+                    const clean = sanitizeLyricsRowsForTrack(value.rows || [], track);
+                    if (clean.length) {
+                        const hasTimed = clean.some(row => Number.isFinite(row.time));
+                        return save(clean, hasTimed);
                     }
                 }
-                const phaseTwo=await Promise.allSettled(phaseTwoTasks);
-                for(const result of phaseTwo){
-                    if(result.status==="rejected"){errorCount++;continue;}
-                    const value=result.value||{};if(value.success)successCount++;if(value.failed)errorCount++;
-                    const clean=sanitizeLyricsRowsForTrack(value.rows||[],track);
-                    if(clean.length)return save(clean,clean.some(row=>Number.isFinite(row.time)));
-                }
-                if(successCount===0&&errorCount>0)return {rows:[],synced:false,found:false,incomplete:true};
-                return save([],false,true);
+                if (hadError) return { rows: [], synced: false, found: false, incomplete: true };
+                return save([], false, true);
             })();
-            lyricsInFlight.set(videoId,task);let timeoutId;
-            try{return await Promise.race([task,new Promise(resolve=>{timeoutId=setTimeout(()=>resolve({rows:[],synced:false,found:false,incomplete:true}),8500);})]);}
-            finally{clearTimeout(timeoutId);lyricsInFlight.delete(videoId);}
+            lyricsInFlight.set(videoId, task);
+            let timeoutId;
+            try {
+                return await Promise.race([task, new Promise(resolve => {
+                    timeoutId = setTimeout(() => resolve({ rows: [], synced: false, found: false, incomplete: true }), 6500);
+                })]);
+            } finally {
+                clearTimeout(timeoutId);
+                lyricsInFlight.delete(videoId);
+            }
         }
+
+
 
         function setLyricsOpen(open, track = state.nowPlaying) {
             try {
@@ -1402,15 +1433,14 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                             list.innerHTML = '<div class="lyrics-empty">กำลังค้นหาเนื้อเพลง…</div>';
                             list.classList.remove("is-empty");
                         }
-                        preloadLyricsForTrack(track).then(async result => {
-                            result = await retryIncompleteLyricsSilently(track, result);
+                        preloadLyricsForTrack(track).then(result => {
                             if (state.nowPlaying?.instanceId !== track.instanceId || lyricsTrackKey !== currentKey) return;
                             lyricsRows = result.rows || [];
                             lyricsSynced = Boolean(result.synced);
                             if (result.found) renderLyricsRows();
                             else if (result.incomplete) {
                                 if (status) status.textContent = "ค้นหาเนื้อเพลงไม่สำเร็จ";
-                                if (list) { list.innerHTML = '<div class="lyrics-empty">เชื่อมต่อแหล่งเนื้อเพลงไม่ได้ <button type="button" class="lyrics-retry-btn" data-lyrics-retry>ลองใหม่</button></div>'; list.classList.add("is-empty"); bindLyricsRetryButton(track,list); }
+                                if (list) { list.innerHTML = '<div class="lyrics-empty">เชื่อมต่อแหล่งเนื้อเพลงไม่ได้ ลองเปิดใหม่อีกครั้ง</div>'; list.classList.add("is-empty"); }
                             } else {
                                 if (status) status.textContent = "ไม่มีเนื้อเพลง";
                                 if (list) { list.innerHTML = '<div class="lyrics-empty">ไม่มีเนื้อเพลง</div>'; list.classList.add("is-empty"); }
