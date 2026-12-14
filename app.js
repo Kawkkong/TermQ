@@ -4254,7 +4254,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                                 const curPos = getInterpolatedPlayerTime();
                                 const tgtPos = getTargetPlaybackSec(state.nowPlaying);
                                 const absDrift = Math.abs(curPos - tgtPos);
-                                const freshIntro = tgtPos < 12.0
+                                const freshIntro = tgtPos < 8.0
                                     && (getServerNow() - Number(state.nowPlaying.startedAt || 0)) < 13000;
                                 if (freshIntro ? absDrift > 1.0 : (absDrift > 0.55
                                     && getServerNow() - Number(state.nowPlaying.startedAt || 0) > 4000)) {
