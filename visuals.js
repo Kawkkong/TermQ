@@ -69,10 +69,11 @@
         item.nextPickAt = now + 6000 + Math.random() * 3000;
     }
 
-    function retargetAllLiquidBlobs() {
+    function retargetAllLiquidBlobs(explicitColors) {
         const now = performance.now();
         liquidBlobItems.forEach((item, index) => pickLiquidBlobTarget(item, index, now));
-        liquidBlobColorTargets = getLiquidCanvasColors().map(parseLiquidColor);
+        const rawColors = Array.isArray(explicitColors) && explicitColors.length >= 3 ? explicitColors : getLiquidCanvasColors();
+        liquidBlobColorTargets = rawColors.slice(0, 4).map(parseLiquidColor);
     }
 
     function stopLiquidBlobMotion() {
@@ -224,6 +225,7 @@
             const img = new Image();
             img.crossOrigin = "anonymous";
             img.decoding = "async";
+            let triedFallback = false;
             img.onload = () => {
                 try {
                     const canvas = document.createElement("canvas");
@@ -231,7 +233,9 @@
                     canvas.height = 40;
                     const ctx = canvas.getContext("2d", { willReadFrequently: true });
                     if (!ctx) throw new Error("Canvas unavailable");
-                    ctx.drawImage(img, 0, 0, 40, 40);
+                    const cropY = Math.round(img.naturalHeight * 0.13);
+                    const cropH = Math.max(1, img.naturalHeight - cropY * 2);
+                    ctx.drawImage(img, 0, cropY, img.naturalWidth, cropH, 0, 0, 40, 40);
                     const pixels = ctx.getImageData(0, 0, 40, 40).data;
                     const buckets = new Map();
                     const luminances = [];
@@ -341,8 +345,16 @@
                     resolve(fallbackArtworkPalette(track));
                 }
             };
-            img.onerror = () => resolve(fallbackArtworkPalette(track));
-            img.src = getThumbUrl(videoId);
+            img.onerror = () => {
+                if (!triedFallback) {
+                    triedFallback = true;
+                    img.src = `https://i.ytimg.com/vi/${encodeURIComponent(videoId)}/mqdefault.jpg?termq_cors=1`;
+                    return;
+                }
+                resolve(fallbackArtworkPalette(track));
+            };
+            const baseUrl = getThumbUrl(videoId);
+            img.src = baseUrl + (baseUrl.includes("?") ? "&" : "?") + "termq_cors=1";
         });
 
         artworkPaletteCache.set(videoId, task);
@@ -366,10 +378,8 @@
             root.style.setProperty("--artwork-color-b", colors[1]);
             root.style.setProperty("--artwork-color-c", colors[2]);
             root.style.setProperty("--artwork-color-d", colors[3] || colors[0]);
-            if (videoId && videoId !== liquidBlobLastVideoId) {
-                liquidBlobLastVideoId = videoId;
-                retargetAllLiquidBlobs();
-            }
+            if (videoId) liquidBlobLastVideoId = videoId;
+            retargetAllLiquidBlobs(colors);
             root.style.setProperty("--ambient-tint-a", colors[0]);
             root.style.setProperty("--ambient-tint-b", colors[1]);
             root.style.setProperty("--ambient-tint-c", colors[2]);
@@ -426,7 +436,8 @@
             : ["rgba(235, 160, 45, .62)", "rgba(168, 108, 245, .52)", "rgba(240, 105, 165, .54)"];
         const colors = mode === "aurora" ? auroraPalette : (palettes[mode] || palettes.aurora);
         const isDesktopMotion = window.matchMedia && window.matchMedia("(hover: hover) and (pointer: fine)").matches && !isIpadDevice && !/Android|iPhone|iPod|Mobile/i.test(navigator.userAgent || "");
-        const count = mode === "aurora" ? (isIpadDevice ? 16 : 38) : mode === "rain" ? (isIpadDevice ? 38 : 105) : mode === "leaves" ? (isIpadDevice ? 14 : 34) : mode === "fire" ? (isIpadDevice ? 22 : 50) : mode === "wind" ? (isIpadDevice ? 10 : 30) : (isIpadDevice ? 16 : 40);
+        const showRichFx = isDesktopMotion || isIpadDevice;
+        const count = mode === "aurora" ? (isIpadDevice ? 28 : 38) : mode === "rain" ? (isIpadDevice ? 68 : 105) : mode === "leaves" ? (isIpadDevice ? 24 : 34) : mode === "fire" ? (isIpadDevice ? 36 : 50) : mode === "wind" ? (isIpadDevice ? 20 : 30) : (isIpadDevice ? 28 : 40);
 
         const seed = () => ({
             x: Math.random() * window.innerWidth,
@@ -457,14 +468,14 @@
             const scrollY = window.scrollY || window.pageYOffset || 0;
             ctx.clearRect(0, 0, w, h);
 
-            if (mode === "fire" && isDesktopMotion) {
+            if (mode === "fire" && showRichFx) {
                 const g = ctx.createLinearGradient(0, h, 0, h * 0.56);
                 g.addColorStop(0, "rgba(255,80,20,.26)");
                 g.addColorStop(0.5, "rgba(255,145,35,.10)");
                 g.addColorStop(1, "rgba(255,95,35,0)");
                 ctx.fillStyle = g;
                 ctx.fillRect(0, h * 0.56, w, h * 0.44);
-                if (isDesktopMotion) {
+                if (showRichFx) {
                     ctx.save(); ctx.strokeStyle = "rgba(255,190,100,.075)"; ctx.lineWidth = 2;
                     for (let heat = 0; heat < 5; heat++) {
                         const y = h * (.58 + heat * .065);
@@ -475,22 +486,22 @@
                     ctx.restore();
                 }
             }
-            if (mode === "wind" && isDesktopMotion) {
+            if (mode === "wind" && showRichFx) {
                 for (let band = 0; band < 9; band++) { const y = h * (.18 + band * .075) + Math.sin(time * .00055 + band) * 24; ctx.beginPath(); ctx.moveTo(-40, y); ctx.quadraticCurveTo(w * .32, y - 65 + Math.sin(time * .0007 + band) * 35, w * .58, y + 8); ctx.quadraticCurveTo(w * .82, y + 75, w + 40, y - 20); ctx.strokeStyle = "rgba(170,215,255,.13)"; ctx.lineWidth = 1.2 + (band % 3) * .5; ctx.stroke(); }
             }
-            if (mode === "rain" && isDesktopMotion) {
+            if (mode === "rain" && showRichFx) {
                 const mist = ctx.createLinearGradient(0, h * .55, 0, h); mist.addColorStop(0, "rgba(120,165,210,0)"); mist.addColorStop(1, "rgba(120,165,210,.10)"); ctx.fillStyle = mist; ctx.fillRect(0, h * .55, w, h * .45);
                 ctx.strokeStyle = "rgba(170,205,235,.24)"; ctx.lineWidth = 1;
                 for (let ripple = 0; ripple < 7; ripple++) { const rx = ((time * .035 + ripple * w / 7) % (w + 80)) - 40; const phase = (time * .0015 + ripple) % 1; ctx.globalAlpha = (1 - phase) * .35; ctx.beginPath(); ctx.ellipse(rx, h - 5, 3 + phase * 22, 1 + phase * 5, 0, 0, Math.PI * 2); ctx.stroke(); } ctx.globalAlpha = 1;
             }
-            if (mode === "aurora" && isDesktopMotion) {
+            if (mode === "aurora" && showRichFx) {
                 ctx.save(); ctx.globalCompositeOperation = "screen";
                 for (let ribbon = 0; ribbon < 3; ribbon++) {
                     ctx.beginPath(); const base = h * (.22 + ribbon * .13);
                     ctx.moveTo(-20, base);
                     for (let x = 0; x <= w + 20; x += 36) ctx.lineTo(x, base + Math.sin(x * .004 + time * .00035 + ribbon) * (30 + ribbon * 10));
                     ctx.strokeStyle = ["rgba(80,220,210,.10)","rgba(160,120,255,.10)","rgba(255,110,190,.08)"][ribbon];
-                    ctx.lineWidth = 24 - ribbon * 4; ctx.shadowBlur = 28; ctx.shadowColor = ctx.strokeStyle; ctx.stroke();
+                    ctx.lineWidth = 24 - ribbon * 4; ctx.shadowBlur = isIpadDevice ? 0 : 28; ctx.shadowColor = isIpadDevice ? "transparent" : ctx.strokeStyle; ctx.stroke();
                 }
                 ctx.restore();
             }
@@ -519,7 +530,7 @@
                 p.y += p.vy * dt;
                 p.rot += p.spin * dt;
                 if (mode === "rain") {
-                    if (isDesktopMotion) p.vy = (270 + p.depth * 190) * (p.depth < .5 ? .78 : 1.18);
+                    if (showRichFx) p.vy = (270 + p.depth * 190) * (p.depth < .5 ? .78 : 1.18);
                     if (p.y > h + 16) { p.y = -16; p.x = Math.random() * (w + 120); }
                 } else if (mode === "wind") {
                     p.x += (24 + Math.sin(time * .001 + p.rot) * 22) * dt; p.y += Math.sin(time * .0014 + p.rot) * 18 * dt;
@@ -567,7 +578,7 @@
                     ctx.quadraticCurveTo(0, p.size * 0.65, -p.size, 0);
                     ctx.fill();
                 } else if (mode === "fire" || mode === "meadow") {
-                    if (mode === "fire" && isDesktopMotion) { ctx.save(); ctx.globalAlpha = p.alpha * .42; ctx.strokeStyle = colors[0]; ctx.lineWidth = p.size * 1.2; ctx.beginPath(); ctx.moveTo(p.trailX - p.x, p.trailY - p.y); ctx.lineTo(0, 0); ctx.stroke(); ctx.restore(); }
+                    if (mode === "fire" && showRichFx) { ctx.save(); ctx.globalAlpha = p.alpha * .42; ctx.strokeStyle = colors[0]; ctx.lineWidth = p.size * 1.2; ctx.beginPath(); ctx.moveTo(p.trailX - p.x, p.trailY - p.y); ctx.lineTo(0, 0); ctx.stroke(); ctx.restore(); }
                     ctx.beginPath();
                     ctx.arc(0, 0, p.size, 0, Math.PI * 2);
                     ctx.fill();
