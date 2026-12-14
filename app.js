@@ -2098,14 +2098,13 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
 
             // แสดงเพลงที่เล่นล่าสุดก่อน โดยประวัติห้องเรียงจากเก่าไปใหม่
             state.history.slice(-30).reverse().forEach(addIfMatch);
-            // เติมผลค้นหาจาก cache เฉพาะกรณีที่ประวัติการเล่นมีไม่ครบ 30 รายการ
-            if (matches.length < 30) {
-                const map = readAllLocalCacheMap();
-                Object.values(map).forEach((entry) => {
-                    if (matches.length >= 30) return;
-                    if (entry && Array.isArray(entry.items)) entry.items.forEach(addIfMatch);
-                });
-            }
+            // เติมเพลงจากคลัง Auto-DJ และแคชในเครื่อง โดยไม่เรียก YouTube API
+            if (typeof autoDjPoolItems !== "undefined" && Array.isArray(autoDjPoolItems)) autoDjPoolItems.forEach(addIfMatch);
+            const map = readAllLocalCacheMap();
+            Object.values(map).forEach((entry) => {
+                if (matches.length >= 30) return;
+                if (entry && Array.isArray(entry.items)) entry.items.forEach(addIfMatch);
+            });
             return matches.slice(0, 30);
         }
         async function readSharedSearchCache(queryKey, ttlMs = SHARED_CACHE_TTL_MS) {
@@ -2124,7 +2123,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         async function writeSharedSearchCache(queryKey, items) {
             if (!db || !Array.isArray(items) || !items.length) return;
             try {
-                await set(ref(db, `room/searchCache/${queryKey}`), {
+                await set(ref(db, `room/searchCacheV2/${queryKey}`), {
                     ts: getServerNow(),
                     items
                 });
@@ -4882,6 +4881,14 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             }
         }
 
+        function formatCompactViewCount(value) {
+            const count = Number(value) || 0;
+            if (count >= 1e9) return (count / 1e9).toFixed(count >= 1e10 ? 0 : 1).replace(/\\.0$/, "") + "B";
+            if (count >= 1e6) return (count / 1e6).toFixed(count >= 1e7 ? 0 : 1).replace(/\\.0$/, "") + "M";
+            if (count >= 1e3) return (count / 1e3).toFixed(count >= 1e4 ? 0 : 1).replace(/\\.0$/, "") + "K";
+            return String(count);
+        }
+
         function renderSearchItems(items, canAdd) {
             currentSearchItems = items || [];
             selectedSearchIndex = -1;
@@ -4895,13 +4902,16 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
 
             const frag = document.createDocumentFragment();
             currentSearchItems.forEach((item, idx) => {
+                const duration = Number(item.durationSec) > 0 ? Math.floor(item.durationSec / 60) + ":" + String(Math.floor(item.durationSec % 60)).padStart(2, "0") : "";
+                const views = Number(item.viewCount) > 0 ? formatCompactViewCount(item.viewCount) + " วิว" : "";
+                const meta = [item.channel || "", duration, views].filter(Boolean).join(" • ");
                 const li = document.createElement("li");
                 li.className = "search-row";
                 li.innerHTML = `
           <div class="search-thumb"><img src="${getThumbUrl(item.videoId)}" data-video-id="${item.videoId}" alt="${escapeHtml(item.title)}" decoding="async"></div>
           <div class="search-info">
             <p class="search-title">${escapeHtml(item.title)}</p>
-            <p class="search-meta">${escapeHtml(item.channel)}</p>
+            <p class="search-meta">${escapeHtml(meta)}</p>
           </div>
           <button type="button" class="btn btn-primary btn-queue-sm" title="${canAdd ? "เพิ่มเพลงเข้าคิว" : "ตรวจสอบโควตาเมื่อกด"}">+ ต่อคิว</button>
         `;
@@ -4918,11 +4928,13 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         }
 
         elSearchInput.addEventListener("focus", () => {
+            searchKeyboardNavActive = false;
             if (!state.currentUser) { openNameModal(false); return; }
             elSearchPopover.hidden = false;
             previewFreeSearch(elSearchInput.value);
         });
         elSearchInput.addEventListener("input", () => {
+            searchKeyboardNavActive = false;
             elSearchPopover.hidden = false;
             previewFreeSearch(elSearchInput.value);
         });
@@ -4930,6 +4942,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             if (e.key === "ArrowDown") {
                 if (currentSearchItems.length > 0) {
                     e.preventDefault();
+                    searchKeyboardNavActive = true;
                     elSearchPopover.hidden = false;
                     selectedSearchIndex = (selectedSearchIndex + 1) % currentSearchItems.length;
                     updateSearchHighlight();
@@ -4939,6 +4952,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             if (e.key === "ArrowUp") {
                 if (currentSearchItems.length > 0) {
                     e.preventDefault();
+                    searchKeyboardNavActive = true;
                     elSearchPopover.hidden = false;
                     selectedSearchIndex = selectedSearchIndex <= 0 ? currentSearchItems.length - 1 : selectedSearchIndex - 1;
                     updateSearchHighlight();
@@ -4947,11 +4961,12 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             }
             if (e.key === "Enter") {
                 e.preventDefault();
-                if (!elSearchPopover.hidden && selectedSearchIndex >= 0 && selectedSearchIndex < currentSearchItems.length) {
+                if (searchKeyboardNavActive && selectedSearchIndex >= 0 && selectedSearchIndex < currentSearchItems.length) {
                     selectAndEnqueueSearchItem(currentSearchItems[selectedSearchIndex], elSearchResults.querySelectorAll(".search-row")[selectedSearchIndex]?.querySelector("button"));
                 } else {
                     performFullYouTubeSearch(elSearchInput.value);
                 }
+                searchKeyboardNavActive = false;
                 return;
             }
             if (e.key === "Escape") {
