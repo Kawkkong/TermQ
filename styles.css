@@ -6008,7 +6008,51 @@ html,body{background-color:var(--bg-mid)!important}
 :root[data-perf="normal"] .glass,:root[data-perf="normal"] .now-playing-card,:root[data-perf="normal"] .queue-panel,:root[data-perf="normal"] .chat-panel,:root[data-perf="normal"] .yt-search-box,:root[data-perf="normal"] .search-popover,:root[data-perf="normal"] .modal-sheet,:root[data-perf="normal"] .autodj-pool-sheet{background:rgba(255,255,255,.54)!important;border:1px solid rgba(255,255,255,.72)!important;box-shadow:0 12px 32px rgba(95,75,160,.10),inset 0 1px 0 rgba(255,255,255,.85)!important;-webkit-backdrop-filter:blur(18px) saturate(165%)!important;backdrop-filter:blur(18px) saturate(165%)!important}
 :root[data-theme="dark"][data-perf="normal"] .glass,:root[data-theme="dark"][data-perf="normal"] .now-playing-card,:root[data-theme="dark"][data-perf="normal"] .queue-panel,:root[data-theme="dark"][data-perf="normal"] .chat-panel,:root[data-theme="dark"][data-perf="normal"] .yt-search-box,:root[data-theme="dark"][data-perf="normal"] .search-popover,:root[data-theme="dark"][data-perf="normal"] .modal-sheet,:root[data-theme="dark"][data-perf="normal"] .autodj-pool-sheet{background:rgba(22,18,40,.58)!important;border:1px solid rgba(255,255,255,.16)!important;box-shadow:0 14px 36px rgba(0,0,0,.36),inset 0 1px 0 rgba(255,255,255,.12)!important}
 :root.is-ipad[data-perf="normal"] .glass,:root.is-ipad[data-perf="normal"] .now-playing-card,:root.is-ipad[data-perf="normal"] .queue-panel,:root.is-ipad[data-perf="normal"] .chat-panel,:root.is-ipad[data-perf="normal"] .yt-search-box,:root.is-ipad[data-perf="normal"] .search-popover,:root.is-ipad[data-perf="normal"] .modal-sheet,:root.is-ipad[data-perf="normal"] .autodj-pool-sheet{-webkit-backdrop-filter:blur(10px) saturate(145%)!important;backdrop-filter:blur(10px) saturate(145%)!important}
-/* Android Skia: no backdrop-filter on card surfaces. */
-:root.is-android .glass,:root.is-android .now-playing-card,:root.is-android .queue-panel,:root.is-android .chat-panel,:root.is-android .yt-search-box,:root.is-android .search-popover,:root.is-android .modal-sheet,:root.is-android .autodj-pool-sheet,:root.is-android .status-pill,:root.is-android .queue-item,:root.is-android .search-item,:root.is-android .autodj-pool-item,:root.is-android .chat-message,:root.is-android .chat-attachment-preview{-webkit-backdrop-filter:none!important;backdrop-filter:none!important;background:rgba(255,255,255,.72)!important;box-shadow:0 10px 28px rgba(80,65,130,.10),inset 0 1px 0 rgba(255,255,255,.8)!important}
-:root.is-android[data-theme="dark"] .glass,:root.is-android[data-theme="dark"] .now-playing-card,:root.is-android[data-theme="dark"] .queue-panel,:root.is-android[data-theme="dark"] .chat-panel,:root.is-android[data-theme="dark"] .yt-search-box,:root.is-android[data-theme="dark"] .search-popover,:root.is-android[data-theme="dark"] .modal-sheet,:root.is-android[data-theme="dark"] .autodj-pool-sheet,:root.is-android[data-theme="dark"] .status-pill,:root.is-android[data-theme="dark"] .queue-item,:root.is-android[data-theme="dark"] .search-item,:root.is-android[data-theme="dark"] .autodj-pool-item,:root.is-android[data-theme="dark"] .chat-message,:root.is-android[data-theme="dark"] .chat-attachment-preview{background:rgba(22,18,40,.76)!important;border-color:rgba(255,255,255,.16)!important;box-shadow:0 12px 30px rgba(0,0,0,.28),inset 0 1px 0 rgba(255,255,255,.8)!important}
-:root[data-perf="battery"] .termq-liquid-fx,:root[data-perf="battery"] .termq-liquid-fx::before,:root[data-perf="battery"] .termq-liquid-fx::after{display:none!important;animation:none!important;filter:none!important}
+/* TermQ v26: Android iOS-like frosted glass with compositor-safe motion */
+:root.is-android .termq-liquid-fx {
+    inset: -24% !important; opacity: .92 !important; filter: none !important;
+    mix-blend-mode: normal !important; animation: termqAndroidFrostV26 12s ease-in-out infinite alternate !important;
+    will-change: transform !important;
+}
+:root.is-android .termq-liquid-fx::before { display: none !important; animation: none !important; }
+:root.is-android .termq-liquid-fx::after {
+    display: block !important; position: absolute !important; inset: -24% !important;
+    opacity: .55 !important; animation: none !important; transform: none !important; mix-blend-mode: normal !important;
+}
+@keyframes termqAndroidFrostV26 {
+    0% { transform: scale(1.08); }
+    100% { transform: scale(1.15); }
+}
+:root.is-android[data-perf="normal"] :where(
+    .glass, .now-playing-card, .queue-panel, .chat-panel, .yt-header,
+    .yt-search-box, #search-sticky .yt-search-box, .search-popover, .modal-sheet, .autodj-pool-sheet
+) {
+    background: rgba(255, 255, 255, .64) !important;
+    border: 1px solid rgba(255, 255, 255, .78) !important;
+    box-shadow: 0 10px 28px rgba(95, 75, 160, .10), inset 0 1px 0 rgba(255, 255, 255, .86) !important;
+    -webkit-backdrop-filter: blur(8px) saturate(140%) !important;
+    backdrop-filter: blur(8px) saturate(140%) !important;
+}
+:root.is-android[data-theme="dark"][data-perf="normal"] :where(
+    .glass, .now-playing-card, .queue-panel, .chat-panel, .yt-header,
+    .yt-search-box, #search-sticky .yt-search-box, .search-popover, .modal-sheet, .autodj-pool-sheet
+) {
+    background: rgba(22, 18, 40, .66) !important;
+    border: 1px solid rgba(255, 255, 255, .15) !important;
+    box-shadow: 0 12px 30px rgba(0, 0, 0, .32), inset 0 1px 0 rgba(255, 255, 255, .12) !important;
+}
+:root.is-android[data-perf="battery"] .termq-liquid-fx,
+:root.is-android[data-perf="battery"] .termq-liquid-fx::before,
+:root.is-android[data-perf="battery"] .termq-liquid-fx::after {
+    display: none !important; animation: none !important; filter: none !important;
+}
+:root.is-android[data-perf="battery"] :where(
+    .glass, .now-playing-card, .queue-panel, .chat-panel, .yt-header,
+    .yt-search-box, #search-sticky .yt-search-box, .search-popover, .modal-sheet, .autodj-pool-sheet
+) {
+    -webkit-backdrop-filter: none !important; backdrop-filter: none !important; background: #fff !important;
+}
+:root.is-android[data-theme="dark"][data-perf="battery"] :where(
+    .glass, .now-playing-card, .queue-panel, .chat-panel, .yt-header,
+    .yt-search-box, #search-sticky .yt-search-box, .search-popover, .modal-sheet, .autodj-pool-sheet
+) { background: #161228 !important; }
