@@ -232,6 +232,26 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         let autoDjPreselectPromise = null;
         let autoDjPreselectedForInstanceId = null;
 
+        const ANDROID_AUDIO_LEAD_SEC = 0;
+        let syncTimerId = null;
+        let lockedStreakCount = 0;
+        let lastSyncDotMode = "";
+        let lastSyncTitleMsBucket = -1;
+        let driftSamples = [];
+        let pendingSeekCheck = null;
+        let adaptiveSeekCheckTimer = null;
+        let initialPrecisionSeekInstanceId = null;
+        let lastHardSeekAt = 0;
+        let lastMicroBurstAt = 0;
+        let burstActiveUntil = 0;
+        let burstRestoreTimer = null;
+        let postPlayLockTimer = null;
+        let adaptiveSeekLeadSec = isAndroidDevice ? 0.22 : (IS_IOS_DEVICE ? 0.30 : 0.20);
+        let currentChatDateKey = "";
+        let unsubscribeChatListener = null;
+        let unreadChatCount = 0;
+        let cooldownTimerId = null;
+
         function stopSyncLoop() {
             if (syncTimerId !== null) {
                 clearTimeout(syncTimerId);
@@ -3233,9 +3253,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 const errorSec = observedSec - expectedSec;
                 if (Number.isFinite(errorSec) && Math.abs(errorSec) <= 2.5) {
                     // Behind the shared clock => increase the lead; ahead => reduce it.
-                    const learnedLead = Math.min(0.72, Math.max(0.08, pending.leadUsedSec - errorSec * 0.32));
-                    adaptiveSeekLeadSec = Math.min(0.72, Math.max(0.08,
-                        adaptiveSeekLeadSec * 0.65 + learnedLead * 0.35));
+                    const learnedLead = Math.min(0.55, Math.max(0.04, pending.leadUsedSec - errorSec * 0.32));
+                    adaptiveSeekLeadSec = Math.min(0.55, Math.max(0.04, adaptiveSeekLeadSec * 0.65 + learnedLead * 0.35));
                 }
                 pendingSeekCheck = null;
             }, 420);
@@ -3262,7 +3281,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             // Lead compensation is reserved for routine adaptive corrections; applying it to
             // a forced recovery makes the verification readout look permanently out of sync.
             const lead = compensateLead && track && track.isPlaying
-                ? Math.min(0.72, Math.max(0.08, adaptiveSeekLeadSec)) : 0;
+                ? Math.min(0.55, Math.max(0.04, adaptiveSeekLeadSec)) : 0;
             const seekPos = Math.max(0, Number(targetSec) + lead);
             pendingSeekCheck = lead > 0 ? {
                 issuedAtPerf: nowPerf,
@@ -3624,7 +3643,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 return true;
             }
 
-            let lead = clamp(Number(adaptiveSeekLeadSec) || (isAndroidDevice ? 0.50 : 0.18), 0.04, 0.85);
+            let lead = clamp(Number(adaptiveSeekLeadSec) || (isAndroidDevice ? 0.22 : 0.18), 0.04, 0.55);
             let greenStreak = 0;
             let finalDrift = Infinity;
             for (let attempt = 0; attempt < Math.max(1, maxAttempts); attempt++) {
@@ -3669,7 +3688,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     greenStreak = 0;
                 } else {
                     greenStreak = 0;
-                    lead = clamp(lead - drift, 0.04, 0.85);
+                    lead = clamp(lead - drift, 0.04, 0.55);
                     adaptiveSeekLeadSec = lead;
                     if (isDesktopDevice && finalDrift <= 0.55 && attempt < maxAttempts - 1) {
                         try { ytPlayer.setPlaybackRate?.(drift < 0 ? 1.12 : 0.88); } catch { }
@@ -4013,7 +4032,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                         }
 
                         if (!state.nowPlaying) return;
-if (event.data === window.YT.PlayerState.PAUSED) 
+
                         if (event.data === window.YT.PlayerState.CUED
                             || event.data === window.YT.PlayerState.UNSTARTED
                             || event.data === window.YT.PlayerState.PAUSED) {
