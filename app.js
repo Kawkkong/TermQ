@@ -4984,7 +4984,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             const q = queryText.trim();
             elSearchClearBtn.hidden = !q;
             elCacheBadge.hidden = true;
-            if (elCacheRefreshBtn) elCacheRefreshBtn.hidden = true;
+            if (elCacheRefreshBtn) elCacheRefreshBtn.hidden = q.length < 2 || Boolean(extractYouTubeId(q));
             searchKeyboardNavActive = false;
             selectedSearchIndex = -1;
 
@@ -5033,6 +5033,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             elSearchPopover.hidden = false;
             elSearchClearBtn.hidden = !q;
             elCacheBadge.hidden = true;
+            if (elCacheRefreshBtn) elCacheRefreshBtn.hidden = q.length < 2 || Boolean(extractYouTubeId(q));
+            if (forceRefresh) state.apiQuotaExhausted = false;
             selectedSearchIndex = -1;
             const check = canUserAddSong();
             elSearchQuotaError.hidden = check.ok;
@@ -5057,7 +5059,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 }
                 const qKey = safeKey(q);
                 const localHit = forceRefresh ? null : readLocalSearchCache(qKey);
-                if (Array.isArray(localHit) && localHit.length > 0) {
+                const localCacheIsStale = Array.isArray(localHit) && localHit.length > 0 && localHit.length < 5;
+                if (Array.isArray(localHit) && localHit.length >= 5) {
                     if (!isCurrent()) return;
                     absorbTracksIntoAutoDjPool(localHit.slice(0, 10)).catch(() => {});
                     elCacheBadge.hidden = true;
@@ -5066,9 +5069,9 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     else { elCatalogLabel.textContent = `ผลการค้นหาจากแคชในเครื่อง (${localHit.length})`; renderSearchItems(localHit, check.ok); }
                     return;
                 }
-                const sharedHit = forceRefresh ? null : await readSharedSearchCache(qKey);
+                const sharedHit = forceRefresh || localCacheIsStale ? null : await readSharedSearchCache(qKey);
                 if (!isCurrent()) return;
-                if (Array.isArray(sharedHit) && sharedHit.length > 0) {
+                if (Array.isArray(sharedHit) && sharedHit.length >= 5) {
                     writeLocalSearchCache(qKey, sharedHit);
                     absorbTracksIntoAutoDjPool(sharedHit.slice(0, 10)).catch(() => {});
                     elCacheBadge.hidden = true;
@@ -5080,6 +5083,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 const showLocalFallback = () => {
                     const fallback = searchLocalSuggestions(q);
                     if (fallback.length) {
+                        if (elCacheRefreshBtn) elCacheRefreshBtn.hidden = q.length < 2 || Boolean(extractYouTubeId(q));
                         elCatalogLabel.textContent = `ผลการค้นหาจากประวัติ/คลังเพลง (${fallback.length})`;
                         elCacheBadge.hidden = true;
                         renderSearchItems(fallback, check.ok);
@@ -5092,7 +5096,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     else if (!showLocalFallback()) showStatus("โควตาค้นหา YouTube วันนี้เต็มแล้ว — วางลิงก์ YouTube ในช่องค้นหาได้โดยตรง");
                     return;
                 }
-                const items = await callYouTubeSearchApi(q, 30, { forAutoDj: false, signal: controller.signal });
+                const items = await callYouTubeSearchApi(q, 25, { forAutoDj: false, signal: controller.signal });
                 if (!isCurrent()) return;
                 if (!Array.isArray(items) || !items.length) {
                     if (forceRefresh) {
