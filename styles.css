@@ -6154,6 +6154,11 @@ html,body{background-color:var(--bg-mid)!important}
 
 
 /* TermQ v35: legacy-layer reset + soft-edged independent color blobs */
+:root.is-ipad .bg-backdrop {
+    height: 100lvh !important;
+    backface-visibility: hidden !important;
+    -webkit-backface-visibility: hidden !important;
+}
 :root[data-perf="normal"] .termq-liquid-fx,
 :root.is-ipad[data-perf="normal"] .termq-liquid-fx,
 :root.is-android[data-perf="normal"] .termq-liquid-fx {
@@ -6178,7 +6183,8 @@ html,body{background-color:var(--bg-mid)!important}
 :root.is-android[data-perf="normal"] .termq-liquid-fx .termq-color-blob {
     position: absolute !important; top: -45vmax !important; left: -45vmax !important;
     width: 90vmax !important; height: 90vmax !important; border-radius: 50% !important;
-    pointer-events: none !important; filter: saturate(1.25) !important; -webkit-filter: saturate(1.25) !important;
+    pointer-events: none !important; filter: none !important; -webkit-filter: none !important;
+    backface-visibility: hidden !important; -webkit-backface-visibility: hidden !important;
     mix-blend-mode: normal !important; will-change: transform !important;
     transition: transform 6.8s cubic-bezier(0.37, 0, 0.63, 1) !important;
 }
