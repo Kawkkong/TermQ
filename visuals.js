@@ -358,7 +358,7 @@
 
     function updateAmbientFxMode(track, profile, state, allowAmbientCanvas, isIpadDevice = false) {
         const root = document.documentElement;
-        const active = Boolean((isDesktopDevice || isTabletDevice) && state.perfMode === "normal" && track && track.isPlaying && !isFullscreenActive());
+        const active = Boolean(allowAmbientCanvas && state.perfMode === "normal" && track && track.isPlaying && !isFullscreenActive());
         const genre = String((profile && profile.genre) || "").toLowerCase();
         const title = String((track && track.title) || "").toLowerCase();
         let mode = "aurora";
