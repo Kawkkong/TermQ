@@ -8,7 +8,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         const MIN_AUTODJ_DURATION_SEC = 75; // กันคลิป YouTube Shorts (<= 60-74 วิ)
         const MIN_SEARCH_DURATION_SEC = 65; // กรองคลิป Short ออกจากการค้นหาด้วย
         const MAX_AUTODJ_DURATION_SEC = 7 * 60; // ไม่สุ่มเพลงที่ยาวเกิน 7 นาที (420 วินาที)
-        const LOCAL_CACHE_KEY = "termq_yt_search_cache_v4";
+        const LOCAL_CACHE_KEY = "termq_yt_search_cache_v5";
         const LOCAL_CACHE_TTL_MS = 14 * 24 * 60 * 60 * 1000;
         const SHARED_CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
         const AUTODJ_CACHE_TTL_MS = 6 * 60 * 60 * 1000; // รีเฟรชคลัง Auto-DJ ทุก 6 ชม. ไม่ซ้ำวน
@@ -2209,6 +2209,28 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             return map;
         }
 
+        function scoreYouTubeSearchItem(item, query) {
+            const title = String(item?.title || "").toLocaleLowerCase("th-TH").trim();
+            const channel = String(item?.channel || "").toLocaleLowerCase("th-TH").trim();
+            const queryText = String(query || "").toLocaleLowerCase("th-TH").trim();
+            const compact = value => value.replace(/[\[\](){}【】「」『』]/g, " ").replace(/[|_–—-]/g, " ").replace(/\s+/g, " ").trim();
+            const cleanTitle = compact(title);
+            const cleanQuery = compact(queryText);
+            const thaiText = /[\u0E00-\u0E7F]/.test(title + " " + channel);
+            const thaiChannels = /genierock|gmm|what the duck|what theduck|smallroom|loveis|boxx music|genelab|spicydisc|muzik move|wayfer|high cloud|yupp|grammy|big ass|bodyslam|potato|three man down|tilly birds|cocktail|paper planes|bowkylion|jeff satur|ink waruntorn|silly fools|loso|tattoo colour|nont tanont|illslick|p9d/i;
+            const negative = /reaction|รีแอค|reacts?|tutorial|how to play|สอนเล่น|trailer|ตัวอย่างหนัง|podcast|1\s*hour|10\s*hours?|full album|รวมเพลง|non.?stop|cover|คัฟเวอร์/i;
+            let score = 0;
+            if (thaiText || thaiChannels.test(channel) || thaiChannels.test(title)) score += 35;
+            if (/official\s*(music\s*)?(video|mv|audio)|lyric\s*video|lyrics?\s*video|-\s*topic\b|vevo\b/i.test(title + " " + channel)) score += 20;
+            if (cleanQuery && (cleanTitle === cleanQuery || cleanTitle.startsWith(cleanQuery))) score += 25;
+            const videoId = String(item?.videoId || "");
+            if (videoId && (state.history || []).some(entry => entry?.videoId === videoId)) score += 15;
+            if (videoId && typeof autoDjPoolItems !== "undefined" && Array.isArray(autoDjPoolItems)
+                && autoDjPoolItems.some(entry => entry?.videoId === videoId)) score += 15;
+            if (negative.test(title) && !/official\s*(music\s*)?(video|audio)|official\s*cover/i.test(title)) score -= 35;
+            return score;
+        }
+
         async function callYouTubeSearchApi(q, maxResults = 10, options = {}) {
             if (state.apiQuotaExhausted) return null;
             const ytKey = (window.TERMQ_YOUTUBE_API_KEY || "").trim();
@@ -2217,7 +2239,9 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             const forAutoDj = Boolean(options.forAutoDj);
             const minDur = forAutoDj ? MIN_AUTODJ_DURATION_SEC : MIN_SEARCH_DURATION_SEC;
 
-            let url = `https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&videoEmbeddable=true&maxResults=${maxResults}&q=${encodeURIComponent(q)}&key=${encodeURIComponent(ytKey)}`;
+            const requestedMaxResults = forAutoDj ? maxResults : 15;
+            let url = `https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&videoEmbeddable=true&maxResults=${requestedMaxResults}&q=${encodeURIComponent(q)}&key=${encodeURIComponent(ytKey)}`;
+            if (!forAutoDj) url += "&regionCode=TH&relevanceLanguage=th";
             if (forAutoDj) {
                 // ไม่บังคับ videoCategoryId=10 เพราะมิวสิกวิดีโอจำนวนมากถูกจัดหมวดไม่ตรง
                 if (options.lang === "th") url += `&regionCode=TH`;
@@ -2283,6 +2307,13 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                         if (forAutoDj && LONG_TRACK_TITLE_RE.test(it.title || "")) return false;
                         return true;
                     });
+            }
+            if (!forAutoDj && items.length) {
+                items = items
+                    .map((item, index) => ({ item, index, score: scoreYouTubeSearchItem(item, q) }))
+                    .sort((left, right) => right.score - left.score || left.index - right.index)
+                    .slice(0, 12)
+                    .map(entry => entry.item);
             }
             return items;
         }
@@ -3842,6 +3873,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
 
             const ownerMode = isCurrentTrackOwner(track);
             const startSec = Math.max(0, getTargetPlaybackSec(track));
+            const initialStart = startSec < 3.0 ? 0 : Math.max(0, Math.floor(startSec));
             
 
             // หากเป็นเพลงเดิมที่กำลังเล่นอยู่ ให้แค่ซิงก์เวลา
@@ -3868,7 +3900,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 }
                 const loadOpts = {
                     videoId: track.videoId,
-                    startSeconds: 0
+                    startSeconds: startSec < 3.0 ? 0 : startSec
                 };
                 if (state.videoQuality && state.videoQuality !== "default") {
                     loadOpts.suggestedQuality = state.videoQuality;
@@ -3917,7 +3949,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 autoplay: track.isPlaying ? 1 : 0,
                 controls: 0, // ซ่อน YouTube controls ใช้แถบควบคุมของ TermQ เท่านั้น
                 disablekb: 1, // ปิดคีย์ลัดใน iframe เพื่อไม่ให้ชนกับคีย์ลัดไร้เมาส์ของเว็บ
-                start: 0,
+                start: initialStart,
                 rel: 0,
                 modestbranding: 1,
                 playsinline: 1,
@@ -3958,7 +3990,9 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
 
                         if (!isCurrentTrackOwner(latest)) {
                             if (state.isMuted || state.volume <= 0) { try { ytPlayer.mute(); } catch { } }
-                            applyViewerSync(true);
+                            const currentSec = Number(ytPlayer.getCurrentTime()) || 0;
+                            const targetSec = getTargetPlaybackSec(latest);
+                            if (Math.abs(currentSec - targetSec) > 1.2) applyViewerSync(true);
                         } else if (latest && latest.isPlaying) {
                             listenerPlaybackEnabled = true;
                             try { ytPlayer.playVideo(); } catch { }
@@ -4777,7 +4811,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     if (!showLocalFallback()) showStatus("โควตาค้นหา YouTube วันนี้เต็มแล้ว — วางลิงก์ YouTube ในช่องค้นหาได้โดยตรง");
                     return;
                 }
-                const items = await callYouTubeSearchApi(q, 10, { forAutoDj: false, signal: controller.signal });
+                const items = await callYouTubeSearchApi(q, 15, { forAutoDj: false, signal: controller.signal });
                 if (!isCurrent()) return;
                 if (!Array.isArray(items) || !items.length) {
                     if (!showLocalFallback()) showStatus(items === null && state.apiQuotaExhausted ? "โควตาค้นหา YouTube วันนี้เต็มแล้ว" : (items === null ? "ค้นหาเพลงไม่สำเร็จ ลองอีกครั้ง" : "ไม่พบเพลงที่ตรงกับคำค้นหา"));
@@ -5323,6 +5357,9 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
 
             const fbApp = initializeApp(cfg);
             db = getDatabase(fbApp);
+
+            // Pre-warm the Auto-DJ pool in the background; do not block page startup.
+            loadPopularAutoDjSongPool().catch(() => {});
 
             onValue(ref(db, ".info/serverTimeOffset"), (snap) => {
                 updateServerClockOffset(snap.val());
