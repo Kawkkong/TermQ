@@ -254,7 +254,7 @@
                         if (saturation <= 0.14) lowSaturationCount++;
                         luminances.push(0.2126 * r + 0.7152 * g + 0.0722 * b);
 
-                        if (max < 34 || saturation < 0.12) continue;
+                        if (max < 15) continue;
                         const rr = Math.round(r / 24) * 24;
                         const gg = Math.round(g / 24) * 24;
                         const bb = Math.round(b / 24) * 24;
@@ -266,23 +266,30 @@
                     }
 
                     const isMonochrome = sampleCount > 0
-                        && lowSaturationCount / sampleCount >= 0.88
-                        && saturationTotal / sampleCount <= 0.10;
+                        && (lowSaturationCount / sampleCount >= 0.70 || saturationTotal / sampleCount <= 0.15);
                     if (isMonochrome && luminances.length) {
-                        // Keep grayscale artwork strictly monochrome: deep black, clean white, and two strong gray tones.
-                        resolve([
-                            "rgb(8 8 8)",
-                            "rgb(248 248 248)",
-                            "rgb(38 38 38)",
-                            "rgb(218 218 218)"
-                        ]);
+                        const sortedLuma = [...luminances].sort((x, y) => x - y);
+                        const at = (p) => sortedLuma[Math.min(sortedLuma.length - 1, Math.floor((sortedLuma.length - 1) * p))];
+                        const gray = (value) => {
+                            const n = Math.max(8, Math.min(248, Math.round(value)));
+                            return `rgb(${n} ${n} ${n})`;
+                        };
+                        const low = at(0.18), mid = at(0.52), high = at(0.88);
+                        const accentBucket = [...buckets.values()].sort((x, y) => y.vivid - x.vivid)[0];
+                        let accent = null;
+                        if (accentBucket && accentBucket.count >= Math.max(3, sampleCount * 0.015)) {
+                            const ar = Math.round(accentBucket.r / accentBucket.count), ag = Math.round(accentBucket.g / accentBucket.count), ab = Math.round(accentBucket.b / accentBucket.count);
+                            const amax = Math.max(ar, ag, ab), amin = Math.min(ar, ag, ab);
+                            if ((amax ? (amax - amin) / amax : 0) <= 0.28) accent = `rgb(${ar} ${ag} ${ab})`;
+                        }
+                        resolve([gray(low * 0.72), gray(mid), gray(high), accent || gray((mid + high) / 2)]);
                         return;
                     }
 
                     // Favor colors that are both common in the artwork and reasonably vivid.
                     const ranked = [...buckets.values()].sort((a, b) =>
-                        (b.count * (0.72 + b.vivid / b.count * 0.28)) -
-                        (a.count * (0.72 + a.vivid / a.count * 0.28))
+                        (b.count * (0.85 + (b.vivid / b.count) * 0.15)) -
+                        (a.count * (0.85 + (a.vivid / a.count) * 0.15))
                     );
                     const selected = [];
                     for (const item of ranked) {
@@ -322,23 +329,15 @@
                     const primary = rgbToHsl(selected[0]);
                     const enriched = selected.slice(0, 4).map(color => {
                         const [h, saturation, lightness] = rgbToHsl(color);
-                        return hslToRgb([h, Math.min(0.96, Math.max(0.68, saturation * 1.45)), Math.max(0.24, Math.min(0.76, lightness))]);
+                        return hslToRgb([h, Math.min(0.84, saturation * 1.12), Math.max(0.12, Math.min(0.88, lightness))]);
                     });
-                    const usedHues = enriched.map(color => rgbToHsl(color)[0]);
-                    for (const offset of [35, -35, 70, 180]) {
-                        if (enriched.length >= 4) break;
-                        const hue = (primary[0] + offset + 360) % 360;
-                        if (usedHues.some(existing => Math.min(Math.abs(existing - hue), 360 - Math.abs(existing - hue)) < 22)) continue;
-                        enriched.push(hslToRgb([hue, Math.min(0.94, Math.max(0.72, primary[1] * 1.3)), Math.max(0.38, Math.min(0.66, primary[2]))]));
-                        usedHues.push(hue);
-                    }
-                    while (enriched.length < 3) {
-                        const hue = (primary[0] + (enriched.length === 1 ? 35 : -35) + 360) % 360;
-                        enriched.push(hslToRgb([hue, 0.86, 0.54]));
-                    }
+                    let variantIndex = 0;
                     while (enriched.length < 4) {
-                        const [h, saturation, lightness] = rgbToHsl(enriched[enriched.length - 1]);
-                        enriched.push(hslToRgb([(h + 35) % 360, Math.max(0.82, saturation), lightness]));
+                        const [baseHue, baseSat, baseLight] = rgbToHsl(enriched[0]);
+                        const lightOffset = variantIndex % 2 === 0 ? -0.12 : 0.12;
+                        const hueOffset = variantIndex % 2 === 0 ? -10 : 10;
+                        enriched.push(hslToRgb([(baseHue + hueOffset + 360) % 360, Math.min(0.84, baseSat), Math.max(0.10, Math.min(0.90, baseLight + lightOffset))]));
+                        variantIndex++;
                     }
                     resolve(enriched.map(([r, g, b]) => `rgb(${r} ${g} ${b})`));
                 } catch {
@@ -428,26 +427,26 @@
             leaves: ["rgba(225,105,40,.78)", "rgba(245,180,60,.74)"],
             rain: ["rgba(95,165,255,.62)", "rgba(170,210,255,.46)"],
             meadow: ["rgba(65,215,125,.72)", "rgba(255,225,105,.84)"],
-            aurora: ["rgba(255,80,170,.24)", "rgba(0,210,255,.22)"]
+            aurora: ["rgba(255,80,170,.24)", "rgba(0,210,255,.22)"], bubbles: ["rgba(90,190,245,.72)", "rgba(205,155,255,.68)", "rgba(255,165,205,.66)"]
         };
         const isDarkTheme = document.documentElement.getAttribute("data-theme") === "dark";
         const auroraPalette = isDarkTheme
             ? ["rgba(255,220,160,.82)", "rgba(255,190,210,.78)", "rgba(160,220,255,.78)", "rgba(255,240,210,.68)"]
             : ["rgba(235, 160, 45, .62)", "rgba(168, 108, 245, .52)", "rgba(240, 105, 165, .54)"];
-        const colors = mode === "aurora" ? auroraPalette : (palettes[mode] || palettes.aurora);
+        const colors = mode === "aurora" ? auroraPalette : (palettes[mode] || palettes.bubbles);
         const isDesktopMotion = window.matchMedia && window.matchMedia("(hover: hover) and (pointer: fine)").matches && !isIpadDevice && !/Android|iPhone|iPod|Mobile/i.test(navigator.userAgent || "");
         const showRichFx = isDesktopMotion || isIpadDevice;
-        const count = mode === "aurora" ? (isIpadDevice ? 28 : 38) : mode === "rain" ? (isIpadDevice ? 68 : 105) : mode === "leaves" ? (isIpadDevice ? 24 : 34) : mode === "fire" ? (isIpadDevice ? 36 : 50) : mode === "wind" ? (isIpadDevice ? 20 : 30) : (isIpadDevice ? 28 : 40);
+        const count = mode === "aurora" ? (isIpadDevice ? 28 : 38) : mode === "rain" ? (isIpadDevice ? 68 : 105) : mode === "leaves" ? (isIpadDevice ? 24 : 34) : mode === "fire" ? (isIpadDevice ? 36 : 50) : mode === "wind" ? (isIpadDevice ? 20 : 30) : mode === "bubbles" ? (isIpadDevice ? 30 : 42) : (isIpadDevice ? 28 : 40);
 
         const seed = () => ({
             x: Math.random() * window.innerWidth,
             y: Math.random() * window.innerHeight,
             vx: mode === "rain" ? -42 : mode === "leaves" ? (Math.random() - 0.3) * 30 : mode === "aurora" ? (Math.random() - 0.5) * 10 : (Math.random() - 0.5) * 22,
-            vy: mode === "rain" ? 270 + Math.random() * 170 : mode === "leaves" ? 32 + Math.random() * 42 : mode === "fire" ? -(42 + Math.random() * 78) : mode === "aurora" ? (Math.random() - 0.5) * 8 : -(12 + Math.random() * 22),
-            size: mode === "leaves" ? 7 + Math.random() * 7 : mode === "aurora" ? 1.4 + Math.random() * 1.8 : mode === "fire" ? 2 + Math.random() * 3.5 : 2 + Math.random() * 3,
+            vy: mode === "rain" ? 270 + Math.random() * 170 : mode === "bubbles" ? -(10 + Math.random() * 18) : mode === "leaves" ? 32 + Math.random() * 42 : mode === "fire" ? -(42 + Math.random() * 78) : mode === "aurora" ? (Math.random() - 0.5) * 8 : -(12 + Math.random() * 22),
+            size: mode === "bubbles" ? 8 + Math.random() * 18 : mode === "leaves" ? 7 + Math.random() * 7 : mode === "aurora" ? 1.4 + Math.random() * 1.8 : mode === "fire" ? 2 + Math.random() * 3.5 : 2 + Math.random() * 3,
             rot: Math.random() * 6.28,
             spin: (Math.random() - 0.5) * 1.6,
-            alpha: mode === "aurora" ? 0.20 + Math.random() * 0.26 : 0.34 + Math.random() * 0.44,
+            alpha: mode === "aurora" ? 0.20 + Math.random() * 0.26 : mode === "bubbles" ? 0.32 + Math.random() * 0.24 : 0.34 + Math.random() * 0.44,
             colorIdx: mode === "aurora" ? Math.floor(Math.random() * (isDarkTheme ? 4 : 3)) : (Math.random() < 0.5 ? 0 : 1), depth: Math.random(), trailX: 0, trailY: 0
         });
         for (let i = 0; i < count; i++) ambientCanvasParticles.push(seed());
@@ -469,14 +468,14 @@
             ctx.clearRect(0, 0, w, h);
 
             if (mode === "fire" && showRichFx) {
-                const g = ctx.createLinearGradient(0, h, 0, h * 0.56);
-                g.addColorStop(0, "rgba(255,80,20,.26)");
-                g.addColorStop(0.5, "rgba(255,145,35,.10)");
+                const g = ctx.createLinearGradient(0, h, 0, h * 0.48);
+                g.addColorStop(0, "rgba(255,80,20,.40)");
+                g.addColorStop(0.5, "rgba(255,145,35,.18)");
                 g.addColorStop(1, "rgba(255,95,35,0)");
                 ctx.fillStyle = g;
                 ctx.fillRect(0, h * 0.56, w, h * 0.44);
                 if (showRichFx) {
-                    ctx.save(); ctx.strokeStyle = "rgba(255,190,100,.075)"; ctx.lineWidth = 2;
+                    ctx.save(); ctx.strokeStyle = "rgba(255,190,100,.18)"; ctx.lineWidth = 2;
                     for (let heat = 0; heat < 5; heat++) {
                         const y = h * (.58 + heat * .065);
                         ctx.beginPath(); ctx.moveTo(0, y);
@@ -490,9 +489,26 @@
                 for (let band = 0; band < 9; band++) { const y = h * (.18 + band * .075) + Math.sin(time * .00055 + band) * 24; ctx.beginPath(); ctx.moveTo(-40, y); ctx.quadraticCurveTo(w * .32, y - 65 + Math.sin(time * .0007 + band) * 35, w * .58, y + 8); ctx.quadraticCurveTo(w * .82, y + 75, w + 40, y - 20); ctx.strokeStyle = "rgba(170,215,255,.13)"; ctx.lineWidth = 1.2 + (band % 3) * .5; ctx.stroke(); }
             }
             if (mode === "rain" && showRichFx) {
-                const mist = ctx.createLinearGradient(0, h * .55, 0, h); mist.addColorStop(0, "rgba(120,165,210,0)"); mist.addColorStop(1, "rgba(120,165,210,.10)"); ctx.fillStyle = mist; ctx.fillRect(0, h * .55, w, h * .45);
+                const mist = ctx.createLinearGradient(0, h * .42, 0, h); mist.addColorStop(0, "rgba(120,165,210,0)"); mist.addColorStop(.55, "rgba(120,165,210,.20)"); mist.addColorStop(1, "rgba(150,190,225,.28)"); ctx.fillStyle = mist; ctx.fillRect(0, h * .42, w, h * .58);
+                for (let cloud = 0; cloud < 3; cloud++) {
+                    const drift = ((time * (.006 + cloud * .002) + cloud * w * .46) % (w + 260)) - 130;
+                    const fog = ctx.createRadialGradient(drift, h * (.78 + cloud * .06), 8, drift, h * (.78 + cloud * .06), w * .42);
+                    fog.addColorStop(0, "rgba(190,215,240,.15)"); fog.addColorStop(1, "rgba(190,215,240,0)");
+                    ctx.fillStyle = fog; ctx.fillRect(0, h * .55, w, h * .45);
+                }
                 ctx.strokeStyle = "rgba(170,205,235,.24)"; ctx.lineWidth = 1;
                 for (let ripple = 0; ripple < 7; ripple++) { const rx = ((time * .035 + ripple * w / 7) % (w + 80)) - 40; const phase = (time * .0015 + ripple) % 1; ctx.globalAlpha = (1 - phase) * .35; ctx.beginPath(); ctx.ellipse(rx, h - 5, 3 + phase * 22, 1 + phase * 5, 0, 0, Math.PI * 2); ctx.stroke(); } ctx.globalAlpha = 1;
+            }
+            if (mode === "bubbles") {
+                ctx.save(); ctx.globalCompositeOperation = "screen";
+                for (let halo = 0; halo < 2; halo++) {
+                    const y = h * (.72 + halo * .13) + Math.sin(time * .00035 + halo) * 12;
+                    const glow = ctx.createLinearGradient(0, y - 55, 0, h);
+                    glow.addColorStop(0, "rgba(150,205,245,0)");
+                    glow.addColorStop(1, isDarkTheme ? "rgba(110,175,235,.10)" : "rgba(110,155,215,.09)");
+                    ctx.fillStyle = glow; ctx.fillRect(0, y - 55, w, h - y + 55);
+                }
+                ctx.restore();
             }
             if (mode === "aurora" && showRichFx) {
                 ctx.save(); ctx.globalCompositeOperation = "screen";
@@ -542,6 +558,11 @@
                     if (p.x > w + 30) p.x = -30;
                 } else if (mode === "fire") {
                     if (p.y < h * 0.36) { p.y = h + Math.random() * 20; p.x = Math.random() * w; }
+                } else if (mode === "bubbles") {
+                    p.x += Math.sin(time * .0008 + p.rot) * 7 * dt;
+                    if (p.y < -p.size - 8) { p.y = h + p.size; p.x = Math.random() * w; }
+                    if (p.x < -p.size) p.x = w + p.size;
+                    if (p.x > w + p.size) p.x = -p.size;
                 } else if (mode === "aurora") {
                     p.y += Math.sin(time * 0.0012 + p.rot) * 7 * dt;
                     if (p.x > w + 16) p.x = -16;
@@ -582,6 +603,18 @@
                     ctx.beginPath();
                     ctx.arc(0, 0, p.size, 0, Math.PI * 2);
                     ctx.fill();
+                } else if (mode === "bubbles") {
+                    const pulse = 0.82 + 0.18 * Math.sin(time * .001 + p.rot);
+                    const radius = p.size * (.92 + .08 * pulse);
+                    ctx.fillStyle = isDarkTheme ? "rgba(190,225,255,.045)" : "rgba(255,255,255,.20)";
+                    ctx.strokeStyle = isDarkTheme ? "rgba(180,225,255,.72)" : "rgba(70,125,190,.60)";
+                    ctx.lineWidth = 1.25 + p.depth * .8;
+                    ctx.beginPath(); ctx.arc(0, 0, radius, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+                    ctx.globalAlpha = Math.min(1, p.alpha + .2);
+                    ctx.fillStyle = "rgba(255,255,255,.95)";
+                    ctx.beginPath(); ctx.ellipse(-radius * .32, -radius * .38, Math.max(1.2, radius * .17), Math.max(2, radius * .28), -.45, 0, Math.PI * 2); ctx.fill();
+                    ctx.globalAlpha = p.alpha * .6;
+                    ctx.beginPath(); ctx.arc(radius * .42, radius * .35, Math.max(1, radius * .07), 0, Math.PI * 2); ctx.fill();
                 } else if (mode === "aurora") {
                     const twinkle = 0.72 + 0.28 * Math.sin(time * 0.0012 + p.rot * 1.7);
                     const radius = p.size * (1.15 + 0.12 * Math.sin(time * 0.0012 + p.rot));
@@ -603,17 +636,19 @@
         const active = Boolean(allowAmbientCanvas && state.perfMode === "normal" && track && track.isPlaying && !isFullscreenActive());
         const genre = String((profile && profile.genre) || "").toLowerCase();
         const title = String((track && track.title) || "").toLowerCase();
-        let mode = "aurora";
-        if (/metal|hardcore|punk|rock/.test(genre + " " + title)) mode = "fire";
-        else if (/indie|folk|lukthung|ลูกทุ่ง/.test(genre + " " + title)) mode = "leaves";
-        else if (/sad|ballad|lofi|lo-fi|เศร้า/.test(genre + " " + title)) mode = "rain";
-        else if (/wind|sky|breeze|cloud|sea|ocean|ลม|ฟ้า|เมฆ|ทะเล/.test(genre + " " + title) || /acoustic|chill/.test(genre)) mode = "wind";
-        else if (/relax|ambient/.test(genre + " " + title)) mode = "meadow";
+        const channel = String((track && track.channel) || "").toLowerCase();
+        const tags = `${genre} ${title} ${channel}`;
+        let mode = "bubbles";
+        if (/rock|metal|punk|hardcore|ร็อก|ร็อค|big ass|bodyslam|potato|silly fools|clash|loso|cocktail|retrospect|sweet mullet|lomosonic|taitosmit|paradox|zeal|genierock/.test(tags)) mode = "fire";
+        else if (/sad|ballad|lofi|lo-fi|เศร้า|อกหัก|ร้องไห้|เหงา|คิดถึง|ฝน|ฝุ่น|ไม่เคย|goodbye|three man down|tilly birds|bowkylion|jeff satur|billkin|nont tanont|atom/.test(tags)) mode = "rain";
+        else if (/wind|sky|breeze|cloud|sea|ocean|ลม|ฟ้า|เมฆ|ทะเล|acoustic|chill/.test(tags)) mode = "wind";
+        else if (/indie|folk|lukthung|ลูกทุ่ง|เพื่อชีวิต|tattoo colour|scrubb|polycat/.test(tags)) mode = "leaves";
+        else if (/relax|ambient|nature|ป่า|หญ้า/.test(tags)) mode = "meadow";
 
         root.classList.toggle("ambient-fx-active", active);
         root.classList.remove(
             "ambient-fx-pop", "ambient-fx-rock", "ambient-fx-rain", "ambient-fx-dance",
-            "ambient-fx-bokeh", "ambient-fx-wind", "ambient-fx-fire", "ambient-fx-leaves", "ambient-fx-meadow", "ambient-fx-clouds", "ambient-fx-aurora"
+            "ambient-fx-bokeh", "ambient-fx-wind", "ambient-fx-fire", "ambient-fx-leaves", "ambient-fx-meadow", "ambient-fx-clouds", "ambient-fx-aurora", "ambient-fx-bubbles"
         );
         if (active) root.classList.add("ambient-fx-" + mode);
 
@@ -623,7 +658,7 @@
             rain: ["#2563eb", "#06b6d4", "#8b5cf6"],
             meadow: ["#10b981", "#38bdf8", "#facc15"],
             wind: ["#7dd3fc", "#c4b5fd", "#fbcfe8"],
-            aurora: ["#ff3e9d", "#00d2ff", "#8b5cf6"]
+            aurora: ["#ff3e9d", "#00d2ff", "#8b5cf6"], bubbles: ["#5bc0eb", "#a78bfa", "#f9a8d4"]
         };
         const colors = palettes[mode];
         root.style.setProperty("--ambient-tint-a", colors[0]);
