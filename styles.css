@@ -5351,3 +5351,32 @@
         backdrop-filter: none !important;
     }
 }
+
+/*
+ * Android Chrome scroll repaint fix:
+ * A viewport-fixed, isolated backdrop can expose white compositor tiles while
+ * the browser scrolls. Use the document's own scrolling background on touch
+ * devices instead of a separate fixed GPU layer.
+ */
+@media (hover: none) and (pointer: coarse) {
+    html {
+        background-color: transparent !important;
+    }
+
+    body {
+        background-color: var(--bg-mid) !important;
+        background-image:
+            radial-gradient(ellipse 58% 42% at 8% 8%, color-mix(in srgb, var(--artwork-color-a, #ff3d91) 24%, transparent), transparent 78%),
+            radial-gradient(ellipse 56% 44% at 92% 18%, color-mix(in srgb, var(--artwork-color-b, #3c9dff) 22%, transparent), transparent 78%),
+            radial-gradient(ellipse 62% 48% at 72% 92%, color-mix(in srgb, var(--artwork-color-c, #9635ff) 20%, transparent), transparent 80%),
+            linear-gradient(145deg, var(--bg-top), var(--bg-mid) 52%, var(--bg-bot)) !important;
+        background-repeat: no-repeat !important;
+        background-position: top center !important;
+        background-size: 100% 100% !important;
+        background-attachment: scroll !important;
+    }
+
+    .bg-backdrop {
+        display: none !important;
+    }
+}
