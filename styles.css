@@ -4898,6 +4898,7 @@
                termqLiquidColorDrift 34s ease-in-out infinite alternate !important;
 }
 :root[data-perf="battery"] .termq-liquid-fx {
+    display: block !important;
     animation: none !important;
     opacity: .34 !important;
 }
