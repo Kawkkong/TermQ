@@ -1210,8 +1210,33 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             }finally{clearTimeout(timer);}
         }
 
-        function applyPreloadedLyricsToCurrentTrack(track, result) {
+        async function retryIncompleteLyricsSilently(track, result) {
+            if (!result?.incomplete) return result;
+            await new Promise(resolve => setTimeout(resolve, 1200));
+            if (state.nowPlaying?.instanceId !== track?.instanceId) return result;
+            return preloadLyricsForTrack(track);
+        }
+
+        function bindLyricsRetryButton(track, list) {
+            const button=list?.querySelector("[data-lyrics-retry]");
+            if(!button)return;
+            button.addEventListener("click",async()=>{
+                if(state.nowPlaying?.instanceId!==track?.instanceId)return;
+                button.disabled=true;button.textContent="กำลังลองใหม่…";
+                try {
+                    const result=await preloadLyricsForTrack(track);
+                    if(state.nowPlaying?.instanceId===track.instanceId)applyPreloadedLyricsToCurrentTrack(track,result);
+                } catch(error) {
+                    console.warn("[TermQ] Manual lyrics retry failed:",error);
+                    if(state.nowPlaying?.instanceId===track.instanceId){button.disabled=false;button.textContent="ลองใหม่";}
+                }
+            },{once:true});
+        }
+
+        async function applyPreloadedLyricsToCurrentTrack(track, result) {
             if (!track || !result || state.nowPlaying?.instanceId !== track.instanceId) return;
+            result = await retryIncompleteLyricsSilently(track, result);
+            if (state.nowPlaying?.instanceId !== track.instanceId) return;
             const key = getLyricsTrackKey(state.nowPlaying);
             if (lyricsTrackKey !== key) ensureLyricsTrack(state.nowPlaying);
             if (state.nowPlaying?.instanceId !== track.instanceId || lyricsTrackKey !== key) return;
@@ -1222,7 +1247,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 const status = document.getElementById("lyrics-status");
                 const list = document.getElementById("lyrics-lines");
                 if (status) status.textContent = "ค้นหาเนื้อเพลงไม่สำเร็จ";
-                if (list) { list.innerHTML = '<div class="lyrics-empty">เชื่อมต่อแหล่งเนื้อเพลงไม่ได้ ลองเปิดใหม่อีกครั้ง</div>'; list.classList.add("is-empty"); }
+                if (list) { list.innerHTML = '<div class="lyrics-empty">เชื่อมต่อแหล่งเนื้อเพลงไม่ได้ <button type="button" class="lyrics-retry-btn" data-lyrics-retry>ลองใหม่</button></div>'; list.classList.add("is-empty"); bindLyricsRetryButton(track,list); }
             } else {
                 const status = document.getElementById("lyrics-status");
                 const list = document.getElementById("lyrics-lines");
@@ -1377,14 +1402,15 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                             list.innerHTML = '<div class="lyrics-empty">กำลังค้นหาเนื้อเพลง…</div>';
                             list.classList.remove("is-empty");
                         }
-                        preloadLyricsForTrack(track).then(result => {
+                        preloadLyricsForTrack(track).then(async result => {
+                            result = await retryIncompleteLyricsSilently(track, result);
                             if (state.nowPlaying?.instanceId !== track.instanceId || lyricsTrackKey !== currentKey) return;
                             lyricsRows = result.rows || [];
                             lyricsSynced = Boolean(result.synced);
                             if (result.found) renderLyricsRows();
                             else if (result.incomplete) {
                                 if (status) status.textContent = "ค้นหาเนื้อเพลงไม่สำเร็จ";
-                                if (list) { list.innerHTML = '<div class="lyrics-empty">เชื่อมต่อแหล่งเนื้อเพลงไม่ได้ ลองเปิดใหม่อีกครั้ง</div>'; list.classList.add("is-empty"); }
+                                if (list) { list.innerHTML = '<div class="lyrics-empty">เชื่อมต่อแหล่งเนื้อเพลงไม่ได้ <button type="button" class="lyrics-retry-btn" data-lyrics-retry>ลองใหม่</button></div>'; list.classList.add("is-empty"); bindLyricsRetryButton(track,list); }
                             } else {
                                 if (status) status.textContent = "ไม่มีเนื้อเพลง";
                                 if (list) { list.innerHTML = '<div class="lyrics-empty">ไม่มีเนื้อเพลง</div>'; list.classList.add("is-empty"); }
