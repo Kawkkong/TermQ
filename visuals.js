@@ -1,5 +1,6 @@
 // TermQ v13 Visual Engine — Vivid High-Contrast Aurora + PC Genre FX (Zero Ovals, Auto-Pause in Fullscreen)
 (function () {
+    const isSmartTvDevice = /SMART-TV|SmartTV|Tizen|Web0S|WebOS|BRAVIA|HbbTV|NetCast|Viera|GoogleTV|Android TV/i.test(navigator.userAgent || "");
     const artworkPaletteCache = new Map();
     let artworkPaletteRequestId = 0;
     const liquidCanvasWidth = 160;
@@ -125,6 +126,10 @@
     }
 
     function syncLiquidBlobMotion() {
+        if (isSmartTvDevice) {
+            stopLiquidBlobMotion();
+            return;
+        }
         if (document.hidden || document.documentElement.dataset.perf !== "normal") {
             stopLiquidBlobMotion();
             return;
@@ -388,7 +393,7 @@
 
     function setAmbientCanvasMode(mode, state, allowAmbientCanvas, isIpadDevice = false) {
         const canvas = document.getElementById("termq-ambient-canvas");
-        if (!canvas || !allowAmbientCanvas || state.perfMode !== "normal" || !state.nowPlaying || !state.nowPlaying.isPlaying || !mode || isFullscreenActive()) {
+        if (isSmartTvDevice || !canvas || !allowAmbientCanvas || state.perfMode !== "normal" || !state.nowPlaying || !state.nowPlaying.isPlaying || !mode || isFullscreenActive()) {
             if (ambientCanvasFrame) cancelAnimationFrame(ambientCanvasFrame);
             ambientCanvasFrame = 0;
             ambientCanvasMode = "";

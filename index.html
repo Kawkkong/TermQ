@@ -29,7 +29,9 @@
             try {
                 var root = document.documentElement;
                 var isIpad = /iPad/i.test(navigator.userAgent || "") || ((/Macintosh|MacIntel/i.test(navigator.platform || navigator.userAgent || "")) && (navigator.maxTouchPoints || 0) > 1);
+                var isSmartTv = /SMART-TV|SmartTV|Tizen|Web0S|WebOS|BRAVIA|HbbTV|NetCast|Viera|GoogleTV|Android TV/i.test(navigator.userAgent || "");
                 if (isIpad) root.classList.add("is-ipad");
+                if (isSmartTv) root.classList.add("is-smart-tv");
                 var theme = localStorage.getItem("termq_theme");
                 root.setAttribute("data-theme", theme === "dark" ? "dark" : "light");
 
@@ -37,7 +39,8 @@
                 if (perf !== "normal" && perf !== "battery") {
                     var finePointer = window.matchMedia && window.matchMedia("(hover: hover) and (pointer: fine)").matches;
                     var mobileUa = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || "");
-                    perf = finePointer && !mobileUa ? "normal" : "battery";
+                    var isSmartTv = /SMART-TV|SmartTV|Tizen|Web0S|WebOS|BRAVIA|HbbTV|NetCast|Viera|GoogleTV|Android TV/i.test(navigator.userAgent || "");
+                    perf = finePointer && !mobileUa && !isSmartTv ? "normal" : "battery";
                 }
                 root.setAttribute("data-perf", perf);
             } catch (error) {
@@ -55,7 +58,7 @@
     <link
         href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500;600;700&family=Nunito:wght@500;600;700;800&display=swap"
         rel="stylesheet">
-    <link rel="stylesheet" href="./styles.css?v=49">
+    <link rel="stylesheet" href="./styles.css?v=50">
 </head>
 
 <body>
@@ -361,8 +364,8 @@
     <script src="https://www.youtube.com/iframe_api"></script>
 
     <!-- Firebase + Battery-Friendly Precision Sync + Keyboard-Only Control + Auto-DJ (<= 7 min) + Daily Reset Chat -->
-    <script src="./visuals.js?v=49"></script>
-    <script type="module" src="./app.js?v=49"></script>
+    <script src="./visuals.js?v=50"></script>
+    <script type="module" src="./app.js?v=50"></script>
 </body>
 
 </html>

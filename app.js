@@ -26,15 +26,17 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         // ตรวจจับว่าเป็นคอมพิวเตอร์หรือไม่ (คอมใช้โหมดปกติจัดเต็มโดยอัตโนมัติ, มือถือเริ่มที่ประหยัดแบต)
         const isAndroidDevice = /Android/i.test(navigator.userAgent || "");
         const isIpadDevice = /iPad/i.test(navigator.userAgent || "") || ((/Macintosh|MacIntel/i.test(navigator.platform || navigator.userAgent || "")) && (navigator.maxTouchPoints || 0) > 1);
+        const isSmartTv = /SMART-TV|SmartTV|Tizen|Web0S|WebOS|BRAVIA|HbbTV|NetCast|Viera|GoogleTV|Android TV/i.test(navigator.userAgent || "");
         document.documentElement.classList.toggle("is-android", isAndroidDevice);
         document.documentElement.classList.toggle("is-ipad", isIpadDevice);
+        document.documentElement.classList.toggle("is-smart-tv", isSmartTv);
         const isDesktopDevice = (() => {
             try {
                 const finePointer = window.matchMedia && window.matchMedia("(hover: hover) and (pointer: fine)").matches;
                 const mobileUa = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || "");
-                return Boolean(finePointer && !mobileUa);
+                return Boolean(finePointer && !mobileUa && !isSmartTv);
             } catch {
-                return true;
+                return !isSmartTv;
             }
         })();
 
@@ -47,14 +49,14 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         // เครื่องที่เพิ่มเพลงเป็น Master; เครื่องอื่นตรวจเวลาเป็นช่วง ๆ และแก้เฉพาะเมื่อคลาดมาก
         const IS_IOS_DEVICE = /iPad|iPhone|iPod/i.test(navigator.userAgent || "")
             || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-        const SYNC_FAST_MS = IS_IOS_DEVICE ? 1050 : (isAndroidDevice ? 850 : 700);
+        const SYNC_FAST_MS = isSmartTv ? 1500 : (IS_IOS_DEVICE ? 1050 : (isAndroidDevice ? 850 : 700));
         const SYNC_LOCKED_BATTERY_MS = 1800;
         const SYNC_LOCKED_NORMAL_MS = 1500;
         const SYNC_OWNER_MS = 850;
-        const SYNC_DEADBAND_SEC = IS_IOS_DEVICE ? 0.18 : (isAndroidDevice ? 0.15 : 0.14);
-        const SYNC_SOFT_SEEK_SEC = isAndroidDevice ? 0.42 : (IS_IOS_DEVICE ? 0.75 : 0.65);
-        const SYNC_HARD_SEEK_SEC = (IS_IOS_DEVICE || isAndroidDevice) ? 1.50 : 1.35;
-        const HARD_SEEK_COOLDOWN_MS = (IS_IOS_DEVICE || isAndroidDevice) ? 6000 : 5000;
+        const SYNC_DEADBAND_SEC = isSmartTv ? 0.30 : (IS_IOS_DEVICE ? 0.18 : (isAndroidDevice ? 0.15 : 0.14));
+        const SYNC_SOFT_SEEK_SEC = isSmartTv ? 1.25 : (isAndroidDevice ? 0.42 : (IS_IOS_DEVICE ? 0.75 : 0.65));
+        const SYNC_HARD_SEEK_SEC = isSmartTv ? 2.20 : ((IS_IOS_DEVICE || isAndroidDevice) ? 1.50 : 1.35);
+        const HARD_SEEK_COOLDOWN_MS = isSmartTv ? 12000 : ((IS_IOS_DEVICE || isAndroidDevice) ? 6000 : 5000);
         const BURST_SETTLE_MS = 260;
         const OWNER_DRIFT_BROADCAST_SEC = 0.35;
 
@@ -3588,7 +3590,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         }
 
         function triggerCalculatedMicroBurst(signedDriftSec) {
-            if (IS_IOS_DEVICE || isAndroidDevice || !ytPlayer || !ytPlayerReady
+            if (IS_IOS_DEVICE || isAndroidDevice || isSmartTv || !ytPlayer || !ytPlayerReady
                 || typeof ytPlayer.setPlaybackRate !== "function"
                 || typeof ytPlayer.getAvailablePlaybackRates !== "function") return false;
             const absDrift = Math.abs(signedDriftSec);

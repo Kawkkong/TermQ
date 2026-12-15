@@ -6312,3 +6312,40 @@ html,body{background-color:var(--bg-mid)!important}
 .search-cache-refresh:disabled { opacity: .55; cursor: wait; }
 .search-cache-refresh.is-loading svg { animation: termqSearchSpin 700ms linear infinite; }
 @keyframes termqSearchSpin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+
+
+/* TermQ v50: Samsung Tizen / Smart TV hardware video overlay & low-CPU safety */
+:root.is-smart-tv .now-playing-card,
+:root.is-smart-tv .queue-panel,
+:root.is-smart-tv .chat-panel {
+    contain: none !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+}
+:root.is-smart-tv .player-stage-wrap,
+:root.is-smart-tv .player-stage,
+:root.is-smart-tv #yt-player-host,
+:root.is-smart-tv #yt-player-host iframe {
+    -webkit-mask-image: none !important;
+    mask-image: none !important;
+    isolation: auto !important;
+    contain: none !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    transform: none !important;
+    filter: none !important;
+    border-radius: 0 !important;
+}
+:root.is-smart-tv .bg-backdrop,
+:root.is-smart-tv #termq-liquid-canvas,
+:root.is-smart-tv #termq-ambient-canvas,
+:root.is-smart-tv .termq-genre-fx {
+    display: none !important;
+    animation: none !important;
+}
+:root.is-smart-tv * {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    animation: none !important;
+    transition: none !important;
+}
