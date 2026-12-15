@@ -4982,7 +4982,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             const q = queryText.trim();
             elSearchClearBtn.hidden = !q;
             elCacheBadge.hidden = true;
-            if (elCacheRefreshBtn) elCacheRefreshBtn.hidden = q.length < 2 || Boolean(extractYouTubeId(q));
+            if (elCacheRefreshBtn) elCacheRefreshBtn.hidden = true;
             searchKeyboardNavActive = false;
             selectedSearchIndex = -1;
 
@@ -5031,7 +5031,14 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             elSearchPopover.hidden = false;
             elSearchClearBtn.hidden = !q;
             elCacheBadge.hidden = true;
-            if (elCacheRefreshBtn) elCacheRefreshBtn.hidden = q.length < 2 || Boolean(extractYouTubeId(q));
+            const canShowRefresh = q.length >= 2 && !extractYouTubeId(q);
+            if (elCacheRefreshBtn) {
+                elCacheRefreshBtn.hidden = !canShowRefresh;
+                if (canShowRefresh) {
+                    elCacheRefreshBtn.disabled = true;
+                    elCacheRefreshBtn.classList.toggle("is-loading", true);
+                }
+            }
             if (forceRefresh) state.apiQuotaExhausted = false;
             selectedSearchIndex = -1;
             const check = canUserAddSong();
@@ -5132,6 +5139,10 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             } finally {
                 if (reqId === searchRequestId) {
                     elSearchSubmitBtn.disabled = false;
+                    if (elCacheRefreshBtn) {
+                        elCacheRefreshBtn.disabled = false;
+                        elCacheRefreshBtn.classList.remove("is-loading");
+                    }
                     if (activeSearchController === controller) activeSearchController = null;
                 }
             }
@@ -5279,6 +5290,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         });
         elSearchPopoverClose.addEventListener("click", () => {
             closeSearchPopoverAndReset();
+            if (elCacheRefreshBtn) elCacheRefreshBtn.hidden = true;
             elSearchInput.value = "";
             elSearchClearBtn.hidden = true;
             elCacheBadge.hidden = true;
@@ -5289,6 +5301,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         });
         elSearchClearBtn.addEventListener("click", () => {
             elSearchInput.value = "";
+            if (elCacheRefreshBtn) elCacheRefreshBtn.hidden = true;
             elSearchClearBtn.hidden = true;
             elCacheBadge.hidden = true;
             currentSearchItems = [];
