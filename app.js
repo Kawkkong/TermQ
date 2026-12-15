@@ -4675,8 +4675,39 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
 
                         // Auto-DJ position is read-only on clients; Firebase timeline is authoritative.
                         if (event.data === window.YT.PlayerState.ENDED) {
+                            const endedTrack = state.nowPlaying;
+                            let endedVideoId = "";
+                            let endedDuration = 0;
+                            let endedPosition = 0;
+                            try {
+                                endedVideoId = String(ytPlayer?.getVideoData?.()?.video_id || "");
+                                endedDuration = Number(ytPlayer?.getDuration?.()) || 0;
+                                endedPosition = Number(ytPlayer?.getCurrentTime?.()) || 0;
+                            } catch { }
+                            // Ignore delayed ENDED events from a previous iframe/video and
+                            // transient false-end reports after a tab resumes.
+                            const matchesCurrentTrack = Boolean(endedTrack
+                                && currentLoadedInstanceId === endedTrack.instanceId
+                                && endedVideoId === String(endedTrack.videoId || ""));
+                            const isActuallyAtEnd = endedDuration > 0
+                                && endedPosition >= endedDuration - 3;
+                            if (!matchesCurrentTrack || !endedTrack.isPlaying || !isActuallyAtEnd) {
+                                console.warn("[TermQ] Ignored stale/early ENDED event", {
+                                    matchesCurrentTrack, endedVideoId, expectedVideoId: endedTrack?.videoId,
+                                    endedPosition, endedDuration
+                                });
+                                if (endedTrack?.isPlaying) {
+                                    try {
+                                        const resumeAt = getTargetPlaybackSec(endedTrack);
+                                        ytPlayer.seekTo(Math.max(0, resumeAt), true);
+                                        ytPlayer.playVideo();
+                                    } catch { }
+                                    scheduleTrackPlaybackRecovery(endedTrack.instanceId, 1000);
+                                }
+                                return;
+                            }
                             stopSyncLoop();
-                            advanceTrack(state.nowPlaying.instanceId, { naturalEnd: true });
+                            advanceTrack(endedTrack.instanceId, { naturalEnd: true });
                             return;
                         }
 
@@ -5985,7 +6016,29 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             updateStatusUI();
             if (db && getTodayDateKey() !== currentChatDateKey) subscribeTodayChat();
             const track = state.nowPlaying;
-            if (track && ytPlayer && ytPlayerReady) {
+            if (track && (!ytPlayer || !ytPlayerReady)) {
+                // A suspended tab may return with the iframe/player lost. Recreate it
+                // from the latest Firebase track instead of leaving a black player stage.
+                if (!ytPlayer) {
+                    currentLoadedInstanceId = null;
+                    syncYouTubePlayer(false);
+                } else {
+                    scheduleTrackPlaybackRecovery(track.instanceId, 900);
+                }
+            } else if (track && ytPlayer && ytPlayerReady) {
+                let playerAlive = true;
+                try {
+                    playerAlive = typeof ytPlayer.getPlayerState === "function"
+                        && ytPlayer.getPlayerState() !== -999;
+                } catch { playerAlive = false; }
+                if (!playerAlive) {
+                    console.warn("[TermQ] Player unavailable after foreground return; recreating.");
+                    try { ytPlayer.destroy(); } catch { }
+                    ytPlayer = null;
+                    ytPlayerReady = false;
+                    currentLoadedInstanceId = null;
+                    syncYouTubePlayer(false);
+                }
                 lockedStreakCount = 0;
                 playerPlaybackRecoveryAttempts = 0;
                 if (track.isPlaying) {
