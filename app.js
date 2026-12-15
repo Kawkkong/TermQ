@@ -829,9 +829,128 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         let lyricsUserScrollUntil = 0;
         let lyricsProgrammaticScrollUntil = 0;
         let lyricsScrollGuardBound = false;
+        let activeLyricsReqId = 0;
+        let activeLyricsVideoId = "";
+        let lyricsCacheUnsubscribe = null;
+        let lyricsCacheListeningVideoId = "";
 
         function getLyricsTrackKey(track) {
             return track ? `${String(track.videoId || "")}:\u0000${String(track.instanceId || "")}` : "";
+        }
+
+        function isActiveLyricsRequest(videoId, reqId) {
+            return Boolean(videoId)
+                && String(state.nowPlaying?.videoId || "") === String(videoId)
+                && String(activeLyricsVideoId || "") === String(videoId)
+                && Number(reqId) === activeLyricsReqId;
+        }
+
+        function stopLyricsCacheListener() {
+            if (typeof lyricsCacheUnsubscribe === "function") {
+                try { lyricsCacheUnsubscribe(); } catch { }
+            }
+            lyricsCacheUnsubscribe = null;
+            lyricsCacheListeningVideoId = "";
+        }
+
+        function normalizeSharedLyricsRecord(raw, track) {
+            if (!raw || typeof raw !== "object") return null;
+            const videoId = String(track?.videoId || "");
+            if (!videoId || String(raw.videoId || videoId) !== videoId || !Array.isArray(raw.rows)) return null;
+            const rows = sanitizeLyricsRowsForTrack(raw.rows, track);
+            return {
+                rows,
+                synced: Boolean(raw.synced && rows.length && rows.every(row => Number.isFinite(Number(row.time)))),
+                found: rows.length > 0,
+                source: String(raw.source || "firebase"),
+                updatedAt: Number(raw.updatedAt) || 0,
+                shared: true
+            };
+        }
+
+        async function readSharedLyricsCache(track) {
+            const videoId = String(track?.videoId || "");
+            if (!db || !videoId) return null;
+            try {
+                const snapshot = await get(ref(db, "room/lyricsCache/" + videoId));
+                if (!snapshot.exists()) return null;
+                const value = normalizeSharedLyricsRecord(snapshot.val(), track);
+                return value?.found ? value : null;
+            } catch (error) {
+                console.warn("[TermQ] Shared lyrics cache read failed:", error);
+                return null;
+            }
+        }
+
+        function applySharedLyricsSnapshot(snapshot, track, reqId) {
+            if (!isActiveLyricsRequest(track?.videoId, reqId) || !snapshot?.exists()) return;
+            const incoming = normalizeSharedLyricsRecord(snapshot.val(), track);
+            if (!incoming?.found) return;
+            const previous = lyricsCache.get(String(track.videoId));
+            if (previous?.synced && !incoming.synced) return;
+            if (previous?.found && previous.synced === incoming.synced
+                && Number(previous.updatedAt || 0) > incoming.updatedAt) return;
+            lyricsCache.set(String(track.videoId), incoming);
+            lyricsRows = incoming.rows;
+            lyricsSynced = incoming.synced;
+            lyricsActiveIndex = -1;
+            renderLyricsRows(track.videoId, reqId);
+            if (lyricsOpen && lyricsSynced) {
+                startLyricsTicker();
+                syncActiveLyricsLine(track.videoId, reqId, true);
+            }
+        }
+
+        function subscribeLyricsCache(track, reqId) {
+            const videoId = String(track?.videoId || "");
+            if (!db || !videoId || lyricsCacheListeningVideoId === videoId) return;
+            stopLyricsCacheListener();
+            try {
+                lyricsCacheListeningVideoId = videoId;
+                lyricsCacheUnsubscribe = onValue(
+                    ref(db, "room/lyricsCache/" + videoId),
+                    snapshot => applySharedLyricsSnapshot(snapshot, track, reqId),
+                    error => console.warn("[TermQ] Shared lyrics listener failed:", error)
+                );
+            } catch (error) {
+                lyricsCacheListeningVideoId = "";
+                console.warn("[TermQ] Could not subscribe shared lyrics:", error);
+            }
+        }
+
+        async function persistSharedLyricsCache(videoId, rows, synced, source) {
+            if (!db || !videoId || !Array.isArray(rows) || !rows.length) return null;
+            const payload = {
+                videoId: String(videoId),
+                rows,
+                synced: Boolean(synced),
+                source: String(source || "unknown"),
+                updatedAt: Math.round(getServerNow())
+            };
+            try {
+                const tx = await runTransaction(ref(db, "room/lyricsCache/" + videoId), current => {
+                    if (current?.synced === true && payload.synced !== true) return;
+                    if (current?.synced === true && payload.synced === true) return;
+                    return payload;
+                });
+                const stored = tx.snapshot?.exists() ? tx.snapshot.val() : payload;
+                return {
+                    rows: Array.isArray(stored?.rows) ? stored.rows : payload.rows,
+                    synced: Boolean(stored?.synced),
+                    found: Array.isArray(stored?.rows) && stored.rows.length > 0,
+                    source: String(stored?.source || payload.source),
+                    updatedAt: Number(stored?.updatedAt) || payload.updatedAt,
+                    shared: true
+                };
+            } catch (error) {
+                console.warn("[TermQ] Shared lyrics cache write failed:", error);
+                return { rows, synced: Boolean(synced), found: true, source: payload.source, updatedAt: payload.updatedAt };
+            }
+        }
+
+        function isLyricsPlaybackOwner(track) {
+            const ownerId = String(track?.playbackOwnerId || track?.addedById || "");
+            return Boolean(ownerId && ownerId === termqClientId);
         }
 
         function bindLyricsManualScrollGuard() {
@@ -936,7 +1055,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 data?.artist, data?.author, data?.primary?.artist, data?.primary?.track?.artist,
                 data?.track?.artist, data?.result?.artist, data?.metadata?.artist
             ].filter(value => typeof value === "string" && value.trim());
-            if (!artists.length) return Boolean(allowVideoIdOnly);
+            if (!artists.length) return false;
             return artists.every(artist => isArtistMatchForTrack(artist, expectedArtists, false));
         }
 
@@ -1017,9 +1136,10 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             const returnedTitle = [data?.title, data?.name, data?.primary?.title, data?.primary?.name,
                 data?.primary?.track?.title, data?.track?.title, data?.result?.title, data?.metadata?.title]
                 .find(value => typeof value === "string" && value.trim());
-            return isTitleMatchForTrack(returnedTitle, track, allowVideoIdOnly);
+            return isTitleMatchForTrack(returnedTitle, track, false);
         }
-        function renderLyricsRows() {
+        function renderLyricsRows(videoId = String(state.nowPlaying?.videoId || ""), reqId = activeLyricsReqId) {
+            if (!isActiveLyricsRequest(videoId, reqId)) return;
             const list = document.getElementById("lyrics-lines");
             const status = document.getElementById("lyrics-status");
             if (!list) return;
@@ -1030,14 +1150,16 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             ).join("");
             if (status) status.textContent = lyricsSynced ? "เนื้อเพลงพร้อมซิงค์" : "เนื้อเพลงทั่วไป · ไม่มีเวลาไทม์สแตมป์";
             lyricsActiveIndex = -1;
-            updateLyricsHighlight(true);
-            if (lyricsOpen) startLyricsTicker();
+            syncActiveLyricsLine(videoId, reqId, true);
+            if (lyricsOpen && lyricsSynced) startLyricsTicker();
         }
 
         function updateLyricsHighlight(forceScroll = false) {
             if (!lyricsOpen || !lyricsRows.length || !lyricsSynced) return;
             let current = -1;
-            const time = ytPlayer && ytPlayerReady ? getInterpolatedPlayerTime() : getTargetPlaybackSec(state.nowPlaying);
+            const playerTime = ytPlayer && ytPlayerReady && typeof ytPlayer.getCurrentTime === "function"
+                ? getInterpolatedPlayerTime() : NaN;
+            const time = Number.isFinite(playerTime) ? playerTime : getTargetPlaybackSec(state.nowPlaying);
             for (let i = 0; i < lyricsRows.length; i++) {
                 if (lyricsRows[i].time <= time + 0.12) current = i;
                 else break;
@@ -1063,6 +1185,11 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             container.scrollTo({ top: nextTop, behavior: forceScroll ? "auto" : "smooth" });
         }
 
+        function syncActiveLyricsLine(videoId = activeLyricsVideoId, reqId = activeLyricsReqId, forceScroll = false) {
+            if (!isActiveLyricsRequest(videoId, reqId)) return;
+            updateLyricsHighlight(forceScroll);
+        }
+
         function stopLyricsTicker() {
             if (lyricsTicker !== null) {
                 clearInterval(lyricsTicker);
@@ -1073,8 +1200,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         function startLyricsTicker() {
             stopLyricsTicker();
             if (!lyricsOpen) return;
-            updateLyricsHighlight(true);
-            lyricsTicker = setInterval(updateLyricsHighlight, 100);
+            syncActiveLyricsLine(activeLyricsVideoId, activeLyricsReqId, true);
+            lyricsTicker = setInterval(() => syncActiveLyricsLine(activeLyricsVideoId, activeLyricsReqId), 100);
         }
 
         function extractLiriqoTimedRows(data) {
@@ -1318,7 +1445,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     const data = await response.json();
                     const artists = [data?.artist, data?.author, data?.primary?.artist, data?.primary?.track?.artist, data?.track?.artist, data?.result?.artist, data?.metadata?.artist]
                         .filter(value => typeof value === "string" && value.trim());
-                    if (!isLiriqoTrackCompatible(data, track, expectedArtists, true)) return [];
+                    if (!isLiriqoTrackCompatible(data, track, expectedArtists, false)) return [];
                     if (artists.length) sourceArtistVerified = true;
                     const timed = extractLiriqoTimedRows(data);
                     return timed.length ? timed : parsePlainLyrics(extractLiriqoPlainLyrics(data));
