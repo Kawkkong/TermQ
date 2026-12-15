@@ -495,7 +495,7 @@
                 for (let band = 0; band < 9; band++) { const y = h * (.18 + band * .075) + Math.sin(time * .00055 + band) * 24; ctx.beginPath(); ctx.moveTo(-40, y); ctx.quadraticCurveTo(w * .32, y - 65 + Math.sin(time * .0007 + band) * 35, w * .58, y + 8); ctx.quadraticCurveTo(w * .82, y + 75, w + 40, y - 20); ctx.strokeStyle = "rgba(170,215,255,.13)"; ctx.lineWidth = 1.2 + (band % 3) * .5; ctx.stroke(); }
             }
             if (mode === "rain" && showRichFx) {
-                const mist = ctx.createLinearGradient(0, h * .42, 0, h); mist.addColorStop(0, "rgba(120,165,210,0)"); mist.addColorStop(.55, "rgba(120,165,210,.20)"); mist.addColorStop(1, "rgba(150,190,225,.28)"); ctx.fillStyle = mist; ctx.fillRect(0, h * .42, w, h * .58);
+                const mist = ctx.createLinearGradient(0, 0, 0, h); mist.addColorStop(0, "rgba(120,165,210,0)"); mist.addColorStop(.6, "rgba(120,165,210,0)"); mist.addColorStop(1, "rgba(150,190,225,.22)"); ctx.fillStyle = mist; ctx.fillRect(0, 0, w, h);
                 for (let cloud = 0; cloud < 3; cloud++) {
                     const drift = ((time * (.006 + cloud * .002) + cloud * w * .46) % (w + 260)) - 130;
                     const fog = ctx.createRadialGradient(drift, h * (.78 + cloud * .06), 8, drift, h * (.78 + cloud * .06), w * .42);
