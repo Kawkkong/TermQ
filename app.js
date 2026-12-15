@@ -54,9 +54,9 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         const SYNC_LOCKED_NORMAL_MS = 1500;
         const SYNC_OWNER_MS = 850;
         const SYNC_DEADBAND_SEC = isSmartTv ? 0.30 : (IS_IOS_DEVICE ? 0.18 : (isAndroidDevice ? 0.15 : 0.14));
-        const SYNC_SOFT_SEEK_SEC = isSmartTv ? 1.25 : (isAndroidDevice ? 0.55 : (IS_IOS_DEVICE ? 0.75 : 0.65));
+        const SYNC_SOFT_SEEK_SEC = isSmartTv ? 1.25 : (isAndroidDevice ? 0.85 : (IS_IOS_DEVICE ? 0.75 : 0.65));
         const SYNC_HARD_SEEK_SEC = isSmartTv ? 2.20 : ((IS_IOS_DEVICE || isAndroidDevice) ? 1.50 : 1.35);
-        const HARD_SEEK_COOLDOWN_MS = isSmartTv ? 12000 : (isAndroidDevice ? 8000 : (IS_IOS_DEVICE ? 6000 : 5000));
+        const HARD_SEEK_COOLDOWN_MS = isSmartTv ? 12000 : (isAndroidDevice ? 12000 : (IS_IOS_DEVICE ? 6000 : 5000));
         const BURST_SETTLE_MS = 260;
         const OWNER_DRIFT_BROADCAST_SEC = 0.35;
 
@@ -253,7 +253,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         let burstActiveUntil = 0;
         let burstRestoreTimer = null;
         let postPlayLockTimer = null;
-        let adaptiveSeekLeadSec = isAndroidDevice ? 0.18 : (IS_IOS_DEVICE ? 0.30 : 0.20);
+        let adaptiveSeekLeadSec = isAndroidDevice ? 0.22 : (IS_IOS_DEVICE ? 0.30 : 0.20);
         let currentChatDateKey = "";
         let unsubscribeChatListener = null;
         let unreadChatCount = 0;
@@ -3526,28 +3526,38 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         function scheduleAdaptiveSeekLearning() {
             if (!pendingSeekCheck || adaptiveSeekCheckTimer !== null) return;
             const pending = pendingSeekCheck;
-            adaptiveSeekCheckTimer = setTimeout(() => {
-                adaptiveSeekCheckTimer = null;
-                if (pendingSeekCheck !== pending) return;
-                const track = state.nowPlaying;
-                if (!track || track.instanceId !== pending.instanceId || !ytPlayer || !ytPlayerReady) {
+            let bufferingRetryCount = 0;
+            const scheduleCheck = delay => {
+                adaptiveSeekCheckTimer = setTimeout(() => {
+                    adaptiveSeekCheckTimer = null;
+                    if (pendingSeekCheck !== pending) return;
+                    const track = state.nowPlaying;
+                    if (!track || track.instanceId !== pending.instanceId || !ytPlayer || !ytPlayerReady) {
+                        pendingSeekCheck = null;
+                        return;
+                    }
+                    const playerState = typeof ytPlayer.getPlayerState === "function" ? ytPlayer.getPlayerState() : -1;
+                    if (playerState === window.YT.PlayerState.BUFFERING && bufferingRetryCount < 4) {
+                        bufferingRetryCount++;
+                        scheduleCheck(250);
+                        return;
+                    }
+                    if (playerState !== window.YT.PlayerState.PLAYING) return;
+                    const observedSec = Number(ytPlayer.getCurrentTime());
+                    const expectedSec = getTargetPlaybackSec(track);
+                    const errorSec = observedSec - expectedSec;
+                    if (Number.isFinite(errorSec) && Math.abs(errorSec) <= 2.5) {
+                        const minLead = isAndroidDevice ? 0.14 : 0.04;
+                        const maxLead = isAndroidDevice ? 0.36 : 0.75;
+                        const learnedLead = Math.min(maxLead, Math.max(minLead, pending.leadUsedSec - errorSec * 0.32));
+                        adaptiveSeekLeadSec = isAndroidDevice
+                            ? Math.min(0.36, Math.max(0.14, adaptiveSeekLeadSec * 0.80 + learnedLead * 0.20))
+                            : Math.min(0.75, Math.max(0.04, adaptiveSeekLeadSec * 0.65 + learnedLead * 0.35));
+                    }
                     pendingSeekCheck = null;
-                    return;
-                }
-                const playerState = typeof ytPlayer.getPlayerState === "function" ? ytPlayer.getPlayerState() : -1;
-                if (playerState !== window.YT.PlayerState.PLAYING) return;
-                const observedSec = Number(ytPlayer.getCurrentTime());
-                const expectedSec = getTargetPlaybackSec(track);
-                const errorSec = observedSec - expectedSec;
-                if (Number.isFinite(errorSec) && Math.abs(errorSec) <= 2.5) {
-                    // Behind the shared clock => increase the lead; ahead => reduce it.
-                    const learnedLead = Math.min(0.75, Math.max(0.04, pending.leadUsedSec - errorSec * 0.32));
-                    adaptiveSeekLeadSec = isAndroidDevice
-                        ? Math.min(0.45, Math.max(0.08, adaptiveSeekLeadSec * 0.80 + learnedLead * 0.20))
-                        : Math.min(0.75, Math.max(0.04, adaptiveSeekLeadSec * 0.65 + learnedLead * 0.35));
-                }
-                pendingSeekCheck = null;
-            }, isAndroidDevice ? 650 : 420);
+                }, delay);
+            };
+            scheduleCheck(isAndroidDevice ? 650 : 420);
         }
 
         function performAdaptiveHardSeek(targetSec, compensateLead = true) {
@@ -3571,7 +3581,9 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             // Lead compensation is reserved for routine adaptive corrections; applying it to
             // a forced recovery makes the verification readout look permanently out of sync.
             const lead = compensateLead && track && track.isPlaying
-                ? Math.min(0.75, Math.max(0.04, Number(adaptiveSeekLeadSec) || 0.18)) : 0;
+                ? (isAndroidDevice
+                    ? Math.min(0.36, Math.max(0.14, Number(adaptiveSeekLeadSec) || 0.22))
+                    : Math.min(0.65, Math.max(0.04, Number(adaptiveSeekLeadSec) || 0.18))) : 0;
             const seekPos = Math.max(0, Number(targetSec) + lead);
             pendingSeekCheck = lead > 0 ? {
                 issuedAtPerf: nowPerf,
@@ -3747,7 +3759,23 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             const absRawDrift = Math.abs(rawDrift);
             let seekDrift = rawDrift;
             let hasStableSeekDrift = true;
-            if (isAndroidDevice || IS_IOS_DEVICE) {
+            if (isAndroidDevice) {
+                if (playerState !== window.YT.PlayerState.PLAYING) {
+                    driftSamples = [];
+                } else {
+                    driftSamples.push(rawDrift);
+                    if (driftSamples.length > 3) driftSamples.shift();
+                }
+                if (driftSamples.length === 3) {
+                    seekDrift = median3(driftSamples);
+                    const sameDirection = driftSamples.every(sample => sample > 0)
+                        || driftSamples.every(sample => sample < 0);
+                    hasStableSeekDrift = sameDirection && Math.abs(seekDrift) >= SYNC_SOFT_SEEK_SEC;
+                } else {
+                    seekDrift = rawDrift;
+                    hasStableSeekDrift = false;
+                }
+            } else if (IS_IOS_DEVICE) {
                 driftSamples.push(rawDrift);
                 if (driftSamples.length > 3) driftSamples.shift();
                 seekDrift = median3(driftSamples);
@@ -3918,6 +3946,33 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         let manualSyncQualityRestoreTimer = null;
         let manualSyncResultTimer = null;
 
+        async function waitForPlayerPlayingAndTicking(trackInstance, timeoutMs = 2400) {
+            const startedAt = performance.now();
+            const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+            let firstPlayingTime = null;
+            while (performance.now() - startedAt < timeoutMs) {
+                if (!state.nowPlaying || state.nowPlaying.instanceId !== trackInstance || !ytPlayer || !ytPlayerReady) return false;
+                let playerState = -1;
+                let currentTime = NaN;
+                try {
+                    playerState = ytPlayer.getPlayerState();
+                    currentTime = Number(ytPlayer.getCurrentTime());
+                } catch { }
+                if (playerState === window.YT.PlayerState.PLAYING && Number.isFinite(currentTime)) {
+                    if (firstPlayingTime === null) firstPlayingTime = currentTime;
+                    else if (currentTime - firstPlayingTime >= 0.03) {
+                        await wait(150);
+                        if (!state.nowPlaying || state.nowPlaying.instanceId !== trackInstance || !ytPlayer || !ytPlayerReady) return false;
+                        try { return ytPlayer.getPlayerState() === window.YT.PlayerState.PLAYING; } catch { return false; }
+                    }
+                } else {
+                    firstPlayingTime = null;
+                }
+                await wait(60);
+            }
+            return false;
+        }
+
         async function convergeSyncToGreen({ silent = false, maxAttempts = 6, manual = false } = {}) {
             if (!state.nowPlaying || !ytPlayer || !ytPlayerReady) return false;
             const trackInstance = state.nowPlaying.instanceId;
@@ -3947,7 +4002,9 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 return true;
             }
 
-            let lead = clamp(Number(adaptiveSeekLeadSec) || 0.18, 0.04, 0.75);
+            const minLead = isAndroidDevice ? 0.14 : 0.04;
+            const maxLead = isAndroidDevice ? 0.36 : 0.65;
+            let lead = clamp(Number(adaptiveSeekLeadSec) || (isAndroidDevice ? 0.22 : 0.18), minLead, maxLead);
             let greenStreak = 0;
             let finalDrift = Infinity;
             const syncTargetSec = manual ? 0.10 : SYNC_DEADBAND_SEC;
@@ -3960,9 +4017,12 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     ytPlayer.seekTo(before + lead, true);
                     if (playerState !== window.YT.PlayerState.PLAYING) ytPlayer.playVideo();
                 } catch { }
-                await wait(isAndroidDevice ? 620 : (IS_IOS_DEVICE ? 520 : 360));
+                const tickingReady = await waitForPlayerPlayingAndTicking(trackInstance, isAndroidDevice ? 2400 : 1400);
                 if (!state.nowPlaying || state.nowPlaying.instanceId !== trackInstance) return false;
-                try { if (ytPlayer.getPlayerState() !== window.YT.PlayerState.PLAYING) ytPlayer.playVideo(); } catch { }
+                if (!tickingReady) {
+                    try { ytPlayer.setPlaybackRate?.(1); } catch { }
+                    return false;
+                }
 
                 const target = Math.max(0, getTargetPlaybackSec(state.nowPlaying));
                 const drift = getInterpolatedPlayerTime() - target;
@@ -3998,7 +4058,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     greenStreak = 0;
                 } else {
                     greenStreak = 0;
-                    lead = clamp(lead - drift, 0.04, 0.75);
+                    lead = clamp(lead - drift * (isAndroidDevice ? 0.65 : 0.80), minLead, maxLead);
                     adaptiveSeekLeadSec = lead;
                     if (isDesktopDevice && finalDrift <= 0.55 && attempt < maxAttempts - 1) {
                         try { ytPlayer.setPlaybackRate?.(drift < 0 ? 1.12 : 0.88); } catch { }
@@ -4026,8 +4086,9 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 btn.insertAdjacentElement("afterend", pill);
             }
             const drift = getInterpolatedPlayerTime() - getTargetPlaybackSec(state.nowPlaying || {});
-            const ms = Math.round(Math.abs(Number.isFinite(drift) ? drift : 0) * 1000);
-            pill.textContent = ms <= 100 ? `ตรงแล้ว (±${ms}ms)` : drift < 0 ? `ตามหลัง ${ms}ms` : `นำหน้า ${ms}ms`;
+            const absSec = Math.abs(Number.isFinite(drift) ? drift : 0);
+            const secText = absSec.toFixed(2);
+            pill.textContent = absSec <= 0.10 ? `ตรงแล้ว (±${secText} วิ)` : (drift < 0 ? `ตามหลัง ${secText} วิ` : `นำหน้า ${secText} วิ`);
             pill.classList.remove("is-visible");
             void pill.offsetWidth;
             pill.classList.add("is-visible");
@@ -5723,7 +5784,6 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                         }, 280);
                     }
                     if (playerState === window.YT.PlayerState.PLAYING && drift <= 0.65) updateSyncIndicator(drift);
-                    else if (drift > 0.65 && getServerNow() - Number(track.startedAt || 0) > 4000) { try { ytPlayer.seekTo(Math.max(0, target + (isAndroidDevice ? adaptiveSeekLeadSec : 0)), true); } catch { } }
                 } else if (!isCurrentTrackOwner(track)) {
                     const target = getTargetPlaybackSec(track), current = Number(ytPlayer.getCurrentTime()) || 0;
                     if (Math.abs(current - target) > 0.55) { try { ytPlayer.seekTo(target, true); } catch { }
