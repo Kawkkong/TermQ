@@ -4277,7 +4277,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             return false;
         }
 
-        async function convergeSyncToGreen({ silent = false, maxAttempts = 6, manual = false } = {}) {
+        async function convergeSyncToGreen({ silent = false, maxAttempts = 6, manual = false, microBurstDrift = null } = {}) {
             if (!state.nowPlaying || !ytPlayer || !ytPlayerReady) return false;
             const runId = ++activeConvergeRunId;
             isConvergingSync = true;
@@ -4320,6 +4320,41 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     ? (isDesktopDevice ? 0.05 : 0.07)
                     : (isDesktopDevice ? 0.07 : (isSmartTv ? 0.22 : 0.10));
                 let converged = false;
+
+                // For a small desktop-only residual, prefer a calculated rate burst over a seek.
+                if (isDesktopDevice && Number.isFinite(microBurstDrift)
+                    && Math.abs(microBurstDrift) >= 0.05 && Math.abs(microBurstDrift) <= 0.30) {
+                    const cooldownRemaining = lastMicroBurstAt > 0
+                        ? Math.max(0, 1700 - (performance.now() - lastMicroBurstAt))
+                        : 0;
+                    if (cooldownRemaining > 0) await wait(cooldownRemaining);
+                    if (runId !== activeConvergeRunId
+                        || !state.nowPlaying || state.nowPlaying.instanceId !== trackInstance) return false;
+
+                    const freshDrift = await measureStableDrift(trackInstance);
+                    if (freshDrift === null || !Number.isFinite(freshDrift)) return false;
+                    if (Math.abs(freshDrift) >= 0.05 && Math.abs(freshDrift) <= 0.30
+                        && triggerCalculatedMicroBurst(freshDrift)) {
+                        await wait(Math.max(850, burstActiveUntil - performance.now()));
+                        if (runId !== activeConvergeRunId
+                            || !state.nowPlaying || state.nowPlaying.instanceId !== trackInstance) return false;
+
+                        const correctedDrift = await measureStableDrift(trackInstance);
+                        if (correctedDrift === null || !Number.isFinite(correctedDrift)) return false;
+                        finalDrift = Math.abs(correctedDrift);
+                        updateSyncIndicator(finalDrift);
+                        try { ytPlayer.setPlaybackRate?.(1); } catch { }
+                        if (finalDrift <= syncTargetSec) {
+                            lockedStreakCount = Math.max(lockedStreakCount, 2);
+                            converged = true;
+                        }
+                        if (!silent) showKbToast(converged
+                            ? "ซิงก์ตรงแล้ว"
+                            : `ปรับเวลาแล้ว คลาดเหลือ ${finalDrift.toFixed(2)} วินาที`);
+                        // Do not interrupt a micro-burst correction with a discontinuous seek.
+                        return converged;
+                    }
+                }
 
                 for (let attempt = 0; attempt < Math.max(1, maxAttempts); attempt++) {
                     if (runId !== activeConvergeRunId) return false;
@@ -4474,29 +4509,45 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             }
             const syncBtn = document.getElementById("manual-sync-btn");
             if (syncBtn) syncBtn.disabled = true;
+            const track = state.nowPlaying;
+            const trackInstance = track.instanceId;
+            const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+
             try {
                 listenerPlaybackEnabled = true;
                 audioUnlocked = true;
                 if (state.isMuted || state.volume <= 0) { try { ytPlayer.mute(); } catch { } }
                 else applyVolumeToPlayer();
 
-                const track = state.nowPlaying;
-                if (db && track.isPlaying) {
-                    const roomAnchor = {
-                        ...track,
-                        basePosition: getRoomTimelineSec(track),
-                        updatedAt: getServerNow(),
-                        seekById: termqClientId,
-                        seekToken: makeInstanceId(),
-                        syncPulse: true
-                    };
-                    await set(ref(db, "room/nowPlaying"), roomAnchor);
-                    state.nowPlaying = roomAnchor;
+                // Manual Sync is local-only: never publish a new room anchor or seek token.
+                resetInterpolatedPlayerClock();
+                await convergeSyncToGreen({ silent: true, maxAttempts: 6, manual: true });
+
+                // Let the YouTube decoder settle, then verify this device's drift once more.
+                await wait(850);
+                if (state.nowPlaying && state.nowPlaying.instanceId === trackInstance
+                    && ytPlayer && ytPlayerReady) {
+                    const settledDrift = await measureStableDrift(trackInstance);
+                    if (Number.isFinite(settledDrift)) {
+                        const verifyThreshold = isDesktopDevice ? 0.08 : 0.10;
+                        if (Math.abs(settledDrift) > verifyThreshold) {
+                            const useMicroBurst = isDesktopDevice
+                                && Math.abs(settledDrift) >= 0.05
+                                && Math.abs(settledDrift) <= 0.30;
+                            await convergeSyncToGreen({
+                                silent: true,
+                                maxAttempts: 2,
+                                manual: true,
+                                microBurstDrift: useMicroBurst ? settledDrift : null
+                            });
+                        }
+                    }
                 }
 
-                await convergeSyncToGreen({ silent: true, maxAttempts: 6, manual: true });
-                showManualSyncResult();
-                scheduleNextSyncTick();
+                if (state.nowPlaying && state.nowPlaying.instanceId === trackInstance) {
+                    showManualSyncResult();
+                    scheduleNextSyncTick();
+                }
             } catch (err) {
                 console.warn("[TermQ] Manual force sync failed:", err);
                 showKbToast("ซิงก์ไม่สำเร็จ ลองอีกครั้ง");
@@ -6381,6 +6432,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     if (remoteSeek) {
                         lockedStreakCount = 0;
                         lastFollowerJoinSyncInstanceId = null;
+                        // manual:true performs the 850 ms decoder-settle recheck on desktop, iPad and Android.
                         convergeSyncToGreen({ silent: true, maxAttempts: 6, manual: true }).catch(error => {
                             console.warn("[TermQ] Remote seek convergence failed:", error);
                         });
