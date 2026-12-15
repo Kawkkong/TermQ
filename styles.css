@@ -6664,3 +6664,8 @@ html,body{background-color:var(--bg-mid)!important}
         100% { transform: translateX(120%); opacity: 0; }
     }
 }
+/* TermQ v72: Show manual sync drift badge cleanly in Battery Saver mode */
+:root[data-perf="battery"] .manual-sync-result.is-visible {
+    opacity: 1 !important;
+    transform: translateY(-50%) translateX(0) !important;
+}
