@@ -6466,3 +6466,52 @@ html,body{background-color:var(--bg-mid)!important}
         font-size: 11.5px !important;
     }
 }
+
+
+/* TermQ v55: Enhanced active lyric emphasis & multi-layer luminous glow */
+#lyrics-panel .lyrics-lines,
+.lyrics-lines {
+    padding-inline: 18px !important;
+    overflow-x: hidden !important;
+}
+#lyrics-panel .lyrics-line,
+.lyrics-line {
+    transform: scale(0.95) !important;
+    transform-origin: center center !important;
+    opacity: 0.48 !important;
+    transition: transform 320ms cubic-bezier(.22, 1, .36, 1), opacity 280ms ease, color 240ms ease, text-shadow 320ms ease !important;
+}
+#lyrics-panel .lyrics-line.is-past,
+.lyrics-line.is-past {
+    opacity: 0.34 !important;
+}
+#lyrics-panel .lyrics-line.is-active,
+.lyrics-line.is-active {
+    transform: scale(1.11) !important;
+    font-weight: 850 !important;
+    opacity: 1 !important;
+    filter: none !important;
+}
+:root[data-theme="dark"] #lyrics-panel .lyrics-line.is-active,
+:root[data-theme="dark"] .lyrics-line.is-active {
+    color: #FFFFFF !important;
+    text-shadow:
+        0 0 6px rgba(255, 255, 255, .90),
+        0 0 16px color-mix(in srgb, var(--artwork-color-a, #ff74a4) 72%, rgba(255, 240, 195, .85)),
+        0 0 30px color-mix(in srgb, var(--artwork-color-b, #9d8fff) 55%, rgba(255, 210, 130, .55)) !important;
+}
+:root:not([data-theme="dark"]) #lyrics-panel .lyrics-line.is-active,
+:root:not([data-theme="dark"]) .lyrics-line.is-active {
+    color: #1F1538 !important;
+    text-shadow:
+        0 0 4px rgba(255, 255, 255, .95),
+        0 0 12px color-mix(in srgb, var(--artwork-color-a, #ff6b9d) 58%, rgba(255, 215, 135, .75)),
+        0 0 24px color-mix(in srgb, var(--artwork-color-b, #8b7cff) 38%, rgba(255, 195, 110, .45)) !important;
+}
+@media (max-width: 700px) {
+    #lyrics-panel .lyrics-line.is-active,
+    .lyrics-line.is-active {
+        transform: scale(1.08) !important;
+    }
+}
+
