@@ -298,11 +298,33 @@
                         (a.count * (0.85 + (a.vivid / a.count) * 0.15))
                     );
                     const selected = [];
-                    for (const item of ranked) {
-                        const color = [item.r / item.count, item.g / item.count, item.b / item.count];
-                        const distinct = selected.every((c) => Math.hypot(c[0] - color[0], c[1] - color[1], c[2] - color[2]) > 48);
-                        if (distinct) selected.push(color);
-                        if (selected.length === 4) break;
+                    const bucketColor = (item) => [item.r / item.count, item.g / item.count, item.b / item.count];
+                    const colorHue = (color) => {
+                        const [r, g, b] = color.map(value => value / 255);
+                        const max = Math.max(r, g, b), min = Math.min(r, g, b), delta = max - min;
+                        if (!delta) return 0;
+                        let hue = max === r ? 60 * (((g - b) / delta) % 6)
+                            : max === g ? 60 * ((b - r) / delta + 2)
+                                : 60 * ((r - g) / delta + 4);
+                        return (hue + 360) % 360;
+                    };
+                    const hueDistance = (a, b) => {
+                        const diff = Math.abs(a - b) % 360;
+                        return Math.min(diff, 360 - diff);
+                    };
+                    if (ranked.length) {
+                        const primaryColor = bucketColor(ranked[0]);
+                        selected.push(primaryColor);
+                        const secondaryIndex = ranked.findIndex((item, index) => index > 0
+                            && hueDistance(colorHue(primaryColor), colorHue(bucketColor(item))) >= 25
+                            && Math.hypot(...bucketColor(item).map((value, channel) => value - primaryColor[channel])) > 32);
+                        if (secondaryIndex > 0) selected.push(bucketColor(ranked[secondaryIndex]));
+                        for (const item of ranked) {
+                            const color = bucketColor(item);
+                            const distinct = selected.every(c => Math.hypot(c[0] - color[0], c[1] - color[1], c[2] - color[2]) > 48);
+                            if (distinct) selected.push(color);
+                            if (selected.length === 4) break;
+                        }
                     }
                     if (!selected.length) {
                         const fallback = luminances.length
@@ -333,17 +355,27 @@
                         return rgb.map(value => Math.round((value + m) * 255));
                     };
                     const primary = rgbToHsl(selected[0]);
-                    const enriched = selected.slice(0, 4).map(color => {
-                        const [h, saturation, lightness] = rgbToHsl(color);
-                        return hslToRgb([h, Math.min(0.84, saturation * 1.12), Math.max(0.12, Math.min(0.88, lightness))]);
-                    });
-                    let variantIndex = 0;
-                    while (enriched.length < 4) {
-                        const [baseHue, baseSat, baseLight] = rgbToHsl(enriched[0]);
-                        const lightOffset = variantIndex % 2 === 0 ? -0.12 : 0.12;
-                        const hueOffset = variantIndex % 2 === 0 ? -10 : 10;
-                        enriched.push(hslToRgb([(baseHue + hueOffset + 360) % 360, Math.min(0.84, baseSat), Math.max(0.10, Math.min(0.90, baseLight + lightOffset))]));
-                        variantIndex++;
+                    let enriched;
+                    if (selected.length < 3) {
+                        const [baseHue, baseSat, baseLight] = primary;
+                        const clampLight = value => Math.max(0.10, Math.min(0.90, value));
+                        enriched = [
+                            hslToRgb([baseHue, Math.min(0.84, baseSat * 1.12), clampLight(baseLight)]),
+                            hslToRgb([(baseHue + 32) % 360, Math.min(0.84, Math.max(0.42, baseSat)), clampLight(baseLight + 0.10)]),
+                            hslToRgb([(baseHue - 36 + 360) % 360, Math.min(0.84, Math.max(0.42, baseSat)), clampLight(baseLight - 0.14)]),
+                            hslToRgb([(baseHue + 18) % 360, Math.min(0.78, Math.max(0.34, baseSat * 0.82)), clampLight(baseLight + 0.14)])
+                        ];
+                    } else {
+                        enriched = selected.slice(0, 4).map(color => {
+                            const [hue, saturation, lightness] = rgbToHsl(color);
+                            return hslToRgb([hue, Math.min(0.84, saturation * 1.12), Math.max(0.12, Math.min(0.88, lightness))]);
+                        });
+                        while (enriched.length < 4) {
+                            const [baseHue, baseSat, baseLight] = rgbToHsl(enriched[0]);
+                            const lightOffset = enriched.length % 2 === 0 ? -0.12 : 0.12;
+                            const hueOffset = enriched.length % 2 === 0 ? -10 : 10;
+                            enriched.push(hslToRgb([(baseHue + hueOffset + 360) % 360, Math.min(0.84, baseSat), Math.max(0.10, Math.min(0.90, baseLight + lightOffset))]));
+                        }
                     }
                     resolve(enriched.map(([r, g, b]) => `rgb(${r} ${g} ${b})`));
                 } catch {
@@ -495,12 +527,20 @@
                 for (let band = 0; band < 9; band++) { const y = h * (.18 + band * .075) + Math.sin(time * .00055 + band) * 24; ctx.beginPath(); ctx.moveTo(-40, y); ctx.quadraticCurveTo(w * .32, y - 65 + Math.sin(time * .0007 + band) * 35, w * .58, y + 8); ctx.quadraticCurveTo(w * .82, y + 75, w + 40, y - 20); ctx.strokeStyle = "rgba(170,215,255,.13)"; ctx.lineWidth = 1.2 + (band % 3) * .5; ctx.stroke(); }
             }
             if (mode === "rain" && showRichFx) {
-                const mist = ctx.createLinearGradient(0, 0, 0, h); mist.addColorStop(0, "rgba(120,165,210,0)"); mist.addColorStop(.6, "rgba(120,165,210,0)"); mist.addColorStop(1, "rgba(150,190,225,.22)"); ctx.fillStyle = mist; ctx.fillRect(0, 0, w, h);
+                const mistStartY = Math.floor(h * 0.42);
+                const mistGrad = ctx.createLinearGradient(0, mistStartY, 0, h);
+                mistGrad.addColorStop(0, "rgba(200, 220, 255, 0)");
+                mistGrad.addColorStop(0.45, isDarkTheme ? "rgba(170, 200, 240, 0.06)" : "rgba(220, 235, 255, 0.08)");
+                mistGrad.addColorStop(1, isDarkTheme ? "rgba(150, 185, 230, 0.16)" : "rgba(210, 228, 250, 0.18)");
+                ctx.fillStyle = mistGrad;
+                ctx.fillRect(0, mistStartY, w, h - mistStartY);
                 for (let cloud = 0; cloud < 3; cloud++) {
                     const drift = ((time * (.006 + cloud * .002) + cloud * w * .46) % (w + 260)) - 130;
                     const fog = ctx.createRadialGradient(drift, h * (.78 + cloud * .06), 8, drift, h * (.78 + cloud * .06), w * .42);
-                    fog.addColorStop(0, "rgba(190,215,240,.15)"); fog.addColorStop(1, "rgba(190,215,240,0)");
-                    ctx.fillStyle = fog; ctx.fillRect(0, h * .55, w, h * .45);
+                    fog.addColorStop(0, "rgba(190,215,240,.15)");
+                    fog.addColorStop(1, "rgba(190,215,240,0)");
+                    ctx.fillStyle = fog;
+                    ctx.fillRect(0, 0, w, h);
                 }
                 ctx.strokeStyle = "rgba(170,205,235,.24)"; ctx.lineWidth = 1;
                 for (let ripple = 0; ripple < 7; ripple++) { const rx = ((time * .035 + ripple * w / 7) % (w + 80)) - 40; const phase = (time * .0015 + ripple) % 1; ctx.globalAlpha = (1 - phase) * .35; ctx.beginPath(); ctx.ellipse(rx, h - 5, 3 + phase * 22, 1 + phase * 5, 0, 0, Math.PI * 2); ctx.stroke(); } ctx.globalAlpha = 1;
