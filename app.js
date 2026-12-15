@@ -236,8 +236,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
 
         // LOCKED: Calibrated Android Chrome sync values (matches iPad) — do not modify automatically
         const ANDROID_LOCKED_AUDIO_LEAD_SEC = 0.26;
-        const ANDROID_LOCKED_SEEK_LEAD_SEC = 0.38;
-        const ANDROID_AUDIO_LEAD_SEC = isAndroidDevice ? ANDROID_LOCKED_AUDIO_LEAD_SEC : 0;
+                const ANDROID_AUDIO_LEAD_SEC = isAndroidDevice ? ANDROID_LOCKED_AUDIO_LEAD_SEC : 0;
         let syncTimerId = null;
         let lockedStreakCount = 0;
         let lastSyncDotMode = "";
@@ -251,7 +250,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         let burstActiveUntil = 0;
         let burstRestoreTimer = null;
         let postPlayLockTimer = null;
-        let adaptiveSeekLeadSec = isAndroidDevice ? ANDROID_LOCKED_SEEK_LEAD_SEC : (IS_IOS_DEVICE ? 0.30 : 0.20);
+        let adaptiveSeekLeadSec = isAndroidDevice ? 0.18 : (IS_IOS_DEVICE ? 0.30 : 0.20);
         let currentChatDateKey = "";
         let unsubscribeChatListener = null;
         let unreadChatCount = 0;
@@ -3528,7 +3527,6 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         }
 
         function scheduleAdaptiveSeekLearning() {
-            if (isAndroidDevice) { adaptiveSeekLeadSec = ANDROID_LOCKED_SEEK_LEAD_SEC; pendingSeekCheck = null; return; }
             if (!pendingSeekCheck || adaptiveSeekCheckTimer !== null) return;
             const pending = pendingSeekCheck;
             adaptiveSeekCheckTimer = setTimeout(() => {
@@ -3574,7 +3572,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             // Lead compensation is reserved for routine adaptive corrections; applying it to
             // a forced recovery makes the verification readout look permanently out of sync.
             const lead = compensateLead && track && track.isPlaying
-                ? (isAndroidDevice ? ANDROID_LOCKED_SEEK_LEAD_SEC : Math.min(0.75, Math.max(0.04, adaptiveSeekLeadSec))) : 0;
+                ? Math.min(0.75, Math.max(0.04, Number(adaptiveSeekLeadSec) || 0.18)) : 0;
             const seekPos = Math.max(0, Number(targetSec) + lead);
             pendingSeekCheck = lead > 0 ? {
                 issuedAtPerf: nowPerf,
@@ -3936,7 +3934,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 return true;
             }
 
-            let lead = isAndroidDevice ? ANDROID_LOCKED_SEEK_LEAD_SEC : clamp(Number(adaptiveSeekLeadSec) || 0.18, 0.04, 0.75);
+            let lead = clamp(Number(adaptiveSeekLeadSec) || 0.18, 0.04, 0.75);
             let greenStreak = 0;
             let finalDrift = Infinity;
             for (let attempt = 0; attempt < Math.max(1, maxAttempts); attempt++) {
@@ -3981,8 +3979,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     greenStreak = 0;
                 } else {
                     greenStreak = 0;
-                    lead = isAndroidDevice ? ANDROID_LOCKED_SEEK_LEAD_SEC : clamp(lead - drift, 0.04, 0.75);
-                    if (!isAndroidDevice) adaptiveSeekLeadSec = lead;
+                    lead = clamp(lead - drift, 0.04, 0.75);
+                    adaptiveSeekLeadSec = lead;
                     if (isDesktopDevice && finalDrift <= 0.55 && attempt < maxAttempts - 1) {
                         try { ytPlayer.setPlaybackRate?.(drift < 0 ? 1.12 : 0.88); } catch { }
                         await wait(180);
@@ -5628,6 +5626,27 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                         } catch { }
                         scheduleTrackPlaybackRecovery(track.instanceId, 500);
                     }
+                    if (!isCurrentTrackOwner(track) && track.isPlaying) {
+                        const resumeInstanceId = track.instanceId;
+                        setTimeout(() => {
+                            if (document.hidden || !state.nowPlaying
+                                || state.nowPlaying.instanceId !== resumeInstanceId
+                                || !state.nowPlaying.isPlaying || isCurrentTrackOwner(state.nowPlaying)
+                                || !ytPlayer || !ytPlayerReady) return;
+                            const resumedTrack = state.nowPlaying;
+                            const resumedState = typeof ytPlayer.getPlayerState === "function"
+                                ? ytPlayer.getPlayerState() : -1;
+                            const resumedTarget = getTargetPlaybackSec(resumedTrack);
+                            const resumedCurrent = Number(ytPlayer.getCurrentTime()) || 0;
+                            const resumedDrift = Math.abs(resumedCurrent - resumedTarget);
+                            const trackAgeMs = getServerNow() - Number(resumedTrack.startedAt || 0);
+                            if (trackAgeMs >= 4000
+                                && (resumedDrift > SYNC_DEADBAND_SEC
+                                    || resumedState !== window.YT.PlayerState.PLAYING)) {
+                                convergeSyncToGreen({ silent: true, maxAttempts: 5 });
+                            }
+                        }, 280);
+                    }
                     if (playerState === window.YT.PlayerState.PLAYING && drift <= 0.65) updateSyncIndicator(drift);
                     else if (drift > 0.65 && getServerNow() - Number(track.startedAt || 0) > 4000) { try { ytPlayer.seekTo(Math.max(0, target + (isAndroidDevice ? adaptiveSeekLeadSec : 0)), true); } catch { } }
                 } else if (!isCurrentTrackOwner(track)) {
@@ -5648,6 +5667,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             resyncAfterForegroundReturn();
         });
         window.addEventListener("pageshow", event => { if (event.persisted) resyncAfterForegroundReturn(); }, { passive: true });
+        window.addEventListener("focus", resyncAfterForegroundReturn, { passive: true });
         window.addEventListener("online", resyncAfterForegroundReturn, { passive: true });
         document.addEventListener("fullscreenchange", updatePulseState);
         document.addEventListener("webkitfullscreenchange", updatePulseState);
