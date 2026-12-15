@@ -2308,53 +2308,63 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         };
 
         // Language, Genre & Tempo/Pulse Detection for Auto-DJ & Ambient Lights
-        function detectTrackProfile(title, channel, description = "") {
-            const text = `${title || ""} ${channel || ""} ${description || ""}`;
-            const lower = text.toLowerCase();
+        function detectTrackProfile(title, channel, description = "", tags = []) {
+    const tagStr = Array.isArray(tags) ? tags.join(" ") : String(tags || "");
+    const text = String(title || "") + " " + String(channel || "") + " " + String(description || "") + " " + tagStr;
+    const lower = text.toLowerCase();
 
-            let lang = "en";
-            if (/[\u0E00-\u0E7F]/.test(text)) lang = "th";
-            else if (/[\u3040-\u30FF\u4E00-\u9FFF]/.test(text)) lang = "jp";
-            else if (/[\uAC00-\uD7AF]/.test(text)) lang = "kr";
+    let lang = "en";
+    if (/[\u0E00-\u0E7F]/.test(text)) lang = "th";
+    else if (/[\u3040-\u30FF\u4E00-\u9FFF]/.test(text)) lang = "jp";
+    else if (/[\uAC00-\uD7AF]/.test(text)) lang = "kr";
 
-            const thaiArtistOrLabel = /(illslick|jeff\s*satur|bowkylion|tilly\s*birds|three\s*man\s*down|slot\s*machine|violette\s*wautier|phum\s*viphurit|hybs|nont\s*tanont|billkin|pp\s*krit|genierock|gmm|\brs\b|whattheduck|loveis|smallroom|spicydisc|boxx|muzik\s*move)/i.test(text);
-            if (thaiArtistOrLabel && lang === "en") lang = "th";
+    const thaiArtistOrLabel = /(illslick|jeff\s*satur|bowkylion|tilly\s*birds|three\s*man\s*down|slot\s*machine|violette\s*wautier|phum\s*viphurit|hybs|nont\s*tanont|billkin|pp\s*krit|ink\s*waruntorn|polycat|scrubb|tattoo\s*colour|safeplanet|dept|whal\s*&\s*dolph|anatomy\s*rabbit|proxie|4eve|pixxie|genierock|gmm|\brs\b|whattheduck|loveis|smallroom|spicydisc|boxx|muzik\s*move)/i.test(text);
+    if (thaiArtistOrLabel && lang === "en") lang = "th";
 
-            let genre = "pop";
-            if (/(r\s*&\s*b|rnb|rhythm\s*(?:and|&)\s*blues|neo.?soul|อาร์แอนด์บี)/.test(lower)) genre = "rnb";
-            else if (/(luk\s?thung|mor\s?lam|ลูกทุ่ง|หมอลำ|เพื่อชีวิต)/.test(lower)) genre = "lukthung";
-            else if (/(edm|dance|club|remix|house|techno|disco|แดนซ์|รีมิกซ์|ตื๊ด|สามช่า|โจ๊ะ)/.test(lower)) genre = "dance";
-            else if (/(rap|hip\s?hop|trap|drill|แร็ป|ฮิปฮอป)/.test(lower)) genre = "hiphop";
-            else if (/(rock|band|metal|punk|ร็อก|ร็อค|วง)/.test(lower)) genre = "rock";
-            else if (/(indie|อินดี้|alternative|bedroom\s*pop)/.test(lower)) genre = "indie";
-            else if (/(ballad|slow|sad|เศร้า|ซึ้ง|อกหัก|เพลงช้า|sad\s*song)/.test(lower)) genre = "sad-ballad";
-            else if (/(acoustic|chill|lo-?fi|ชิล|สบาย|อะคูสติก|ฟังสบาย)/.test(lower)) genre = "chill";
+    let genre = "pop";
+    if (/(r\s*&\s*b|rnb|neo.?soul|dream\s*pop|lo-?fi|อาร์แอนด์บี|keshi|frank\s*ocean|joji|the\s*toys|hybs)/i.test(lower)) genre = "rnb";
+    else if (/(luk\s?thung|mor\s?lam|ลูกทุ่ง|หมอลำ|เพื่อชีวิต|มนต์แคน|ไผ่\s*พงศธร|คาราบาว|พงษ์สิทธิ์)/i.test(lower)) genre = "lukthung";
+    else if (/(city\s*pop|synthwave|retro|disco|edm|dance|club|remix|house|techno|แดนซ์|รีมิกซ์|ตื๊ด|the\s*weeknd|dua\s*lipa|polycat|ink\s*waruntorn)/i.test(lower)) genre = "dance";
+    else if (/(rap|hip\s?hop|trap|drill|แร็ป|ฮิปฮอป|illslick|p9d|blvckheart|youngohm|urboytj|f\.hero)/i.test(lower)) genre = "hiphop";
+    else if (/(rock|metal|punk|hardcore|ร็อก|ร็อค|big\s*ass|bodyslam|potato|silly\s*fools|clash|loso|cocktail|retrospect|sweet\s*mullet|lomosonic|taitosmit|paradox|zeal|linkin\s*park|genierock)/i.test(lower)) genre = "rock";
+    else if (/(ballad|slow|sad|เศร้า|ซึ้ง|อกหัก|ร้องไห้|เหงา|คิดถึง|เพลงช้า|three\s*man\s*down|tilly\s*birds|bowkylion|jeff\s*satur|atom|adele|sam\s*smith)/i.test(lower)) genre = "sad-ballad";
+    else if (/(indie|อินดี้|alternative|bedroom\s*pop|phum\s*viphurit|scrubb|tattoo\s*colour|whal|anatomy\s*rabbit|safeplanet|dept|lany)/i.test(lower)) genre = "indie";
+    else if (/(acoustic|chill|ambient|ชิล|สบาย|อะคูสติก|ฟังสบาย)/i.test(lower)) genre = "chill";
 
-            // กำหนดจังหวะ Pulse และสีแสงไฟตามแนวเพลง
-            let pulseSec = "1.02s";
-            let pulseColors = ["rgba(255, 107, 157, 0.45)", "rgba(139, 124, 255, 0.38)"];
+    let fxMode = "petals";
+    if (genre === "rock") fxMode = "fire";
+    else if (/(snow|winter|christmas|december|หนาว|หิมะ|ธันวา|คริสต์มาส)/i.test(lower)) fxMode = "snow";
+    else if (genre === "sad-ballad" || /(ฝน|rain|ร้องไห้|อกหัก|เศร้า|ไม่เคย|goodbye)/i.test(lower)) fxMode = "rain";
+    else if (genre === "rnb" || /(ดาว|คืน|ดึก|ฝัน|พระจันทร์|จักรวาล|night|midnight|moon|star|dream|lo-?fi|billie\s*eilish)/i.test(lower)) fxMode = "stars";
+    else if (genre === "dance" || genre === "hiphop" || /(city\s*pop|synthwave|neon|club|party|retro)/i.test(lower)) fxMode = "bokeh";
+    else if (genre === "lukthung" || /(ใบไม้|ฤดู|folk|autumn)/i.test(lower)) fxMode = "leaves";
+    else if (/(ป่า|หญ้า|ทุ่ง|ภูเขา|ดอย|nature|forest|meadow)/i.test(lower)) fxMode = "meadow";
+    else if (genre === "indie" || genre === "chill" || /(ทะเล|น้ำ|คลื่น|หาด|ocean|sea|water|wave|summer|coldplay)/i.test(lower)) fxMode = "caustics";
+    else fxMode = "petals";
 
-            if (genre === "chill" || genre === "indie" || genre === "sad-ballad") {
-                pulseSec = genre === "sad-ballad" ? "1.95s" : "1.75s";
-                pulseColors = ["rgba(139, 124, 255, 0.42)", "rgba(96, 165, 250, 0.36)"];
-            } else if (genre === "dance" || genre === "rock" || /(หมอลำ|สามช่า|remix|fast|sped)/.test(lower)) {
-                pulseSec = "0.52s"; // เพลงเร็ว / ร็อก / แดนซ์ -> pulse เร็วสนุก
-                pulseColors = ["rgba(255, 70, 145, 0.56)", "rgba(56, 189, 248, 0.48)"];
-            } else if (genre === "hiphop" || genre === "rnb") {
-                pulseSec = genre === "rnb" ? "1.12s" : "0.68s";
-                pulseColors = ["rgba(192, 123, 255, 0.52)", "rgba(255, 107, 157, 0.44)"];
-            } else if (genre === "lukthung") {
-                pulseSec = "0.78s";
-                pulseColors = ["rgba(251, 191, 36, 0.42)", "rgba(255, 107, 157, 0.42)"];
-            }
+    let pulseSec = "1.02s";
+    let pulseColors = ["rgba(255, 107, 157, 0.45)", "rgba(139, 124, 255, 0.38)"];
+    if (genre === "chill" || genre === "indie" || genre === "sad-ballad") {
+        pulseSec = genre === "sad-ballad" ? "1.95s" : "1.75s";
+        pulseColors = ["rgba(139, 124, 255, 0.42)", "rgba(96, 165, 250, 0.36)"];
+    } else if (genre === "dance" || genre === "rock") {
+        pulseSec = "0.72s";
+        pulseColors = ["rgba(255, 70, 145, 0.56)", "rgba(56, 189, 248, 0.48)"];
+    } else if (genre === "hiphop" || genre === "rnb") {
+        pulseSec = genre === "rnb" ? "1.12s" : "0.82s";
+        pulseColors = ["rgba(192, 123, 255, 0.52)", "rgba(255, 107, 157, 0.44)"];
+    } else if (genre === "lukthung") {
+        pulseSec = "0.88s";
+        pulseColors = ["rgba(251, 191, 36, 0.42)", "rgba(255, 107, 157, 0.42)"];
+    }
 
-            let mood = "upbeat";
-            if (genre === "sad-ballad" || /(sad|ballad|slow|เศร้า|อกหัก|ร้องไห้|เหงา|เสียใจ|คิดถึง|เพลงช้า)/.test(lower)) mood = "sad";
-            else if (genre === "chill" || genre === "indie" || /(indie|acoustic|lo-?fi|chill|อบอุ่น|ฟังสบาย|ละมุน|อะคูสติก)/.test(lower)) mood = "chill";
-            else if (genre === "rock" || /(metal|punk|hardcore|rock|ร็อก|ร็อค|มันส์|หนักแน่น)/.test(lower)) mood = "hype";
-            else if (genre === "dance" || genre === "hiphop" || /(edm|dance|club|remix|trap|drill|rap|สนุก|เต้น|แดนซ์|ฮิปฮอป)/.test(lower)) mood = "upbeat";
-            return { lang, genre, mood, pulseSec, pulseColors };
-        }
+    let mood = "upbeat";
+    if (genre === "sad-ballad" || fxMode === "rain" || fxMode === "snow") mood = "sad";
+    else if (genre === "chill" || genre === "indie" || fxMode === "caustics" || fxMode === "stars") mood = "chill";
+    else if (genre === "rock") mood = "hype";
+
+    return { lang, genre, mood, fxMode, pulseSec, pulseColors };
+}
 
         function buildAutoDjQueries(lang, genre, finishedTrack) {
             const map = {
@@ -3043,7 +3053,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             const scored = next.bag.map(id => {
                 const item = byId.get(id);
                 if (!item) return null;
-                const itemProfile = detectTrackProfile(item.title, item.channel, item.description);
+                const itemProfile = detectTrackProfile(item.title, item.channel, item.description, item.tags);
                 const genre = itemProfile.genre;
                 const mood = itemProfile.mood || "upbeat";
                 const artist = getPrimaryArtistKey(item);
@@ -3085,7 +3095,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             let position = 0;
             try { position = ytPlayer && ytPlayerReady ? Number(ytPlayer.getCurrentTime()) || 0 : getTargetPlaybackSec(track); } catch { }
             if (position >= 30) return;
-            const profile = detectTrackProfile(track.title, track.channel, track.description);
+            const profile = detectTrackProfile(track.title, track.channel, track.description, track.tags);
             const lang = track.lang || profile.lang, artist = getPrimaryArtistKey(track);
             const update = current => {
                 const next = normalizeAutoDjShuffleState(current, Array.isArray(current?.poolIds) ? current.poolIds : []);
@@ -3113,7 +3123,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
 
         async function refreshAutoDjShuffleBagsForPool(pool) {
             const byLanguage = new Map();
-            for (const item of pool || []) { const lang = detectTrackProfile(item.title, item.channel, item.description).lang; if (!byLanguage.has(lang)) byLanguage.set(lang, []); byLanguage.get(lang).push(item); }
+            for (const item of pool || []) { const lang = detectTrackProfile(item.title, item.channel, item.description, item.tags).lang; if (!byLanguage.has(lang)) byLanguage.set(lang, []); byLanguage.get(lang).push(item); }
             for (const [lang, items] of byLanguage) {
                 const ids = [...new Set(items.map(item => item.videoId))];
                 if (db) {
@@ -3157,7 +3167,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
 
         // Keep the language locked and exhaust its shared shuffle bag before repeating.
         async function pickAutoDjTrack(finishedTrack) {
-            const profile = detectTrackProfile(finishedTrack.title, finishedTrack.channel, finishedTrack.description);
+            const profile = detectTrackProfile(finishedTrack.title, finishedTrack.channel, finishedTrack.description, finishedTrack.tags);
             // ใช้ภาษาที่บันทึกมากับเพลงก่อนหน้าเป็นหลัก แล้วค่อยตรวจจากชื่อ/ศิลปิน
             const lockedLanguage = profile.lang === "th" ? "th" : (finishedTrack.lang || profile.lang);
             const recent = state.history.slice(-50).map((item) => item && item.videoId).filter(Boolean);
@@ -3168,7 +3178,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 new Promise(resolve => setTimeout(() => resolve([]), 7000))
             ]);
             const languagePool = filterAutoDjExcludedSongs(popularPool).filter(isAllowedAutoDjTrack)
-                .filter((item) => detectTrackProfile(item.title, item.channel, item.description).lang === lockedLanguage);
+                .filter((item) => detectTrackProfile(item.title, item.channel, item.description, item.tags).lang === lockedLanguage);
             return reserveAutoDjShufflePick(languagePool, lockedLanguage, profile.genre, recentIds, { mood: profile.mood });
         }
 
@@ -3188,7 +3198,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 } catch { }
             }
             if (!db) return;
-            const profile = detectTrackProfile(track.title, track.channel, track.description);
+            const profile = detectTrackProfile(track.title, track.channel, track.description, track.tags);
             const existing = state.history.find((h) => h.videoId === track.videoId);
             const dur = typeof knownDurationSec === "number" && knownDurationSec > 0
                 ? Math.round(knownDurationSec)
@@ -3575,7 +3585,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                         videoId: candidate.videoId,
                         title: candidate.title,
                         channel: candidate.channel || "YouTube",
-                        lang: detectTrackProfile(candidate.title, candidate.channel, candidate.description).lang,
+                        lang: detectTrackProfile(candidate.title, candidate.channel, candidate.description, candidate.tags).lang,
                         addedBy: "Auto-DJ",
                         isAutoDj: true,
                         isCentralClock: true,
@@ -3640,7 +3650,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     } else autoTrack = await pickAutoDjTrack(finished);
                     if (autoTrack) nextPayload = {
                         instanceId: makeInstanceId(), videoId: autoTrack.videoId, title: autoTrack.title,
-                        channel: autoTrack.channel || "YouTube", lang: detectTrackProfile(autoTrack.title, autoTrack.channel, autoTrack.description).lang,
+                        channel: autoTrack.channel || "YouTube", lang: detectTrackProfile(autoTrack.title, autoTrack.channel, autoTrack.description, autoTrack.tags).lang,
                         addedBy: "Auto-DJ", isAutoDj: true, isCentralClock: true,
                         playbackOwnerId: finished.playbackOwnerId || finished.addedById || "",
                         isPlaying: true, basePosition: 0, startedAt, updatedAt: startedAt, playStartedAt: null
@@ -4884,7 +4894,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             }
             const fragment = document.createDocumentFragment();
             for (const item of visible) {
-                const profile = detectTrackProfile(item.title, item.channel, item.description);
+                const profile = detectTrackProfile(item.title, item.channel, item.description, item.tags);
                 const row = document.createElement("article");
                 row.className = "autodj-pool-item";
                 const info = document.createElement("div");
@@ -5056,6 +5066,12 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 if (meta && meta.dataset.videoId && meta.dataset.videoId !== String(track.videoId || "")) {
                     meta.classList.remove("is-track-morph"); void meta.offsetWidth; meta.classList.add("is-track-morph");
                     window.setTimeout(() => meta.classList.remove("is-track-morph"), 560);
+                    if (elNowPlaying) {
+                        elNowPlaying.classList.remove("is-light-sweep");
+                        void elNowPlaying.offsetWidth;
+                        elNowPlaying.classList.add("is-light-sweep");
+                        window.setTimeout(() => elNowPlaying.classList.remove("is-light-sweep"), 1100);
+                    }
                 }
             }
 
