@@ -56,9 +56,9 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         const SYNC_LOCKED_NORMAL_MS = 1500;
         const SYNC_OWNER_MS = 850;
         const SYNC_DEADBAND_SEC = isSmartTv ? 0.22 : ((IS_IOS_DEVICE || isAndroidDevice) ? 0.10 : 0.07);
-        const SYNC_SOFT_SEEK_SEC = isSmartTv ? 0.90 : (isAndroidDevice ? 0.45 : (IS_IOS_DEVICE ? 0.42 : 0.35));
+        const SYNC_SOFT_SEEK_SEC = isSmartTv ? 0.90 : (isAndroidDevice ? 0.34 : (IS_IOS_DEVICE ? 0.42 : 0.35));
         const SYNC_HARD_SEEK_SEC = isSmartTv ? 1.50 : ((IS_IOS_DEVICE || isAndroidDevice) ? 0.90 : 0.75);
-        const HARD_SEEK_COOLDOWN_MS = isSmartTv ? 8000 : ((IS_IOS_DEVICE || isAndroidDevice) ? 5000 : 3800);
+        const HARD_SEEK_COOLDOWN_MS = isSmartTv ? 8000 : ((IS_IOS_DEVICE || isAndroidDevice) ? 3500 : 3800);
         const BURST_SETTLE_MS = 260;
         const OWNER_DRIFT_BROADCAST_SEC = 0.35;
 
@@ -237,7 +237,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         }
 
         function getEffectiveAudioLatencySec() {
-            return isAndroidDevice ? 0.12 : 0;
+            return isAndroidDevice ? 0.05 : 0;
         }
 
         let db = null;
@@ -4068,13 +4068,17 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     driftSamples = [];
                 } else {
                     driftSamples.push(rawDrift);
-                    if (driftSamples.length > 3) driftSamples.shift();
+                    if (driftSamples.length > 2) driftSamples.shift();
                 }
-                if (driftSamples.length === 3) {
-                    seekDrift = median3(driftSamples);
-                    const sameDirection = driftSamples.every(sample => sample > 0)
-                        || driftSamples.every(sample => sample < 0);
-                    hasStableSeekDrift = sameDirection && Math.abs(seekDrift) >= SYNC_SOFT_SEEK_SEC;
+                if (driftSamples.length >= 2) {
+                    const recentDrifts = driftSamples.slice(-2);
+                    const sameDirection = recentDrifts.every(sample => sample > 0)
+                        || recentDrifts.every(sample => sample < 0);
+                    const bothBeyondThreshold = recentDrifts.every(
+                        sample => Math.abs(sample) >= SYNC_SOFT_SEEK_SEC
+                    );
+                    seekDrift = (recentDrifts[0] + recentDrifts[1]) / 2;
+                    hasStableSeekDrift = sameDirection && bothBeyondThreshold;
                 } else {
                     seekDrift = rawDrift;
                     hasStableSeekDrift = false;
@@ -4277,7 +4281,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             return false;
         }
 
-        async function convergeSyncToGreen({ silent = false, maxAttempts = 6, manual = false, microBurstDrift = null } = {}) {
+        async function convergeSyncToGreen({ silent = false, maxAttempts = 6, manual = false } = {}) {
             if (!state.nowPlaying || !ytPlayer || !ytPlayerReady) return false;
             const runId = ++activeConvergeRunId;
             isConvergingSync = true;
@@ -4320,41 +4324,6 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     ? (isDesktopDevice ? 0.05 : 0.07)
                     : (isDesktopDevice ? 0.07 : (isSmartTv ? 0.22 : 0.10));
                 let converged = false;
-
-                // For a small desktop-only residual, prefer a calculated rate burst over a seek.
-                if (isDesktopDevice && Number.isFinite(microBurstDrift)
-                    && Math.abs(microBurstDrift) >= 0.05 && Math.abs(microBurstDrift) <= 0.30) {
-                    const cooldownRemaining = lastMicroBurstAt > 0
-                        ? Math.max(0, 1700 - (performance.now() - lastMicroBurstAt))
-                        : 0;
-                    if (cooldownRemaining > 0) await wait(cooldownRemaining);
-                    if (runId !== activeConvergeRunId
-                        || !state.nowPlaying || state.nowPlaying.instanceId !== trackInstance) return false;
-
-                    const freshDrift = await measureStableDrift(trackInstance);
-                    if (freshDrift === null || !Number.isFinite(freshDrift)) return false;
-                    if (Math.abs(freshDrift) >= 0.05 && Math.abs(freshDrift) <= 0.30
-                        && triggerCalculatedMicroBurst(freshDrift)) {
-                        await wait(Math.max(850, burstActiveUntil - performance.now()));
-                        if (runId !== activeConvergeRunId
-                            || !state.nowPlaying || state.nowPlaying.instanceId !== trackInstance) return false;
-
-                        const correctedDrift = await measureStableDrift(trackInstance);
-                        if (correctedDrift === null || !Number.isFinite(correctedDrift)) return false;
-                        finalDrift = Math.abs(correctedDrift);
-                        updateSyncIndicator(finalDrift);
-                        try { ytPlayer.setPlaybackRate?.(1); } catch { }
-                        if (finalDrift <= syncTargetSec) {
-                            lockedStreakCount = Math.max(lockedStreakCount, 2);
-                            converged = true;
-                        }
-                        if (!silent) showKbToast(converged
-                            ? "ซิงก์ตรงแล้ว"
-                            : `ปรับเวลาแล้ว คลาดเหลือ ${finalDrift.toFixed(2)} วินาที`);
-                        // Do not interrupt a micro-burst correction with a discontinuous seek.
-                        return converged;
-                    }
-                }
 
                 for (let attempt = 0; attempt < Math.max(1, maxAttempts); attempt++) {
                     if (runId !== activeConvergeRunId) return false;
@@ -4450,6 +4419,23 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                             } else {
                                 await wait(850);
                             }
+                        } else if (isAndroidDevice || IS_IOS_DEVICE) {
+                            // Retune the local seek lead from measured decoder drift before correction.
+                            lead = clamp(lead - settledDrift * 0.70, minLead, maxLead);
+                            adaptiveSeekLeadSec = lead;
+                            seekPlayerTo(Math.max(0, getTargetPlaybackSec(state.nowPlaying) + lead), true);
+
+                            let currentState = -1;
+                            try { currentState = ytPlayer.getPlayerState(); } catch { }
+                            if (currentState !== window.YT.PlayerState.PLAYING) {
+                                try { ytPlayer.playVideo(); } catch { }
+                            }
+
+                            const tickingTimeout = IS_IOS_DEVICE ? 3200 : 2800;
+                            const tickingReady = await waitForPlayerPlayingAndTicking(trackInstance, tickingTimeout);
+                            if (runId !== activeConvergeRunId) return false;
+                            if (!tickingReady) return false;
+                            await wait(350);
                         } else {
                             const correctionTarget = Math.max(0, getTargetPlaybackSec(state.nowPlaying) + lead);
                             seekPlayerTo(correctionTarget, true);
@@ -4511,7 +4497,6 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             if (syncBtn) syncBtn.disabled = true;
             const track = state.nowPlaying;
             const trackInstance = track.instanceId;
-            const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
             try {
                 listenerPlaybackEnabled = true;
@@ -4522,27 +4507,6 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 // Manual Sync is local-only: never publish a new room anchor or seek token.
                 resetInterpolatedPlayerClock();
                 await convergeSyncToGreen({ silent: true, maxAttempts: 6, manual: true });
-
-                // Let the YouTube decoder settle, then verify this device's drift once more.
-                await wait(850);
-                if (state.nowPlaying && state.nowPlaying.instanceId === trackInstance
-                    && ytPlayer && ytPlayerReady) {
-                    const settledDrift = await measureStableDrift(trackInstance);
-                    if (Number.isFinite(settledDrift)) {
-                        const verifyThreshold = isDesktopDevice ? 0.08 : 0.10;
-                        if (Math.abs(settledDrift) > verifyThreshold) {
-                            const useMicroBurst = isDesktopDevice
-                                && Math.abs(settledDrift) >= 0.05
-                                && Math.abs(settledDrift) <= 0.30;
-                            await convergeSyncToGreen({
-                                silent: true,
-                                maxAttempts: 2,
-                                manual: true,
-                                microBurstDrift: useMicroBurst ? settledDrift : null
-                            });
-                        }
-                    }
-                }
 
                 if (state.nowPlaying && state.nowPlaying.instanceId === trackInstance) {
                     showManualSyncResult();
