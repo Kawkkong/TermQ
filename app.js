@@ -1221,18 +1221,21 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             }
         }
 
-        async function fetchLyricsRequest(url, parser) {
+        let liriqoCooldownUntil = 0;
+
+        async function fetchLyricsRequest(url, parser, timeoutMs = 4500) {
             const controller = new AbortController();
-            const timer = setTimeout(() => controller.abort(), 4500);
+            let timedOut = false;
+            const timer = setTimeout(() => { timedOut = true; controller.abort(); }, timeoutMs);
             try {
                 const response = await fetch(url, { signal: controller.signal });
-                if (!response.ok) return { rows: [], failed: response.status >= 500 || response.status === 429 };
-                return { rows: await parser(response), failed: false };
+                if (!response.ok) return { rows: [], failed: response.status >= 500 || response.status === 429, status: response.status, cooldown: response.status === 429 };
+                return { rows: await parser(response), failed: false, status: response.status };
             } catch (error) {
-                return { rows: [], failed: true, error };
-            } finally {
-                clearTimeout(timer);
-            }
+                const cooldown = timedOut || error?.name === "AbortError";
+                if (cooldown) liriqoCooldownUntil = Date.now() + 180000;
+                return { rows: [], failed: true, cooldown, error };
+            } finally { clearTimeout(timer); }
         }
 
         function applyPreloadedLyricsToCurrentTrack(track, result) {
@@ -1282,7 +1285,9 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             if (lyricsInFlight.has(videoId)) return lyricsInFlight.get(videoId);
             const task = (async () => {
                 const search = getLyricsSearchTerms(track);
-                let hadError = false;
+                const expectedArtists = extractExpectedArtists(track);
+                const thaiSource = isThaiTrack(track) || /(genierock|gmm|big\s*ass)/i.test(`${track?.title || ""} ${track?.channel || ""}`);
+                let sourceArtistVerified = false;
                 const save = (rows, synced, cacheEmpty = false) => {
                     let cleanRows = sanitizeLyricsRowsForTrack(rows || [], track);
                     const englishOnly = cleanRows.length > 0 && cleanRows.every(row => /^[\x00-\x7F\s\p{P}\p{N}]+$/u.test(String(row.text || "")));
@@ -1294,105 +1299,59 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     }
                     return value;
                 };
-                const validVideoId = /^[A-Za-z0-9_-]{11}$/.test(videoId);
                 const makeUrl = (path, params = {}) => {
                     const url = new URL("https://api.liriqo-alfarrizi.my.id" + path);
-                    Object.entries(params).forEach(([key,value]) => url.searchParams.set(key, String(value)));
+                    Object.entries(params).forEach(([key, value]) => url.searchParams.set(key, String(value)));
                     return url;
                 };
-                const expectedArtists = extractExpectedArtists(track);
-                let videoArtistRejected = false;
-                let sourceArtistVerified = false;
-                const thaiSource = isThaiTrack(track) || /(genierock|gmm|big\s*ass)/i.test(`${track?.title || ""} ${track?.channel || ""}`);
-                const parseJsonRows = (allowVideoIdOnly = false) => async response => {
+                // LRCLIB always runs first; no LiriQo traffic is started until its result is known.
+                const lrclib = await fetchLrclibLyrics(track, undefined).catch(error => ({ syncedRows: [], plainRows: [], hadError: true, error }));
+                const timedRows = sanitizeLyricsRowsForTrack(lrclib.syncedRows || [], track);
+                if (timedRows.length) return save(timedRows, true);
+                const plainRows = sanitizeLyricsRowsForTrack(lrclib.plainRows || [], track);
+                if (plainRows.length) return save(plainRows, false);
+                const lrclibFailed = Boolean(lrclib.hadError);
+                if (Date.now() < liriqoCooldownUntil) {
+                    return lrclibFailed ? { rows: [], synced: false, found: false, incomplete: true } : save([], false, true);
+                }
+                const parseLiriqo = async response => {
                     const data = await response.json();
-                    const artistFields = [data?.artist, data?.author, data?.primary?.artist, data?.primary?.track?.artist, data?.track?.artist, data?.result?.artist, data?.metadata?.artist].filter(value => typeof value === "string" && value.trim());
-                    const compatible = isLiriqoTrackCompatible(data, track, expectedArtists, allowVideoIdOnly);
-                    if (!compatible) { if (allowVideoIdOnly) videoArtistRejected = true; return []; }
-                    if (artistFields.length) sourceArtistVerified = true;
-                    return extractLiriqoTimedRows(data);
+                    const artists = [data?.artist, data?.author, data?.primary?.artist, data?.primary?.track?.artist, data?.track?.artist, data?.result?.artist, data?.metadata?.artist]
+                        .filter(value => typeof value === "string" && value.trim());
+                    if (!isLiriqoTrackCompatible(data, track, expectedArtists, true)) return [];
+                    if (artists.length) sourceArtistVerified = true;
+                    const timed = extractLiriqoTimedRows(data);
+                    return timed.length ? timed : parsePlainLyrics(extractLiriqoPlainLyrics(data));
                 };
-                const phaseOneTasks = [];
+                let result = { rows: [], failed: false, status: 0 };
+                const validVideoId = /^[A-Za-z0-9_-]{11}$/.test(videoId);
                 if (validVideoId) {
-                    phaseOneTasks.push(fetchLyricsRequest(makeUrl("/v1/lyrics",{v:videoId,full:1}), parseJsonRows(true)));
-                    phaseOneTasks.push(fetchLyricsRequest(makeUrl("/v1/lrc",{v:videoId}), async response => {
-                        const lrc = await response.text();
-                        const arTag = getLrcArtistTag(lrc);
-                        const tiTag = getLrcTitleTag(lrc);
-                        if (arTag && !isArtistMatchForTrack(arTag, expectedArtists, false)) { videoArtistRejected = true; return []; }
-                        if (!isTitleMatchForTrack(tiTag, track, true)) { videoArtistRejected = true; return []; }
-                        if (arTag) sourceArtistVerified = true;
-                        return parseLrcLyrics(lrc);
-                    }));
+                    result = await fetchLyricsRequest(makeUrl("/v1/lyrics", { v: videoId, full: 1 }), parseLiriqo);
+                    if (result.cooldown) liriqoCooldownUntil = Date.now() + 180000;
+                    const clean = sanitizeLyricsRowsForTrack(result.rows || [], track);
+                    if (clean.length) return save(clean, clean.some(row => Number.isFinite(row.time)));
                 }
-                const lrclibPromise = fetchLrclibLyrics(track, undefined).catch(error => ({syncedRows:[],plainRows:[],hadError:true,error}));
-                phaseOneTasks.push(lrclibPromise.then(result => ({rows:result.syncedRows || [], plainRows:result.plainRows || [], failed:Boolean(result.hadError)})));
-                const phaseOne = await Promise.allSettled(phaseOneTasks);
-                const lrclibResult = await lrclibPromise;
-                for (const result of phaseOne) {
-                    if (result.status === "rejected") { hadError = true; continue; }
-                    if (videoArtistRejected && result === phaseOne[1]) continue;
-                    const value = result.value || {};
-                    if (value.failed) hadError = true;
-                    const clean = sanitizeLyricsRowsForTrack(value.rows || [], track);
-                    if (clean.length) return save(clean, true);
-                }
-                const lrclibPlain = sanitizeLyricsRowsForTrack(lrclibResult.plainRows || [], track);
-                if (lrclibPlain.length) return save(lrclibPlain, false);
-
-                const phaseTwoTasks = [];
-                if (validVideoId && !videoArtistRejected) {
-                    phaseTwoTasks.push(fetchLyricsRequest(makeUrl("/v1/plain",{v:videoId}), async response => {
-                        const ct = response.headers.get("content-type") || "";
-                        if (!ct.includes("application/json")) { videoArtistRejected = true; return []; }
-                        const data = await response.json();
-                        const artistFields = [data?.artist, data?.author, data?.primary?.artist, data?.primary?.track?.artist, data?.track?.artist, data?.result?.artist, data?.metadata?.artist].filter(value => typeof value === "string" && value.trim());
-                        if (!isLiriqoTrackCompatible(data, track, expectedArtists, true)) { videoArtistRejected = true; return []; }
-                        if (artistFields.length) sourceArtistVerified = true;
-                        return parsePlainLyrics(extractLiriqoPlainLyrics(data));
-                    }));
-                }
-                const candidates = [...new Set([search.title, ...(search.candidates || [])].filter(Boolean))];
-                for (const title of candidates) {
-                    phaseTwoTasks.push(fetchLyricsRequest(makeUrl("/v1/lyrics",{title, ...(search.artist ? {artist:search.artist}:{}), full:1}), async response => {
-                        const data = await response.json();
-                        if (!isLiriqoTrackCompatible(data, track, expectedArtists, false)) return [];
-                        return parsePlainLyrics(extractLiriqoPlainLyrics(data));
-                    }));
-                    phaseTwoTasks.push(fetchLyricsRequest(makeUrl("/v1/lyrics",{Q:[title,search.artist].filter(Boolean).join(" "),full:1}), async response => {
-                        const data = await response.json();
-                        if (!isLiriqoTrackCompatible(data, track, expectedArtists, false)) return [];
-                        return extractLiriqoTimedRows(data).length ? extractLiriqoTimedRows(data) : parsePlainLyrics(extractLiriqoPlainLyrics(data));
-                    }));
-                }
-                const phaseTwo = await Promise.allSettled(phaseTwoTasks);
-                for (const result of phaseTwo) {
-                    if (result.status === "rejected") { hadError = true; continue; }
-                    const value = result.value || {};
-                    if (value.failed) hadError = true;
-                    const clean = sanitizeLyricsRowsForTrack(value.rows || [], track);
-                    if (clean.length) {
-                        const hasTimed = clean.some(row => Number.isFinite(row.time));
-                        return save(clean, hasTimed);
+                // Only a 404 on the video-ID endpoint permits one title+artist lookup.
+                if (result.status === 404 && Date.now() >= liriqoCooldownUntil) {
+                    const query = [search.title, search.artist].filter(Boolean).join(" ").trim();
+                    if (query) {
+                        const fallback = await fetchLyricsRequest(makeUrl("/v1/lyrics", { Q: query, full: 1 }), parseLiriqo);
+                        if (fallback.cooldown) liriqoCooldownUntil = Date.now() + 180000;
+                        const clean = sanitizeLyricsRowsForTrack(fallback.rows || [], track);
+                        if (clean.length) return save(clean, clean.some(row => Number.isFinite(row.time)));
                     }
                 }
-                if (hadError) return { rows: [], synced: false, found: false, incomplete: true };
+                if (lrclibFailed && result.failed) return { rows: [], synced: false, found: false, incomplete: true };
                 return save([], false, true);
             })();
             lyricsInFlight.set(videoId, task);
             let timeoutId;
             try {
                 return await Promise.race([task, new Promise(resolve => {
-                    timeoutId = setTimeout(() => resolve({ rows: [], synced: false, found: false, incomplete: true }), 6500);
+                    timeoutId = setTimeout(() => resolve({ rows: [], synced: false, found: false, incomplete: true }), 10000);
                 })]);
-            } finally {
-                clearTimeout(timeoutId);
-                lyricsInFlight.delete(videoId);
-            }
+            } finally { clearTimeout(timeoutId); lyricsInFlight.delete(videoId); }
         }
-
-
-
         function setLyricsOpen(open, track = state.nowPlaying) {
             try {
             lyricsOpen = Boolean(open);
@@ -1978,10 +1937,12 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             } else if (addedMessageCount > 0) {
                 unreadChatCount += addedMessageCount;
             }
+            const firstChatRender = !hasRenderedChatOnce;
             hasRenderedChatOnce = true;
             updateChatUnreadIndicator();
             if (wasNearBottom || !previousChatKeys.size) {
-                elChatMessages.scrollTo({ top: elChatMessages.scrollHeight, behavior: "auto" });
+                elChatMessages.scrollTop = elChatMessages.scrollHeight;
+                if (firstChatRender) requestAnimationFrame(() => { elChatMessages.scrollTop = elChatMessages.scrollHeight; });
             } else {
                 elChatMessages.scrollTop = previousScrollTop;
             }
@@ -2113,14 +2074,17 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         };
 
         // Language, Genre & Tempo/Pulse Detection for Auto-DJ & Ambient Lights
-        function detectTrackProfile(title, channel) {
-            const text = `${title || ""} ${channel || ""}`;
+        function detectTrackProfile(title, channel, description = "") {
+            const text = `${title || ""} ${channel || ""} ${description || ""}`;
             const lower = text.toLowerCase();
 
             let lang = "en";
             if (/[\u0E00-\u0E7F]/.test(text)) lang = "th";
             else if (/[\u3040-\u30FF\u4E00-\u9FFF]/.test(text)) lang = "jp";
             else if (/[\uAC00-\uD7AF]/.test(text)) lang = "kr";
+
+            const thaiArtistOrLabel = /(illslick|jeff\s*satur|bowkylion|tilly\s*birds|three\s*man\s*down|slot\s*machine|violette\s*wautier|phum\s*viphurit|hybs|nont\s*tanont|billkin|pp\s*krit|genierock|gmm|\brs\b|whattheduck|loveis|smallroom|spicydisc|boxx|muzik\s*move)/i.test(text);
+            if (thaiArtistOrLabel && lang === "en") lang = "th";
 
             let genre = "pop";
             if (/(r\s*&\s*b|rnb|rhythm\s*(?:and|&)\s*blues|neo.?soul|อาร์แอนด์บี)/.test(lower)) genre = "rnb";
@@ -2150,7 +2114,12 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 pulseColors = ["rgba(251, 191, 36, 0.42)", "rgba(255, 107, 157, 0.42)"];
             }
 
-            return { lang, genre, pulseSec, pulseColors };
+            let mood = "upbeat";
+            if (genre === "sad-ballad" || /(sad|ballad|slow|เศร้า|อกหัก|ร้องไห้|เหงา|เสียใจ|คิดถึง|เพลงช้า)/.test(lower)) mood = "sad";
+            else if (genre === "chill" || genre === "indie" || /(indie|acoustic|lo-?fi|chill|อบอุ่น|ฟังสบาย|ละมุน|อะคูสติก)/.test(lower)) mood = "chill";
+            else if (genre === "rock" || /(metal|punk|hardcore|rock|ร็อก|ร็อค|มันส์|หนักแน่น)/.test(lower)) mood = "hype";
+            else if (genre === "dance" || genre === "hiphop" || /(edm|dance|club|remix|trap|drill|rap|สนุก|เต้น|แดนซ์|ฮิปฮอป)/.test(lower)) mood = "upbeat";
+            return { lang, genre, mood, pulseSec, pulseColors };
         }
 
         function buildAutoDjQueries(lang, genre, finishedTrack) {
@@ -2830,7 +2799,9 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             const scored = next.bag.map(id => {
                 const item = byId.get(id);
                 if (!item) return null;
-                const genre = detectTrackProfile(item.title, item.channel).genre;
+                const itemProfile = detectTrackProfile(item.title, item.channel, item.description);
+                const genre = itemProfile.genre;
+                const mood = itemProfile.mood || "upbeat";
                 const artist = getPrimaryArtistKey(item);
                 const channel = String(item.channel || "").trim().toLowerCase();
                 let score = Number(GENRE_AFFINITY[preferredGenre]?.[genre] || 0);
@@ -2840,10 +2811,15 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 score += recentSet.has(id) ? -35 : 25;
                 if (skippedGenres.has(genre) || (artist && skippedArtists.has(artist))) score -= 40;
                 score += Math.random() * 14;
-                return { id, item, artist, score };
+                return { id, item, artist, score, mood };
             }).filter(Boolean).sort((a, b) => b.score - a.score);
             if (!scored.length) return { state: next, item: null };
-            const top = scored.slice(0, 5);
+            const preferredMood = context.mood || ({ "sad-ballad": "sad", chill: "chill", indie: "chill", rock: "hype", dance: "upbeat", hiphop: "upbeat", rnb: "upbeat" }[preferredGenre] || "upbeat");
+            const moodOrder = ["sad", "chill", "upbeat", "hype"];
+            const preferredIndex = moodOrder.indexOf(preferredMood);
+            const adjacentMoodPool = scored.filter(candidate => Math.abs(moodOrder.indexOf(candidate.mood) - preferredIndex) <= 1);
+            const continuityPool = adjacentMoodPool.length ? adjacentMoodPool : scored;
+            const top = continuityPool.slice(0, 5);
             const minScore = Math.min(...top.map(x => x.score));
             const weights = top.map(x => Math.max(1, x.score - minScore + 1));
             let roll = Math.random() * weights.reduce((sum, x) => sum + x, 0);
@@ -2905,14 +2881,14 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             }
         }
 
-        async function reserveAutoDjShufflePick(pool, lang, preferredGenre, recentIds) {
+        async function reserveAutoDjShufflePick(pool, lang, preferredGenre, recentIds, context = {}) {
             const uniquePool = [...new Map(pool.filter((item) => item && item.videoId)
                 .map((item) => [String(item.videoId), item])).values()];
             if (db) {
                 try {
                     let selectedId = "";
                     const tx = await runTransaction(ref(db, "room/autoDjShuffleState/" + lang), (current) => {
-                        const result = chooseAutoDjFromShuffleState(current, uniquePool, preferredGenre, recentIds);
+                        const result = chooseAutoDjFromShuffleState(current, uniquePool, preferredGenre, recentIds, context);
                         if (!result.item) return;
                         selectedId = result.item.videoId;
                         return result.state;
@@ -2927,7 +2903,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     console.warn("[TermQ] Shared Auto-DJ shuffle reservation failed; using local bag:", error);
                 }
             }
-            const result = chooseAutoDjFromShuffleState(readAutoDjShuffleState(lang), uniquePool, preferredGenre, recentIds);
+            const result = chooseAutoDjFromShuffleState(readAutoDjShuffleState(lang), uniquePool, preferredGenre, recentIds, context);
             if (result.item) {
                 saveAutoDjShuffleState(lang, result.state);
                 return result.item;
@@ -2949,7 +2925,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             ]);
             const languagePool = filterAutoDjExcludedSongs(popularPool).filter(isAllowedAutoDjTrack)
                 .filter((item) => detectTrackProfile(item.title, item.channel).lang === lockedLanguage);
-            return reserveAutoDjShufflePick(languagePool, lockedLanguage, profile.genre, recentIds);
+            return reserveAutoDjShufflePick(languagePool, lockedLanguage, profile.genre, recentIds, { mood: profile.mood });
         }
 
         function recordTrackHistory(track, knownDurationSec) {
@@ -3929,7 +3905,10 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             }
         }
 
-        async function convergeSyncToGreen({ silent = false, maxAttempts = 6 } = {}) {
+        let manualSyncQualityRestoreTimer = null;
+        let manualSyncResultTimer = null;
+
+        async function convergeSyncToGreen({ silent = false, maxAttempts = 6, manual = false } = {}) {
             if (!state.nowPlaying || !ytPlayer || !ytPlayerReady) return false;
             const trackInstance = state.nowPlaying.instanceId;
             const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -3980,7 +3959,13 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 updateSyncIndicator(finalDrift);
                 driftSamples.push(drift);
                 if (driftSamples.length > 5) driftSamples.shift();
-                if (finalDrift <= SYNC_DEADBAND_SEC) {
+                const syncTargetSec = manual ? 0.10 : SYNC_DEADBAND_SEC;
+                if (manual && attempt >= 1 && finalDrift > 0.12) {
+                    try { ytPlayer.setPlaybackQuality?.("medium"); } catch { }
+                    clearTimeout(manualSyncQualityRestoreTimer);
+                    manualSyncQualityRestoreTimer = setTimeout(() => { try { ytPlayer?.setPlaybackQuality?.("default"); } catch { } }, 10000);
+                }
+                if (finalDrift <= syncTargetSec) {
                     greenStreak++;
                     if (greenStreak >= 2) {
                         lockedStreakCount = Math.max(lockedStreakCount, 2);
@@ -3994,7 +3979,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     const confirmTarget = Math.max(0, getTargetPlaybackSec(state.nowPlaying));
                     finalDrift = Math.abs(getInterpolatedPlayerTime() - confirmTarget);
                     updateSyncIndicator(finalDrift);
-                    if (finalDrift <= SYNC_DEADBAND_SEC) {
+                    if (finalDrift <= syncTargetSec) {
                         lockedStreakCount = Math.max(lockedStreakCount, 2);
                         if (!silent) showKbToast("ซิงก์ตรงแล้ว");
                         try { ytPlayer.setPlaybackRate?.(1); } catch { }
@@ -4014,8 +3999,30 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             }
             try { ytPlayer.setPlaybackRate?.(1); } catch { }
             updateSyncIndicator(finalDrift);
-            if (!silent) showKbToast(finalDrift <= SYNC_DEADBAND_SEC ? "ซิงก์ตรงแล้ว" : `ปรับเวลาแล้ว คลาดเหลือ ${finalDrift.toFixed(2)} วินาที`);
-            return finalDrift <= SYNC_DEADBAND_SEC;
+            if (!silent) showKbToast(finalDrift <= syncTargetSec ? "ซิงก์ตรงแล้ว" : `ปรับเวลาแล้ว คลาดเหลือ ${finalDrift.toFixed(2)} วินาที`);
+            return finalDrift <= syncTargetSec;
+        }
+
+        function showManualSyncResult() {
+            const btn = document.getElementById("manual-sync-btn");
+            if (!btn) return;
+            let pill = document.getElementById("manual-sync-result");
+            if (!pill) {
+                pill = document.createElement("span");
+                pill.id = "manual-sync-result";
+                pill.className = "manual-sync-result";
+                pill.setAttribute("role", "status");
+                pill.setAttribute("aria-live", "polite");
+                btn.insertAdjacentElement("afterend", pill);
+            }
+            const drift = getInterpolatedPlayerTime() - getTargetPlaybackSec(state.nowPlaying || {});
+            const ms = Math.round(Math.abs(Number.isFinite(drift) ? drift : 0) * 1000);
+            pill.textContent = ms <= 100 ? `ตรงแล้ว (±${ms}ms)` : drift < 0 ? `ตามหลัง ${ms}ms` : `นำหน้า ${ms}ms`;
+            pill.classList.remove("is-visible");
+            void pill.offsetWidth;
+            pill.classList.add("is-visible");
+            clearTimeout(manualSyncResultTimer);
+            manualSyncResultTimer = setTimeout(() => pill.classList.remove("is-visible"), 2500);
         }
 
         async function handleManualSync() {
@@ -4030,7 +4037,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 audioUnlocked = true;
                 if (state.isMuted || state.volume <= 0) { try { ytPlayer.mute(); } catch { } }
                 else applyVolumeToPlayer();
-                await convergeSyncToGreen({ silent: false, maxAttempts: 6 });
+                await convergeSyncToGreen({ silent: true, maxAttempts: 6, manual: true });
+                showManualSyncResult();
                 scheduleNextSyncTick();
             } catch (err) {
                 console.warn("[TermQ] Manual force sync failed:", err);
@@ -4446,9 +4454,14 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             if (!elAutoDjCustomPlaylists) return; elAutoDjCustomPlaylists.replaceChildren();
             autoDjCustomPlaylists.forEach(item => {
                 const chip = document.createElement("div"); chip.className = "autodj-playlist-chip";
-                const label = document.createElement("span"); label.textContent = item.title || item.id; label.title = item.id;
+                const playlistIndex = autoDjCustomPlaylists.indexOf(item) + 1;
+                const label = document.createElement("span");
+                label.textContent = item.title && item.title !== item.id ? item.title : `เพลย์ลิสต์ที่ ${playlistIndex}`;
+                const count = document.createElement("small");
+                const songCount = Number(item.songCount || item.videoCount || item.trackCount || item.itemCount || 0);
+                count.textContent = songCount > 0 ? `${songCount.toLocaleString("th-TH")} เพลง` : "จำนวนเพลงยังไม่พร้อม";
                 const remove = document.createElement("button"); remove.type = "button"; remove.textContent = "×"; remove.setAttribute("aria-label", "ลบเพลย์ลิสต์");
-                remove.addEventListener("click", () => removeAutoDjCustomPlaylist(item.id)); chip.append(label, remove); elAutoDjCustomPlaylists.append(chip);
+                remove.addEventListener("click", () => removeAutoDjCustomPlaylist(item.id)); chip.append(label, count, remove); elAutoDjCustomPlaylists.append(chip);
             });
             if (!autoDjCustomPlaylists.length) { const hint = document.createElement("small"); hint.className = "autodj-pool-summary"; hint.textContent = "ยังไม่มีเพลย์ลิสต์ที่เพิ่มเอง"; elAutoDjCustomPlaylists.append(hint); }
         }
