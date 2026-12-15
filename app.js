@@ -54,9 +54,9 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         const SYNC_LOCKED_NORMAL_MS = 1500;
         const SYNC_OWNER_MS = 850;
         const SYNC_DEADBAND_SEC = isSmartTv ? 0.30 : (IS_IOS_DEVICE ? 0.18 : (isAndroidDevice ? 0.15 : 0.14));
-        const SYNC_SOFT_SEEK_SEC = isSmartTv ? 1.25 : (isAndroidDevice ? 0.42 : (IS_IOS_DEVICE ? 0.75 : 0.65));
+        const SYNC_SOFT_SEEK_SEC = isSmartTv ? 1.25 : (isAndroidDevice ? 0.55 : (IS_IOS_DEVICE ? 0.75 : 0.65));
         const SYNC_HARD_SEEK_SEC = isSmartTv ? 2.20 : ((IS_IOS_DEVICE || isAndroidDevice) ? 1.50 : 1.35);
-        const HARD_SEEK_COOLDOWN_MS = isSmartTv ? 12000 : ((IS_IOS_DEVICE || isAndroidDevice) ? 6000 : 5000);
+        const HARD_SEEK_COOLDOWN_MS = isSmartTv ? 12000 : (isAndroidDevice ? 8000 : (IS_IOS_DEVICE ? 6000 : 5000));
         const BURST_SETTLE_MS = 260;
         const OWNER_DRIFT_BROADCAST_SEC = 0.35;
 
@@ -157,6 +157,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         let selectedSearchIndex = -1;
         let searchKeyboardNavActive = false;
         let searchRequestId = 0;
+        let lastFullSearchQuery = "";
         let activeSearchController = null;
 
         // Monotonic Server Clock with 5-Sample Median Calibration
@@ -3004,18 +3005,24 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
 
         let lastCheckpointAt = 0;
         function savePlaybackCheckpointIfPlaying() {
-            if (!db || !state.nowPlaying || !state.nowPlaying.isPlaying || onlinePresenceCount <= 0) return;
+            const track = state.nowPlaying;
+            if (!db || !track || !track.isPlaying || onlinePresenceCount <= 0) return;
             if (!ytPlayer || !ytPlayerReady || typeof ytPlayer.getPlayerState !== "function") return;
             if (ytPlayer.getPlayerState() !== window.YT.PlayerState.PLAYING) return;
+            const playbackOwnerId = track.playbackOwnerId || track.addedById || "";
+            const checkpointWriterId = playbackOwnerId && onlinePresenceClientIds.has(playbackOwnerId)
+                ? playbackOwnerId
+                : [...onlinePresenceClientIds].sort()[0];
+            if (!checkpointWriterId || checkpointWriterId !== termqClientId) return;
             const nowPerf = performance.now();
-            if (nowPerf - lastCheckpointAt < 5000) return;
+            if (nowPerf - lastCheckpointAt < 15000) return;
             lastCheckpointAt = nowPerf;
             const pos = Math.max(0, Number(ytPlayer.getCurrentTime()) || 0);
             const nowServer = getServerNow();
-            const instanceId = state.nowPlaying.instanceId;
-            runTransaction(ref(db, "room/nowPlaying"), (cur) => {
-                if (!cur || cur.instanceId !== instanceId || !cur.isPlaying) return;
-                return { ...cur, lastActivePos: pos, lastActiveAt: nowServer };
+            const instanceId = track.instanceId;
+            runTransaction(ref(db, "room/playbackCheckpoint"), (cur) => {
+                if (cur && cur.instanceId === instanceId && nowServer - Number(cur.updatedAt || 0) < 15000) return;
+                return { instanceId, position: pos, updatedAt: nowServer };
             }).catch(() => { });
         }
 
@@ -3024,6 +3031,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             if (!db || !track) return;
             const now = getServerNow();
             const isPausedForEmpty = track.pausedReason === "no-listeners";
+            if (!isPausedForEmpty && onlinePresenceCount > 1) return;
             const lastSeenAt = Number(track.lastActiveAt || track.updatedAt || 0);
             const wasAbandoned = Boolean(track.isPlaying && lastSeenAt > 0 && (now - lastSeenAt) > 35000);
             if (!isPausedForEmpty && !wasAbandoned) return;
@@ -3031,6 +3039,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 await runTransaction(ref(db, "room/nowPlaying"), (cur) => {
                     if (!cur || cur.instanceId !== track.instanceId) return;
                     const curPausedEmpty = cur.pausedReason === "no-listeners";
+                    if (!curPausedEmpty && onlinePresenceCount > 1) return;
                     const curLastAt = Number(cur.lastActiveAt || cur.updatedAt || 0);
                     const curAbandoned = Boolean(cur.isPlaying && curLastAt > 0 && (now - curLastAt) > 35000);
                     if (!curPausedEmpty && !curAbandoned) return;
@@ -3547,10 +3556,12 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 if (Number.isFinite(errorSec) && Math.abs(errorSec) <= 2.5) {
                     // Behind the shared clock => increase the lead; ahead => reduce it.
                     const learnedLead = Math.min(0.75, Math.max(0.04, pending.leadUsedSec - errorSec * 0.32));
-                    adaptiveSeekLeadSec = Math.min(0.75, Math.max(0.04, adaptiveSeekLeadSec * 0.65 + learnedLead * 0.35));
+                    adaptiveSeekLeadSec = isAndroidDevice
+                        ? Math.min(0.45, Math.max(0.08, adaptiveSeekLeadSec * 0.80 + learnedLead * 0.20))
+                        : Math.min(0.75, Math.max(0.04, adaptiveSeekLeadSec * 0.65 + learnedLead * 0.35));
                 }
                 pendingSeekCheck = null;
-            }, 420);
+            }, isAndroidDevice ? 650 : 420);
         }
 
         function performAdaptiveHardSeek(targetSec, compensateLead = true) {
@@ -3748,6 +3759,18 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             const currentSec = getInterpolatedPlayerTime();
             const rawDrift = currentSec - targetSec;
             const absRawDrift = Math.abs(rawDrift);
+            let seekDrift = rawDrift;
+            let hasStableSeekDrift = true;
+            if (isAndroidDevice || IS_IOS_DEVICE) {
+                driftSamples.push(rawDrift);
+                if (driftSamples.length > 3) driftSamples.shift();
+                seekDrift = median3(driftSamples);
+                const significantSamples = driftSamples.filter(sample => Math.abs(sample) >= SYNC_SOFT_SEEK_SEC).length;
+                hasStableSeekDrift = driftSamples.length >= 2 && significantSamples >= 2;
+            } else {
+                driftSamples = [];
+            }
+            const absSeekDrift = Math.abs(seekDrift);
 
             if (!track.isPlaying) {
                 resetSyncRuntime();
@@ -3789,14 +3812,13 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             }
             if (burstActiveUntil > nowPerf) return;
 
-            if (absRawDrift > SYNC_HARD_SEEK_SEC) {
+            if (hasStableSeekDrift && absSeekDrift > SYNC_HARD_SEEK_SEC) {
                 if (nowPerf - lastHardSeekAt > HARD_SEEK_COOLDOWN_MS) performAdaptiveHardSeek(targetSec);
             } else if (absRawDrift > SYNC_DEADBAND_SEC * 1.8
                 && triggerCalculatedMicroBurst(rawDrift)) {
-                // PC/Android: briefly adjust speed only when IFrame API reports that rate as available.
-            } else if (absRawDrift >= SYNC_SOFT_SEEK_SEC
+                // PC only: briefly adjust speed when the IFrame API supports it.
+            } else if (hasStableSeekDrift && absSeekDrift >= SYNC_SOFT_SEEK_SEC
                 && nowPerf - lastHardSeekAt > HARD_SEEK_COOLDOWN_MS) {
-                // iOS remains at 1x; unsupported playback rates fall back to a lead-compensated seek.
                 performAdaptiveHardSeek(targetSec);
             } else if (absRawDrift <= SYNC_DEADBAND_SEC) {
                 lockedStreakCount = Math.min(10, lockedStreakCount + 1);
@@ -3948,7 +3970,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     ytPlayer.seekTo(before + lead, true);
                     if (playerState !== window.YT.PlayerState.PLAYING) ytPlayer.playVideo();
                 } catch { }
-                await wait(isAndroidDevice ? 430 : (IS_IOS_DEVICE ? 520 : 360));
+                await wait(isAndroidDevice ? 620 : (IS_IOS_DEVICE ? 520 : 360));
                 if (!state.nowPlaying || state.nowPlaying.instanceId !== trackInstance) return false;
                 try { if (ytPlayer.getPlayerState() !== window.YT.PlayerState.PLAYING) ytPlayer.playVideo(); } catch { }
 
@@ -5061,6 +5083,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     const meta = await fetchYouTubeOEmbed(directId);
                     if (!isCurrent()) return;
                     elCatalogLabel.textContent = "พบลิงก์ YouTube";
+                    lastFullSearchQuery = q;
                     renderSearchItems([meta], check.ok);
                     return;
                 }
@@ -5073,7 +5096,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     elCacheBadge.hidden = true;
                     if (elCacheRefreshBtn) elCacheRefreshBtn.hidden = false;
                     if (!localHit.length) showStatus("ไม่พบเพลงที่ตรงกับคำค้นหา");
-                    else { elCatalogLabel.textContent = `ผลการค้นหาจากแคชในเครื่อง (${localHit.length})`; renderSearchItems(localHit, check.ok); }
+                    else { elCatalogLabel.textContent = `ผลการค้นหาจากแคชในเครื่อง (${localHit.length})`; lastFullSearchQuery = q;
+                    renderSearchItems(localHit, check.ok); }
                     return;
                 }
                 const sharedHit = forceRefresh || localCacheIsStale ? null : await readSharedSearchCache(qKey);
@@ -5084,7 +5108,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     elCacheBadge.hidden = true;
                     if (elCacheRefreshBtn) elCacheRefreshBtn.hidden = false;
                     if (!sharedHit.length) showStatus("ไม่พบเพลงที่ตรงกับคำค้นหา");
-                    else { elCatalogLabel.textContent = `ผลการค้นหาจากแคชส่วนกลาง (${sharedHit.length})`; renderSearchItems(sharedHit, check.ok); }
+                    else { elCatalogLabel.textContent = `ผลการค้นหาจากแคชส่วนกลาง (${sharedHit.length})`; lastFullSearchQuery = q;
+                    renderSearchItems(sharedHit, check.ok); }
                     return;
                 }
                 const showLocalFallback = () => {
@@ -5093,7 +5118,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                         if (elCacheRefreshBtn) elCacheRefreshBtn.hidden = q.length < 2 || Boolean(extractYouTubeId(q));
                         elCatalogLabel.textContent = `ผลการค้นหาจากประวัติ/คลังเพลง (${fallback.length})`;
                         elCacheBadge.hidden = true;
-                        renderSearchItems(fallback, check.ok);
+                        lastFullSearchQuery = q;
+                    renderSearchItems(fallback, check.ok);
                         return true;
                     }
                     return false;
@@ -5120,7 +5146,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 writeSharedSearchCache(qKey, items);
                 if (!isCurrent()) return;
                 elCatalogLabel.textContent = `ผลการค้นหาใหม่จาก YouTube (${items.length})`;
-                renderSearchItems(items, check.ok);
+                lastFullSearchQuery = q;
+                    renderSearchItems(items, check.ok);
             } catch (err) {
                 if (!isCurrent()) return;
                 console.error("TermQ YouTube search failed:", err);
@@ -5132,7 +5159,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     if (fallback.length) {
                         elCatalogLabel.textContent = `ผลการค้นหาจากประวัติ/คลังเพลง (${fallback.length})`;
                         elCacheBadge.hidden = true;
-                        renderSearchItems(fallback, check.ok);
+                        lastFullSearchQuery = q;
+                    renderSearchItems(fallback, check.ok);
                     } else {
                         showStatus(err?.message === "ค้นหาช้าเกินไป ลองกดค้นหาอีกครั้ง" ? err.message : (err?.message || "ค้นหาไม่สำเร็จ"));
                     }
@@ -5228,7 +5256,11 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     updateSearchHighlight();
                 });
                 const btn = li.querySelector("button");
-                btn.addEventListener("click", () => selectAndEnqueueSearchItem(item, btn));
+                btn.addEventListener("mousedown", (e) => e.preventDefault());
+                btn.addEventListener("click", (e) => {
+                    e.stopPropagation();
+                    selectAndEnqueueSearchItem(item, btn);
+                });
                 frag.appendChild(li);
             });
             elSearchResults.appendChild(frag);
@@ -5239,9 +5271,12 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             searchKeyboardNavActive = false;
             if (!state.currentUser) { openNameModal(false); return; }
             elSearchPopover.hidden = false;
+            if (elSearchInput.value.trim() === lastFullSearchQuery
+                && lastFullSearchQuery !== "" && currentSearchItems.length > 0) return;
             previewFreeSearch(elSearchInput.value);
         });
         elSearchInput.addEventListener("input", () => {
+            lastFullSearchQuery = "";
             searchKeyboardNavActive = false;
             elSearchPopover.hidden = false;
             previewFreeSearch(elSearchInput.value);
@@ -5291,6 +5326,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             performFullYouTubeSearch(elSearchInput.value, { forceRefresh: true });
         });
         elSearchPopoverClose.addEventListener("click", () => {
+            lastFullSearchQuery = "";
             closeSearchPopoverAndReset();
             if (elCacheRefreshBtn) elCacheRefreshBtn.hidden = true;
             elSearchInput.value = "";
@@ -5302,6 +5338,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             elSearchInput.blur();
         });
         elSearchClearBtn.addEventListener("click", () => {
+            lastFullSearchQuery = "";
             elSearchInput.value = "";
             if (elCacheRefreshBtn) elCacheRefreshBtn.hidden = true;
             elSearchClearBtn.hidden = true;
@@ -5805,13 +5842,10 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 if (state.nowPlaying && !isCurrentTrackOwner(state.nowPlaying) && ytPlayer && ytPlayerReady) {
                     const instanceChanged = !previous || previous.instanceId !== state.nowPlaying.instanceId;
                     const playStateChanged = previous && previous.isPlaying !== state.nowPlaying.isPlaying;
-                    const baseDelta = previous
-                        ? Math.abs(Number(state.nowPlaying.basePosition || 0) - Number(previous.basePosition || 0))
-                        : 0;
-                    const remoteSeek = previous
+                    const remoteSeek = Boolean(previous
                         && state.nowPlaying.seekById !== termqClientId
-                        && ((state.nowPlaying.seekToken && state.nowPlaying.seekToken !== previous.seekToken)
-                            || baseDelta > 1.6);
+                        && state.nowPlaying.seekToken
+                        && state.nowPlaying.seekToken !== previous.seekToken);
                     if (instanceChanged || playStateChanged || remoteSeek) {
                         lockedStreakCount = 0;
                         // A deliberate slider seek is authoritative even when its distance is small.
