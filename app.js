@@ -3950,6 +3950,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             let lead = clamp(Number(adaptiveSeekLeadSec) || 0.18, 0.04, 0.75);
             let greenStreak = 0;
             let finalDrift = Infinity;
+            const syncTargetSec = manual ? 0.10 : SYNC_DEADBAND_SEC;
             for (let attempt = 0; attempt < Math.max(1, maxAttempts); attempt++) {
                 if (!state.nowPlaying || state.nowPlaying.instanceId !== trackInstance) return false;
                 const before = Math.max(0, getTargetPlaybackSec(state.nowPlaying));
@@ -3969,7 +3970,6 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 updateSyncIndicator(finalDrift);
                 driftSamples.push(drift);
                 if (driftSamples.length > 5) driftSamples.shift();
-                const syncTargetSec = manual ? 0.10 : SYNC_DEADBAND_SEC;
                 if (manual && attempt >= 1 && finalDrift > 0.12) {
                     try { ytPlayer.setPlaybackQuality?.("medium"); } catch { }
                     clearTimeout(manualSyncQualityRestoreTimer);
