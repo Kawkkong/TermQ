@@ -55,10 +55,10 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         const SYNC_LOCKED_BATTERY_MS = 1800;
         const SYNC_LOCKED_NORMAL_MS = 1500;
         const SYNC_OWNER_MS = 850;
-        const SYNC_DEADBAND_SEC = isSmartTv ? 0.30 : (IS_IOS_DEVICE ? 0.18 : (isAndroidDevice ? 0.15 : 0.14));
-        const SYNC_SOFT_SEEK_SEC = isSmartTv ? 1.25 : (isAndroidDevice ? 0.85 : (IS_IOS_DEVICE ? 0.75 : 0.65));
-        const SYNC_HARD_SEEK_SEC = isSmartTv ? 2.20 : ((IS_IOS_DEVICE || isAndroidDevice) ? 1.50 : 1.35);
-        const HARD_SEEK_COOLDOWN_MS = isSmartTv ? 12000 : (isAndroidDevice ? 12000 : (IS_IOS_DEVICE ? 6000 : 5000));
+        const SYNC_DEADBAND_SEC = isSmartTv ? 0.24 : ((IS_IOS_DEVICE || isAndroidDevice) ? 0.14 : 0.10);
+        const SYNC_SOFT_SEEK_SEC = isSmartTv ? 0.85 : (isAndroidDevice ? 0.36 : (IS_IOS_DEVICE ? 0.34 : 0.28));
+        const SYNC_HARD_SEEK_SEC = isSmartTv ? 1.40 : ((IS_IOS_DEVICE || isAndroidDevice) ? 0.75 : 0.65);
+        const HARD_SEEK_COOLDOWN_MS = isSmartTv ? 8000 : ((IS_IOS_DEVICE || isAndroidDevice) ? 3800 : 3000);
         const BURST_SETTLE_MS = 260;
         const OWNER_DRIFT_BROADCAST_SEC = 0.35;
 
@@ -207,11 +207,144 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             return lastObservedYtTime + Math.min(0.30, Math.max(0, (nowPerf - lastObservedYtPerf) / 1000));
         }
 
+        function resetInterpolatedPlayerClock() {
+            lastObservedYtTime = -1;
+            lastObservedYtPerf = 0;
+        }
+
+        function seekPlayerTo(positionSec, allowSeekAhead = true) {
+            if (!ytPlayer || typeof ytPlayer.seekTo !== "function") return;
+            resetInterpolatedPlayerClock();
+            try {
+                ytPlayer.seekTo(Math.max(0, Number(positionSec) || 0), allowSeekAhead);
+            } finally {
+                resetInterpolatedPlayerClock();
+            }
+        }
+
+        function loadPlayerVideoById(options) {
+            if (!ytPlayer || typeof ytPlayer.loadVideoById !== "function") return;
+            resetInterpolatedPlayerClock();
+            try {
+                ytPlayer.loadVideoById(options);
+            } finally {
+                resetInterpolatedPlayerClock();
+            }
+        }
+
         function getServerNow() {
             return clockAnchorServerMs + (performance.now() - clockAnchorPerfMs);
         }
 
+        async function calibrateRoomClockMinRtt() {
+            if (!db || !roomFirebaseConnected || roomClockCalibrationInProgress) return false;
+            roomClockCalibrationInProgress = true;
+            const pingRef = ref(db, `room/clockPing/${termqClientId}`);
+            let bestSample = null;
+            try {
+                for (let round = 0; round < 5; round++) {
+                    try {
+                        const t0 = performance.now();
+                        await set(pingRef, {
+                            serverMs: serverTimestamp(),
+                            clientId: termqClientId,
+                            round
+                        });
+                        const snapshot = await get(pingRef);
+                        const t1 = performance.now();
+                        const rtt = Math.max(0, t1 - t0);
+                        const serverMs = Number(snapshot.val() && snapshot.val().serverMs);
+                        if (Number.isFinite(serverMs) && serverMs > 0) {
+                            const estimatedOffset = serverMs - (Date.now() - rtt / 2);
+                            if (!bestSample || rtt < bestSample.rtt) bestSample = { rtt, estimatedOffset };
+                        }
+                    } catch (error) {
+                        console.debug(`[TermQ] Room clock calibration sample ${round + 1} failed.`, error);
+                    }
+                    if (round < 4) await new Promise(resolve => setTimeout(resolve, 120));
+                }
+                if (!bestSample) return false;
+                const anchorPerf = performance.now();
+                clockAnchorServerMs = Date.now() + bestSample.estimatedOffset;
+                clockAnchorPerfMs = anchorPerf;
+                roomClockMinRttReady = true;
+                serverClockReady = true;
+                console.debug("[TermQ] Room clock calibrated (Min-RTT):", {
+                    rttMs: Number(bestSample.rtt.toFixed(1)),
+                    offsetMs: Number(bestSample.estimatedOffset.toFixed(1))
+                });
+                return true;
+            } finally {
+                try { await remove(pingRef); } catch { }
+                roomClockCalibrationInProgress = false;
+            }
+        }
+
+        function getAudioLatencyFallbackSec() {
+            if (isSmartTv) return 0.12;
+            if (isAndroidDevice) return 0.14;
+            if (IS_IOS_DEVICE) return 0.05;
+            return 0.03;
+        }
+
+        function getEffectiveAudioLatencySec() {
+            const value = measuredAudioOutputLatencySec;
+            return Number.isFinite(value) ? Math.min(0.45, Math.max(0, value)) : getAudioLatencyFallbackSec();
+        }
+
+        async function detectDeviceAudioLatencySec() {
+            const AudioContextCtor = window.AudioContext || window.webkitAudioContext;
+            if (!AudioContextCtor) {
+                measuredAudioOutputLatencySec = getAudioLatencyFallbackSec();
+                return measuredAudioOutputLatencySec;
+            }
+            try {
+                if (!audioLatencyContext || audioLatencyContext.state === "closed") {
+                    audioLatencyContext = new AudioContextCtor({ latencyHint: "interactive" });
+                }
+                if (audioLatencyContext.state === "suspended") {
+                    try { await audioLatencyContext.resume(); } catch { }
+                }
+                const outputLatency = Number(audioLatencyContext.outputLatency);
+                const baseLatency = Number(audioLatencyContext.baseLatency);
+                if (Number.isFinite(outputLatency) && outputLatency > 0) {
+                    const totalLatency = (Number.isFinite(baseLatency) && baseLatency > 0 ? baseLatency : 0) + outputLatency;
+                    measuredAudioOutputLatencySec = Math.min(0.45, Math.max(0, totalLatency));
+                } else {
+                    measuredAudioOutputLatencySec = getAudioLatencyFallbackSec();
+                }
+            } catch (error) {
+                measuredAudioOutputLatencySec = getAudioLatencyFallbackSec();
+                console.debug("[TermQ] Audio output latency detection unavailable; using platform fallback.", error);
+            }
+            return measuredAudioOutputLatencySec;
+        }
+
+        function primeAudioLatencyDetection() {
+            document.removeEventListener("pointerdown", primeAudioLatencyDetection, true);
+            document.removeEventListener("keydown", primeAudioLatencyDetection, true);
+            detectDeviceAudioLatencySec().catch(() => {
+                measuredAudioOutputLatencySec = getAudioLatencyFallbackSec();
+            });
+        }
+
+        document.addEventListener("pointerdown", primeAudioLatencyDetection, { once: true, capture: true });
+        document.addEventListener("keydown", primeAudioLatencyDetection, { once: true, capture: true });
+        if (navigator.mediaDevices && typeof navigator.mediaDevices.addEventListener === "function") {
+            navigator.mediaDevices.addEventListener("devicechange", () => {
+                if (audioLatencyContext) {
+                    detectDeviceAudioLatencySec().catch(() => {
+                        measuredAudioOutputLatencySec = getAudioLatencyFallbackSec();
+                    });
+                }
+            });
+        }
+
         let db = null;
+        let roomClockMinRttReady = false;
+        let roomClockCalibrationInProgress = false;
+        let roomFirebaseConnected = false;
+        let roomClockCalibrationIntervalId = null;
         let autoDjPoolPrewarmed = false;
         let firebaseInitError = "";
         let presenceHeartbeatId = null;
@@ -246,9 +379,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         let autoDjPreselectPromise = null;
         let autoDjPreselectedForInstanceId = null;
 
-        // LOCKED: Calibrated Android Chrome sync values (matches iPad) — do not modify automatically
-        const ANDROID_LOCKED_AUDIO_LEAD_SEC = 0.17;
-                const ANDROID_AUDIO_LEAD_SEC = isAndroidDevice ? ANDROID_LOCKED_AUDIO_LEAD_SEC : 0;
+        let measuredAudioOutputLatencySec = null;
+        let audioLatencyContext = null;
         let syncTimerId = null;
         let lockedStreakCount = 0;
         let lastSyncDotMode = "";
@@ -264,6 +396,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         let burstActiveUntil = 0;
         let burstRestoreTimer = null;
         let postPlayLockTimer = null;
+        let introDriftCheckTimer = null;
+        let introDriftCheckInstanceId = null;
         let adaptiveSeekLeadSec = isAndroidDevice ? 0.16 : (IS_IOS_DEVICE ? 0.30 : 0.20);
         let activeConvergeRunId = 0;
         let currentChatDateKey = "";
@@ -319,6 +453,25 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             return stableDrift;
         }
 
+        function scheduleIntroDriftCheck(track) {
+            if (!track || !track.instanceId || introDriftCheckInstanceId === track.instanceId) return;
+            clearTimeout(introDriftCheckTimer);
+            introDriftCheckInstanceId = track.instanceId;
+            const instanceId = track.instanceId;
+            introDriftCheckTimer = setTimeout(async () => {
+                introDriftCheckTimer = null;
+                if (!state.nowPlaying || state.nowPlaying.instanceId !== instanceId
+                    || !state.nowPlaying.isPlaying || !ytPlayer || !ytPlayerReady) return;
+                let playerState = -1;
+                try { playerState = ytPlayer.getPlayerState(); } catch { }
+                if (playerState !== window.YT.PlayerState.PLAYING) return;
+                const drift = await measureStableDrift(instanceId);
+                if (drift !== null && Number.isFinite(drift) && Math.abs(drift) > SYNC_DEADBAND_SEC) {
+                    await convergeSyncToGreen({ silent: true, maxAttempts: 3 });
+                }
+            }, 2200);
+        }
+
         function getTodayDateKey() {
             const nowDate = new Date(getServerNow());
             if (BANGKOK_DATE_FMT) {
@@ -366,7 +519,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             return isCurrentTrackOwner(track);
         }
 
-        function getTargetPlaybackSec(track) {
+        function getRoomTimelineSec(track) {
             if (!track) return 0;
             const base = Number(track.basePosition || 0);
             if (!track.isPlaying) return Math.max(0, base);
@@ -374,7 +527,11 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             const serverNow = getServerNow();
             if (serverNow < refTime) return 0;
             const elapsed = Math.max(0, (serverNow - refTime) / 1000);
-            return base + elapsed + ANDROID_AUDIO_LEAD_SEC;
+            return Math.max(0, base + elapsed);
+        }
+
+        function getTargetPlaybackSec(track) {
+            return getRoomTimelineSec(track) + getEffectiveAudioLatencySec();
         }
 
         // Volume Control Helpers (Per-Device) — Apple-style SVG Icons
@@ -709,7 +866,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             try {
                 await set(ref(db, "room/nowPlaying"), {
                     ...track,
-                    basePosition: target,
+                    basePosition: Math.max(0, target - getEffectiveAudioLatencySec()),
                     updatedAt: getServerNow(),
                     seekById: termqClientId,
                     seekToken: makeInstanceId()
@@ -3223,7 +3380,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             if (!db || !state.nowPlaying || !state.nowPlaying.isPlaying) return;
             const track = state.nowPlaying;
             const position = ytPlayer && ytPlayerReady && typeof ytPlayer.getCurrentTime === "function"
-                ? Math.max(0, Number(ytPlayer.getCurrentTime()) || 0) : getTargetPlaybackSec(track);
+                ? Math.max(0, (Number(ytPlayer.getCurrentTime()) || 0) - getEffectiveAudioLatencySec())
+                : getRoomTimelineSec(track);
             const now = getServerNow();
             try {
                 await runTransaction(ref(db, "room/nowPlaying"), (cur) => {
@@ -3247,7 +3405,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             const nowPerf = performance.now();
             if (nowPerf - lastCheckpointAt < 15000) return;
             lastCheckpointAt = nowPerf;
-            const pos = Math.max(0, Number(ytPlayer.getCurrentTime()) || 0);
+            const pos = Math.max(0, (Number(ytPlayer.getCurrentTime()) || 0) - getEffectiveAudioLatencySec());
             const nowServer = getServerNow();
             const instanceId = track.instanceId;
             runTransaction(ref(db, "room/playbackCheckpoint"), (cur) => {
@@ -3710,8 +3868,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 ...state.nowPlaying,
                 isPlaying: Boolean(isPlaying),
                 basePosition: isPlaying
-                    ? Math.max(0, getTargetPlaybackSec(state.nowPlaying))
-                    : Math.max(0, Number(positionSec || 0)),
+                    ? Math.max(0, getRoomTimelineSec(state.nowPlaying))
+                    : Math.max(0, Number(positionSec || 0) - getEffectiveAudioLatencySec()),
                 playStartedAt: isPlaying ? (state.nowPlaying.playStartedAt || now) : (state.nowPlaying.playStartedAt || null),
                 pausedAt: isPlaying ? null : now,
                 pausedReason: isPlaying ? null : "manual",
@@ -3833,7 +3991,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 leadUsedSec: lead,
                 instanceId: track ? track.instanceId : null
             } : null;
-            ytPlayer.seekTo(seekPos, true);
+            seekPlayerTo(seekPos, true);
             if (pendingSeekCheck && typeof ytPlayer.getPlayerState === "function"
                 && ytPlayer.getPlayerState() === window.YT.PlayerState.PLAYING) {
                 scheduleAdaptiveSeekLearning();
@@ -3846,14 +4004,18 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 || typeof ytPlayer.setPlaybackRate !== "function"
                 || typeof ytPlayer.getAvailablePlaybackRates !== "function") return false;
             const absDrift = Math.abs(signedDriftSec);
-            const rate = signedDriftSec < 0 ? 1.25 : 0.75;
+            if (absDrift < 0.10 || absDrift > 0.32) return false;
             let availableRates = [];
             try { availableRates = ytPlayer.getAvailablePlaybackRates() || []; } catch { return false; }
-            if (!Array.isArray(availableRates)
-                || !availableRates.some(value => Math.abs(Number(value) - rate) < 0.001)) return false;
+            if (!Array.isArray(availableRates)) return false;
+            const preferredRates = signedDriftSec < 0 ? [1.10, 1.25] : [0.90, 0.75];
+            const rate = preferredRates.find(candidate =>
+                availableRates.some(value => Math.abs(Number(value) - candidate) < 0.001));
+            if (!Number.isFinite(rate)) return false;
             const nowPerf = performance.now();
             if (nowPerf - lastMicroBurstAt < 1700 || burstActiveUntil > nowPerf) return false;
-            const burstMs = Math.min(620, Math.max(180, Math.round(absDrift * 520)));
+            const burstMs = Math.min(3200, Math.max(180,
+                Math.round((absDrift / Math.abs(rate - 1)) * 1000)));
 
             lockedStreakCount = 0;
             lastMicroBurstAt = nowPerf;
@@ -3928,7 +4090,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     if (Math.abs(drift) > toleranceSec) {
                         stableChecks = 0;
                         if (performance.now() - lastSeekAt > 650) {
-                            ytPlayer.seekTo(targetSec, true);
+                            seekPlayerTo(targetSec, true);
                             lastSeekAt = performance.now();
                         }
                     } else {
@@ -3976,7 +4138,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             if (isCurrentTrackOwner(track)) return;
 
             const targetSec = getTargetPlaybackSec(track);
-            const isFreshIntro = targetSec < 8.0 && (getServerNow() - Number(track.startedAt || 0)) < 13000;
+            const isFreshIntro = targetSec < 2.2;
             const playerState = typeof ytPlayer.getPlayerState === "function" ? ytPlayer.getPlayerState() : -1;
             // Every newly joined device follows the room timeline silently by default.
             if (state.isMuted || state.volume <= 0) {
@@ -3987,7 +4149,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             // visitor's tap before starting audible playback (browser autoplay policy).
             if (!listenerPlaybackEnabled) {
                 if (!isFreshIntro && (forceSeek || Math.abs((Number(ytPlayer.getCurrentTime()) || 0) - targetSec) > 0.2)) {
-                    try { ytPlayer.seekTo(Math.max(0, targetSec), true); } catch { }
+                    try { seekPlayerTo(Math.max(0, targetSec), true); } catch { }
                 }
                 if (playerState === window.YT.PlayerState.PLAYING) {
                     try { ytPlayer.pauseVideo(); } catch { }
@@ -4031,7 +4193,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
 
             if (!track.isPlaying) {
                 resetSyncRuntime();
-                if (absRawDrift > 0.2 || forceSeek) ytPlayer.seekTo(Math.max(0, targetSec), true);
+                if (absRawDrift > 0.2 || forceSeek) seekPlayerTo(Math.max(0, targetSec), true);
                 if (playerState === window.YT.PlayerState.PLAYING) ytPlayer.pauseVideo();
                 updateSyncIndicator(0);
                 return;
@@ -4043,7 +4205,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
 
             const tapOverlay = document.getElementById("tap-unmute-overlay"); if (tapOverlay) tapOverlay.hidden = true;
 
-            // Preserve the first 8 seconds of a fresh intro; manual sync remains explicit.
+            // Protect only the first 2.2 seconds of a new intro; manual sync remains explicit.
             if (isFreshIntro && !forceSeek) {
                 updateSyncIndicator(absRawDrift);
                 return;
@@ -4071,7 +4233,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
 
             if (hasStableSeekDrift && absSeekDrift > SYNC_HARD_SEEK_SEC) {
                 if (nowPerf - lastHardSeekAt > HARD_SEEK_COOLDOWN_MS) performAdaptiveHardSeek(targetSec);
-            } else if (absRawDrift > SYNC_DEADBAND_SEC * 1.8
+            } else if (absRawDrift >= 0.10 && absRawDrift <= 0.32
                 && triggerCalculatedMicroBurst(rawDrift)) {
                 // PC only: briefly adjust speed when the IFrame API supports it.
             } else if (hasStableSeekDrift && absSeekDrift >= SYNC_SOFT_SEEK_SEC
@@ -4237,13 +4399,13 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
 
             if (!listenerPlaybackEnabled) {
                 const target = Math.max(0, getTargetPlaybackSec(state.nowPlaying));
-                try { ytPlayer.seekTo(target, true); } catch { }
+                try { seekPlayerTo(target, true); } catch { }
                 updateSyncIndicator(0);
                 return true;
             }
             if (!state.nowPlaying.isPlaying) {
                 const target = Math.max(0, getTargetPlaybackSec(state.nowPlaying));
-                try { ytPlayer.seekTo(target, true); ytPlayer.pauseVideo(); } catch { }
+                try { seekPlayerTo(target, true); ytPlayer.pauseVideo(); } catch { }
                 updateSyncIndicator(0);
                 return true;
             }
@@ -4264,7 +4426,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 let playerState = -1;
                 try { playerState = ytPlayer.getPlayerState(); } catch { }
                 try {
-                    ytPlayer.seekTo(before + lead + coldSeekBoost, true);
+                    seekPlayerTo(before + lead + coldSeekBoost, true);
                     if (playerState !== window.YT.PlayerState.PLAYING) ytPlayer.playVideo();
                 } catch { }
                 const tickingTimeout = IS_IOS_DEVICE ? 3200 : (isAndroidDevice ? 2800 : 1800);
@@ -4435,7 +4597,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     if (playerBufferingStallCount === 3) {
                         // First buffering recovery: force a fresh seek, then request playback.
                         try {
-                            ytPlayer.seekTo(recoveryTarget, true);
+                            seekPlayerTo(recoveryTarget, true);
                             ytPlayer.playVideo();
                         } catch (error) {
                             console.warn("[TermQ] Buffering seek recovery failed:", error);
@@ -4447,7 +4609,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                         // Second stall: reload the current media item to release a stuck iOS WebKit pipeline.
                         try {
                             ytPlayer.mute();
-                            ytPlayer.loadVideoById({
+                            loadPlayerVideoById({
                                 videoId: track.videoId,
                                 startSeconds: recoveryTarget
                             });
@@ -4498,6 +4660,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             }
 
             const ownerMode = isCurrentTrackOwner(track);
+            if (currentLoadedInstanceId !== track.instanceId) resetInterpolatedPlayerClock();
             const startSec = Math.max(0, getTargetPlaybackSec(track));
             const initialStart = startSec < 3.0 ? 0 : Math.max(0, Math.floor(startSec));
             
@@ -4532,7 +4695,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     loadOpts.suggestedQuality = state.videoQuality;
                 }
                 playerPlaybackRecoveryAttempts = 0;
-                ytPlayer.loadVideoById(loadOpts);
+                loadPlayerVideoById(loadOpts);
                 if (!IS_IOS_DEVICE || !track.isPlaying) applyVolumeToPlayer();
                 if (track.isPlaying) scheduleTrackPlaybackRecovery(track.instanceId, IS_IOS_DEVICE ? 1100 : 1800);
                 applyVideoQuality(state.videoQuality);
@@ -4640,13 +4803,13 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                             playerPlaybackRecoveryAttempts = 0;
                             if (IS_IOS_DEVICE) applyVolumeToPlayer();
                             markCurrentTrackStarted();
+                            if (activeTrack && activeTrack.isPlaying) scheduleIntroDriftCheck(activeTrack);
                             if (state.nowPlaying && initialPrecisionSeekInstanceId === state.nowPlaying.instanceId) {
                                 initialPrecisionSeekInstanceId = null;
                                 if (isCurrentTrackOwner(state.nowPlaying)) {
                                     const preciseTarget = getTargetPlaybackSec(state.nowPlaying);
                                     const currentPosition = Number(ytPlayer.getCurrentTime()) || 0;
-                                    const freshIntro = preciseTarget < 8.0
-                                        && (getServerNow() - Number(state.nowPlaying.startedAt || 0)) < 13000;
+                                    const freshIntro = preciseTarget < 2.2;
                                     const drift = Math.abs(currentPosition - preciseTarget);
                                     if (freshIntro ? drift > 1.0 : drift > 0.06) performAdaptiveHardSeek(preciseTarget);
                                 }
@@ -4659,11 +4822,10 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                                 const curPos = getInterpolatedPlayerTime();
                                 const tgtPos = getTargetPlaybackSec(state.nowPlaying);
                                 const absDrift = Math.abs(curPos - tgtPos);
-                                const freshIntro = tgtPos < 8.0
-                                    && (getServerNow() - Number(state.nowPlaying.startedAt || 0)) < 13000;
+                                const freshIntro = tgtPos < 2.2;
                                 if (freshIntro ? absDrift > 1.0 : (absDrift > 0.55
                                     && getServerNow() - Number(state.nowPlaying.startedAt || 0) > 4000)) {
-                                    try { ytPlayer.seekTo(Math.max(0, tgtPos + (isAndroidDevice ? adaptiveSeekLeadSec : 0)), true); } catch { }
+                                    try { seekPlayerTo(Math.max(0, tgtPos + (isAndroidDevice ? adaptiveSeekLeadSec : 0)), true); } catch { }
                                 } else {
                                     updateSyncIndicator(absDrift);
                                 }
@@ -4733,7 +4895,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                                 if (endedTrack?.isPlaying) {
                                     try {
                                         const resumeAt = getTargetPlaybackSec(endedTrack);
-                                        ytPlayer.seekTo(Math.max(0, resumeAt), true);
+                                        seekPlayerTo(Math.max(0, resumeAt), true);
                                         ytPlayer.playVideo();
                                     } catch { }
                                     scheduleTrackPlaybackRecovery(endedTrack.instanceId, 1000);
@@ -6121,7 +6283,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     if (playerState === window.YT.PlayerState.PLAYING && drift <= 0.65) updateSyncIndicator(drift);
                 } else if (!isCurrentTrackOwner(track)) {
                     const target = getTargetPlaybackSec(track), current = Number(ytPlayer.getCurrentTime()) || 0;
-                    if (Math.abs(current - target) > 0.55) { try { ytPlayer.seekTo(target, true); } catch { }
+                    if (Math.abs(current - target) > 0.55) { try { seekPlayerTo(target, true); } catch { }
                     } else {
                         updateSyncIndicator(Math.abs(current - target));
                     }
@@ -6169,7 +6331,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             // Pre-warm the Auto-DJ pool in the background; do not block page startup.
 
             onValue(ref(db, ".info/serverTimeOffset"), (snap) => {
-                updateServerClockOffset(snap.val());
+                if (!roomClockMinRttReady) updateServerClockOffset(snap.val());
                 serverClockReady = true;
                 subscribeTodayChat();
                 if (state.nowPlaying && !isCurrentTrackOwner(state.nowPlaying)) {
@@ -6229,8 +6391,22 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
 
             onValue(ref(db, ".info/connected"), (snap) => {
                 if (snap.val() !== true) {
+                    roomFirebaseConnected = false;
                     stopSyncLoop();
                     return;
+                }
+                roomFirebaseConnected = true;
+                calibrateRoomClockMinRtt().catch(error => {
+                    console.warn("[TermQ] Min-RTT room clock calibration failed:", error);
+                });
+                if (roomClockCalibrationIntervalId === null) {
+                    roomClockCalibrationIntervalId = setInterval(() => {
+                        if (roomFirebaseConnected) {
+                            calibrateRoomClockMinRtt().catch(error => {
+                                console.warn("[TermQ] Periodic room clock calibration failed:", error);
+                            });
+                        }
+                    }, 5 * 60 * 1000);
                 }
                 registerRoomPresence();
                 if (!autoDjPoolPrewarmed) {
@@ -6247,6 +6423,13 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             onValue(ref(db, "room/nowPlaying"), (snap) => {
                 const previous = state.nowPlaying;
                 state.nowPlaying = snap.val();
+                const changedTrackInstance = (previous && previous.instanceId) !== (state.nowPlaying && state.nowPlaying.instanceId);
+                if (changedTrackInstance) {
+                    resetInterpolatedPlayerClock();
+                    clearTimeout(introDriftCheckTimer);
+                    introDriftCheckTimer = null;
+                    introDriftCheckInstanceId = null;
+                }
                 if (previous && state.nowPlaying && state.nowPlaying.isAutoDj
                     && state.nowPlaying.seekById !== termqClientId
                     && Math.abs(Number(state.nowPlaying.basePosition || 0) - Number(previous.basePosition || 0)) > 1.6) {
