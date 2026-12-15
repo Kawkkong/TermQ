@@ -759,13 +759,17 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             const duration = typeof ytPlayer.getDuration === "function" ? Number(ytPlayer.getDuration()) : 0;
             const target = Math.max(0, Math.min(duration > 0 ? duration : Number(positionSec), Number(positionSec) || 0));
             try {
-                await set(ref(db, "room/nowPlaying"), {
+                const sharedSeekPayload = {
                     ...track,
                     basePosition: Math.max(0, target - getEffectiveAudioLatencySec()),
                     updatedAt: getServerNow(),
                     seekById: termqClientId,
                     seekToken: makeInstanceId()
-                });
+                };
+                await set(ref(db, "room/nowPlaying"), sharedSeekPayload);
+                if (state.nowPlaying && state.nowPlaying.instanceId === track.instanceId) {
+                    state.nowPlaying = sharedSeekPayload;
+                }
                 convergeSyncToGreen({ silent: true, maxAttempts: 6, manual: true }).catch(error => {
                     console.warn("[TermQ] Seek convergence failed:", error);
                 });
