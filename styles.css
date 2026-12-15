@@ -1696,8 +1696,9 @@
             gap: 3px;
             max-width: 84%;
             flex-shrink: 0;
-            content-visibility: auto;
-            contain-intrinsic-size: auto 64px;
+            /* Keep chat media paint/decode stable when the chat panel is off-screen. */
+            content-visibility: visible;
+            contain-intrinsic-size: none;
         }
 
         .chat-msg.mine {
@@ -6563,4 +6564,12 @@ html,body{background-color:var(--bg-mid)!important}
     border-radius: 0 !important;
     background: transparent !important;
     box-shadow: none !important;
+}
+
+
+/* TermQ v62: stable chat image rendering on mobile scroll. */
+.chat-media-img {
+    content-visibility: visible;
+    max-width: min(240px, 72vw);
+    height: auto;
 }
