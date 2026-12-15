@@ -167,7 +167,14 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
 
         function updateServerClockOffset(offsetMs) {
             const val = Number(offsetMs || 0);
-            serverOffsetSamples.push(val);
+            const previousSorted = [...serverOffsetSamples].sort((a, b) => a - b);
+            const previousMedian = previousSorted.length
+                ? previousSorted[Math.floor(previousSorted.length / 2)]
+                : val;
+            const filteredVal = serverOffsetSamples.length >= 3 && Math.abs(val - previousMedian) > 350
+                ? previousMedian + (val - previousMedian) * 0.25
+                : val;
+            serverOffsetSamples.push(filteredVal);
             if (serverOffsetSamples.length > 5) serverOffsetSamples.shift();
             const sorted = [...serverOffsetSamples].sort((a, b) => a - b);
             const medianOffset = sorted[Math.floor(sorted.length / 2)];
@@ -238,13 +245,15 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         let autoDjPreselectedForInstanceId = null;
 
         // LOCKED: Calibrated Android Chrome sync values (matches iPad) — do not modify automatically
-        const ANDROID_LOCKED_AUDIO_LEAD_SEC = 0.26;
+        const ANDROID_LOCKED_AUDIO_LEAD_SEC = 0.08;
                 const ANDROID_AUDIO_LEAD_SEC = isAndroidDevice ? ANDROID_LOCKED_AUDIO_LEAD_SEC : 0;
         let syncTimerId = null;
         let lockedStreakCount = 0;
         let lastSyncDotMode = "";
         let lastSyncTitleMsBucket = -1;
         let driftSamples = [];
+        let latestStableDrift = null;
+        let latestStableDriftInstanceId = null;
         let pendingSeekCheck = null;
         let adaptiveSeekCheckTimer = null;
         let initialPrecisionSeekInstanceId = null;
@@ -253,7 +262,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         let burstActiveUntil = 0;
         let burstRestoreTimer = null;
         let postPlayLockTimer = null;
-        let adaptiveSeekLeadSec = isAndroidDevice ? 0.22 : (IS_IOS_DEVICE ? 0.30 : 0.20);
+        let adaptiveSeekLeadSec = isAndroidDevice ? 0.16 : (IS_IOS_DEVICE ? 0.30 : 0.20);
         let currentChatDateKey = "";
         let unsubscribeChatListener = null;
         let unreadChatCount = 0;
@@ -291,6 +300,20 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         function median3(arr) {
             const sorted = [...arr].sort((a, b) => a - b);
             return sorted[Math.floor(sorted.length / 2)];
+        }
+
+        async function measureStableDrift(trackInstance) {
+            const samples = [];
+            for (let i = 0; i < 3; i++) {
+                if (!state.nowPlaying || state.nowPlaying.instanceId !== trackInstance) return null;
+                samples.push(getInterpolatedPlayerTime() - getTargetPlaybackSec(state.nowPlaying));
+                if (i < 2) await new Promise(r => setTimeout(r, 80));
+            }
+            if (!state.nowPlaying || state.nowPlaying.instanceId !== trackInstance) return null;
+            const stableDrift = median3(samples);
+            latestStableDrift = stableDrift;
+            latestStableDriftInstanceId = trackInstance;
+            return stableDrift;
         }
 
         function getTodayDateKey() {
@@ -4179,6 +4202,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             lastHardSeekAt = 0;
             lockedStreakCount = 0;
             driftSamples = [];
+            latestStableDrift = null;
+            latestStableDriftInstanceId = trackInstance;
             pendingSeekCheck = null;
             clearTimeout(adaptiveSeekCheckTimer);
             adaptiveSeekCheckTimer = null;
@@ -4200,9 +4225,9 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 return true;
             }
 
-            const minLead = isAndroidDevice ? 0.14 : 0.04;
-            const maxLead = isAndroidDevice ? 0.36 : 0.65;
-            let lead = clamp(Number(adaptiveSeekLeadSec) || (isAndroidDevice ? 0.22 : 0.18), minLead, maxLead);
+            const minLead = isAndroidDevice ? 0.08 : 0.04;
+            const maxLead = isAndroidDevice ? 0.30 : 0.65;
+            let lead = clamp(Number(adaptiveSeekLeadSec) || (isAndroidDevice ? 0.16 : 0.18), minLead, maxLead);
             let greenStreak = 0;
             let finalDrift = Infinity;
             const syncTargetSec = manual ? 0.10 : SYNC_DEADBAND_SEC;
@@ -4222,8 +4247,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     return false;
                 }
 
-                const target = Math.max(0, getTargetPlaybackSec(state.nowPlaying));
-                const drift = getInterpolatedPlayerTime() - target;
+                const drift = await measureStableDrift(trackInstance);
+                if (drift === null || !Number.isFinite(drift)) return false;
                 finalDrift = Math.abs(drift);
                 updateSyncIndicator(finalDrift);
                 driftSamples.push(drift);
@@ -4244,8 +4269,9 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     }
                     await wait(260);
                     if (!state.nowPlaying || state.nowPlaying.instanceId !== trackInstance) return false;
-                    const confirmTarget = Math.max(0, getTargetPlaybackSec(state.nowPlaying));
-                    finalDrift = Math.abs(getInterpolatedPlayerTime() - confirmTarget);
+                    const confirmDrift = await measureStableDrift(trackInstance);
+                    if (confirmDrift === null || !Number.isFinite(confirmDrift)) return false;
+                    finalDrift = Math.abs(confirmDrift);
                     updateSyncIndicator(finalDrift);
                     if (finalDrift <= syncTargetSec) {
                         lockedStreakCount = Math.max(lockedStreakCount, 2);
@@ -4283,7 +4309,12 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 pill.setAttribute("aria-live", "polite");
                 btn.insertAdjacentElement("afterend", pill);
             }
-            const drift = getInterpolatedPlayerTime() - getTargetPlaybackSec(state.nowPlaying || {});
+            const track = state.nowPlaying;
+            const stableDrift = track && latestStableDriftInstanceId === track.instanceId
+                ? latestStableDrift
+                : null;
+            const liveDrift = track ? getInterpolatedPlayerTime() - getTargetPlaybackSec(track) : 0;
+            const drift = Number.isFinite(stableDrift) ? stableDrift : liveDrift;
             const absSec = Math.abs(Number.isFinite(drift) ? drift : 0);
             const secText = absSec.toFixed(2);
             pill.textContent = absSec <= 0.10 ? `ตรงแล้ว (±${secText} วิ)` : (drift < 0 ? `ตามหลัง ${secText} วิ` : `นำหน้า ${secText} วิ`);
