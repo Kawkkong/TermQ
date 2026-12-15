@@ -2556,7 +2556,11 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             return entries.map(x => typeof x === "string" ? { id: x, title: x } : x).filter(x => {
                 const id = String(x && (x.id || x.playlistId) || "").trim();
                 if (!/^[A-Za-z0-9_-]{10,}$/.test(id) || seen.has(id)) return false; seen.add(id); return true;
-            }).map(x => ({ id: String(x.id || x.playlistId).trim(), title: String(x.title || x.id || x.playlistId).slice(0, 80) }));
+            }).map(x => ({
+                id: String(x.id || x.playlistId).trim(),
+                title: String(x.title || x.id || x.playlistId).slice(0, 80),
+                songCount: Math.max(0, Number(x.songCount || x.videoCount || x.trackCount || 0) || 0)
+            }));
         }
         function parseYouTubePlaylistId(input) {
             const value = String(input || "").trim();
@@ -2615,6 +2619,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 // Auto-DJ ใช้เฉพาะ Playlist ID ที่กำหนดไว้ด้านบน
                 // ห้ามเรียก search.list ในเส้นทาง Auto-DJ เพื่อประหยัดโควตา YouTube API
                 // ดึงแต่ละ Playlist พร้อมกัน เพื่อลดเวลารอเพลงแรก; จำกัด 2 หน้า/Playlist
+                const playlistCountById = new Map();
                 const playlistResults = await Promise.all(playlistIds.map(async (playlistId) => {
                     const collected = [];
                     let pageToken = "";
@@ -2633,6 +2638,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                                 break;
                             }
                             const data = await response.json();
+                            if (!pageToken && Number.isFinite(Number(data.pageInfo?.totalResults))) playlistCountById.set(playlistId, Number(data.pageInfo.totalResults));
                             for (const entry of (data.items || [])) {
                                 const snippet = entry.snippet || {};
                                 const videoId = snippet.resourceId?.videoId;
@@ -2653,6 +2659,10 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     }
                     return collected;
                 }));
+                if (autoDjCustomPlaylists.length) {
+                    autoDjCustomPlaylists = autoDjCustomPlaylists.map(item => ({ ...item, songCount: playlistCountById.get(item.id) ?? item.songCount ?? 0 }));
+                    safeSetStorage(AUTODJ_CUSTOM_PLAYLISTS_KEY, JSON.stringify(autoDjCustomPlaylists));
+                }
                 for (const playlistItems of playlistResults) {
                     for (const item of playlistItems) {
                         if (!merged.has(item.videoId)) merged.set(item.videoId, item);
@@ -4459,7 +4469,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 label.textContent = item.title && item.title !== item.id ? item.title : `เพลย์ลิสต์ที่ ${playlistIndex}`;
                 const count = document.createElement("small");
                 const songCount = Number(item.songCount || item.videoCount || item.trackCount || item.itemCount || 0);
-                count.textContent = songCount > 0 ? `${songCount.toLocaleString("th-TH")} เพลง` : "จำนวนเพลงยังไม่พร้อม";
+                count.textContent = `${songCount.toLocaleString("th-TH")} เพลง`;
                 const remove = document.createElement("button"); remove.type = "button"; remove.textContent = "×"; remove.setAttribute("aria-label", "ลบเพลย์ลิสต์");
                 remove.addEventListener("click", () => removeAutoDjCustomPlaylist(item.id)); chip.append(label, count, remove); elAutoDjCustomPlaylists.append(chip);
             });
