@@ -1,4 +1,4 @@
-// TermQ v13 Visual Engine — Vivid High-Contrast Aurora + PC Genre FX (Zero Ovals, Auto-Pause in Fullscreen)
+// TermQ v67 Visual Engine — Bright Light Mode + PC Cursor Parallax + 5 New FX (Stars, Bokeh, Petals, Snow, Caustics; No Bubbles)
 (function () {
     const isSmartTvDevice = /SMART-TV|SmartTV|Tizen|Web0S|WebOS|BRAVIA|HbbTV|NetCast|Viera|GoogleTV|Android TV/i.test(navigator.userAgent || "");
     const artworkPaletteCache = new Map();
@@ -15,7 +15,7 @@
     let liquidBlobLastRender = 0;
     let liquidBlobLastVideoId = "";
     let liquidBlobColorTargets = [];
-    let liquidBgColor = "#f8fafc";
+    let liquidBgColor = "#ffffff";
     let liquidScrollPausedUntil = 0;
     let liquidScrollResumeTimer = 0;
     const liquidColorProbe = document.createElement("canvas");
@@ -34,6 +34,14 @@
         context.fillRect(0, 0, 1, 1);
         const pixel = context.getImageData(0, 0, 1, 1).data;
         return [pixel[0], pixel[1], pixel[2]];
+    }
+
+    function brightenForLightMode(color) {
+        return [
+            Math.min(255, Math.round(color[0] + (255 - color[0]) * 0.30)),
+            Math.min(255, Math.round(color[1] + (255 - color[1]) * 0.30)),
+            Math.min(255, Math.round(color[2] + (255 - color[2]) * 0.30))
+        ];
     }
 
     function liquidColorCss(color, alpha = 1) {
@@ -89,21 +97,27 @@
         liquidBlobLastRender = now;
         const ease = 1 - Math.exp(-dt * 0.48);
         if (isLiquidBlobIpad && now < liquidScrollPausedUntil) { liquidBlobFrame = requestAnimationFrame(liquidBlobAnimationFrame); return; }
-        const bg = liquidBgColor;
+
+        const isDarkTheme = document.documentElement.dataset.theme === "dark";
+        const bg = isDarkTheme ? liquidBgColor : "#FFFFFF";
         liquidBlobContext.clearRect(0, 0, liquidCanvasWidth, liquidCanvasHeight);
         liquidBlobContext.fillStyle = bg;
         liquidBlobContext.fillRect(0, 0, liquidCanvasWidth, liquidCanvasHeight);
         if (liquidBlobColorTargets.length !== 4) liquidBlobColorTargets = getLiquidCanvasColors().map(parseLiquidColor);
+
         if (liquidBlobColorTargets.length >= 3) {
-            const isDarkTheme = document.documentElement.dataset.theme === "dark";
-            const underlayAlpha = isDarkTheme ? 0.14 : 0.24;
+            const c0 = isDarkTheme ? liquidBlobColorTargets[0] : brightenForLightMode(liquidBlobColorTargets[0]);
+            const c1 = isDarkTheme ? liquidBlobColorTargets[1] : brightenForLightMode(liquidBlobColorTargets[1]);
+            const c2 = isDarkTheme ? liquidBlobColorTargets[2] : brightenForLightMode(liquidBlobColorTargets[2]);
+            const underlayAlpha = isDarkTheme ? 0.14 : 0.16;
             const underlay = liquidBlobContext.createLinearGradient(0, 0, liquidCanvasWidth, liquidCanvasHeight);
-            underlay.addColorStop(0, liquidColorCss(liquidBlobColorTargets[0], underlayAlpha));
-            underlay.addColorStop(0.5, liquidColorCss(liquidBlobColorTargets[1], underlayAlpha));
-            underlay.addColorStop(1, liquidColorCss(liquidBlobColorTargets[2], underlayAlpha));
+            underlay.addColorStop(0, liquidColorCss(c0, underlayAlpha));
+            underlay.addColorStop(0.5, liquidColorCss(c1, underlayAlpha));
+            underlay.addColorStop(1, liquidColorCss(c2, underlayAlpha));
             liquidBlobContext.fillStyle = underlay;
             liquidBlobContext.fillRect(0, 0, liquidCanvasWidth, liquidCanvasHeight);
         }
+
         liquidBlobItems.forEach((item, index) => {
             if (now >= item.nextPickAt) pickLiquidBlobTarget(item, index, now);
             item.x += (item.tx - item.x) * ease;
@@ -111,26 +125,31 @@
             item.radius += (item.tr - item.radius) * ease;
             const current = item.color;
             const targetColor = liquidBlobColorTargets[index] || item.color;
-            for (let channel = 0; channel < 3; channel++) current[channel] += (targetColor[channel] - current[channel]) * Math.min(1, ease * 1.8);
+            for (let channel = 0; channel < 3; channel++) {
+                current[channel] += (targetColor[channel] - current[channel]) * Math.min(1, ease * 1.8);
+            }
+            const drawColor = isDarkTheme ? current : brightenForLightMode(current);
             const x = item.x * liquidCanvasWidth;
             const y = item.y * liquidCanvasHeight;
             const radius = item.radius * 135;
             const gradient = liquidBlobContext.createRadialGradient(x, y, 0, x, y, radius);
-            gradient.addColorStop(0, liquidColorCss(current, 0.86));
-            gradient.addColorStop(0.55, liquidColorCss(current, 0.44));
-            gradient.addColorStop(1, liquidColorCss(current, 0));
+            gradient.addColorStop(0, liquidColorCss(drawColor, isDarkTheme ? 0.86 : 0.62));
+            gradient.addColorStop(0.55, liquidColorCss(drawColor, isDarkTheme ? 0.44 : 0.28));
+            gradient.addColorStop(1, liquidColorCss(drawColor, 0));
             liquidBlobContext.fillStyle = gradient;
             liquidBlobContext.fillRect(0, 0, liquidCanvasWidth, liquidCanvasHeight);
         });
+
+        if (!isDarkTheme) {
+            liquidBlobContext.fillStyle = "rgba(255,255,255,0.22)";
+            liquidBlobContext.fillRect(0, 0, liquidCanvasWidth, liquidCanvasHeight);
+        }
+
         liquidBlobFrame = requestAnimationFrame(liquidBlobAnimationFrame);
     }
 
     function syncLiquidBlobMotion() {
-        if (isSmartTvDevice) {
-            stopLiquidBlobMotion();
-            return;
-        }
-        if (document.hidden || document.documentElement.dataset.perf !== "normal") {
+        if (isSmartTvDevice || document.hidden || document.documentElement.dataset.perf !== "normal") {
             stopLiquidBlobMotion();
             return;
         }
@@ -166,7 +185,7 @@
         liquidBlobCanvas = document.getElementById("termq-liquid-canvas");
         const updateLiquidBgColor = () => {
             const style = getComputedStyle(document.documentElement);
-            liquidBgColor = style.getPropertyValue("--bg-mid").trim() || (document.documentElement.dataset.theme === "dark" ? "#111827" : "#f8fafc");
+            liquidBgColor = style.getPropertyValue("--bg-mid").trim() || (document.documentElement.dataset.theme === "dark" ? "#111827" : "#FFFFFF");
         };
         updateLiquidBgColor();
         syncLiquidBlobMotion();
@@ -197,14 +216,37 @@
         initLiquidBlobMotion();
     }
 
-
+    // Ambient Canvas & PC Cursor Parallax State
     let ambientCanvasMode = "";
     let ambientCanvasFrame = 0;
     let ambientCanvasLastTime = 0;
     let ambientCanvasParticles = [];
+    let ambientShootingStars = [];
+    let ambientNextMeteorAt = 0;
     let ambientCanvasResizeHandler = null;
-    const isTabletDevice = /iPad/i.test(navigator.userAgent || "")
-        || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    let parallaxTargetX = 0;
+    let parallaxTargetY = 0;
+    let parallaxX = 0;
+    let parallaxY = 0;
+    let parallaxBound = false;
+
+    function bindPcCursorParallax() {
+        if (parallaxBound) return;
+        const finePointer = window.matchMedia && window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+        const mobileUa = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || "");
+        if (!finePointer || mobileUa || isSmartTvDevice) return;
+        parallaxBound = true;
+        window.addEventListener("pointermove", (e) => {
+            const nx = (e.clientX / Math.max(1, window.innerWidth) - 0.5) * 2;
+            const ny = (e.clientY / Math.max(1, window.innerHeight) - 0.5) * 2;
+            parallaxTargetX = Math.max(-1, Math.min(1, nx)) * 5.5;
+            parallaxTargetY = Math.max(-1, Math.min(1, ny)) * 5.5;
+        }, { passive: true });
+        window.addEventListener("pointerleave", () => {
+            parallaxTargetX = 0;
+            parallaxTargetY = 0;
+        }, { passive: true });
+    }
 
     function isFullscreenActive() {
         return Boolean(document.fullscreenElement || document.webkitFullscreenElement);
@@ -215,10 +257,10 @@
         let hue = 0;
         for (let i = 0; i < key.length; i++) hue = (hue * 31 + key.charCodeAt(i)) % 360;
         return [
-            `hsl(${hue} 94% 60%)`,
-            `hsl(${(hue + 92) % 360} 92% 58%)`,
-            `hsl(${(hue + 190) % 360} 93% 62%)`,
-            `hsl(${(hue + 278) % 360} 88% 60%)`
+            `hsl(${hue} 92% 62%)`,
+            `hsl(${(hue + 88) % 360} 88% 60%)`,
+            `hsl(${(hue + 185) % 360} 90% 64%)`,
+            `hsl(${(hue + 275) % 360} 86% 62%)`
         ];
     }
 
@@ -249,7 +291,6 @@
                     let lowSaturationCount = 0;
                     let saturationTotal = 0;
 
-                    // Sample every second pixel to detect both the dominant palette and grayscale artwork.
                     for (let i = 0; i < pixels.length; i += 8) {
                         const r = pixels[i], g = pixels[i + 1], b = pixels[i + 2], a = pixels[i + 3];
                         if (a < 180) continue;
@@ -259,7 +300,6 @@
                         saturationTotal += saturation;
                         if (saturation <= 0.14) lowSaturationCount++;
                         luminances.push(0.2126 * r + 0.7152 * g + 0.0722 * b);
-
                         if (max < 15) continue;
                         const rr = Math.round(r / 24) * 24;
                         const gg = Math.round(g / 24) * 24;
@@ -281,18 +321,10 @@
                             return `rgb(${n} ${n} ${n})`;
                         };
                         const low = at(0.18), mid = at(0.52), high = at(0.88);
-                        const accentBucket = [...buckets.values()].sort((x, y) => y.vivid - x.vivid)[0];
-                        let accent = null;
-                        if (accentBucket && accentBucket.count >= Math.max(3, sampleCount * 0.015)) {
-                            const ar = Math.round(accentBucket.r / accentBucket.count), ag = Math.round(accentBucket.g / accentBucket.count), ab = Math.round(accentBucket.b / accentBucket.count);
-                            const amax = Math.max(ar, ag, ab), amin = Math.min(ar, ag, ab);
-                            if ((amax ? (amax - amin) / amax : 0) <= 0.28) accent = `rgb(${ar} ${ag} ${ab})`;
-                        }
-                        resolve([gray(low * 0.72), gray(mid), gray(high), accent || gray((mid + high) / 2)]);
+                        resolve([gray(low * 0.72), gray(mid), gray(high), gray((mid + high) / 2)]);
                         return;
                     }
 
-                    // Favor colors that are both common in the artwork and reasonably vivid.
                     const ranked = [...buckets.values()].sort((a, b) =>
                         (b.count * (0.85 + (b.vivid / b.count) * 0.15)) -
                         (a.count * (0.85 + (a.vivid / a.count) * 0.15))
@@ -300,10 +332,10 @@
                     const selected = [];
                     const bucketColor = (item) => [item.r / item.count, item.g / item.count, item.b / item.count];
                     const colorHue = (color) => {
-                        const [r, g, b] = color.map(value => value / 255);
+                        const [r, g, b] = color.map(v => v / 255);
                         const max = Math.max(r, g, b), min = Math.min(r, g, b), delta = max - min;
                         if (!delta) return 0;
-                        let hue = max === r ? 60 * (((g - b) / delta) % 6)
+                        const hue = max === r ? 60 * (((g - b) / delta) % 6)
                             : max === g ? 60 * ((b - r) / delta + 2)
                                 : 60 * ((r - g) / delta + 4);
                         return (hue + 360) % 360;
@@ -312,12 +344,13 @@
                         const diff = Math.abs(a - b) % 360;
                         return Math.min(diff, 360 - diff);
                     };
+
                     if (ranked.length) {
                         const primaryColor = bucketColor(ranked[0]);
                         selected.push(primaryColor);
-                        const secondaryIndex = ranked.findIndex((item, index) => index > 0
-                            && hueDistance(colorHue(primaryColor), colorHue(bucketColor(item))) >= 25
-                            && Math.hypot(...bucketColor(item).map((value, channel) => value - primaryColor[channel])) > 32);
+                        const secondaryIndex = ranked.findIndex((item, idx) => idx > 0
+                            && hueDistance(colorHue(primaryColor), colorHue(bucketColor(item))) >= 28
+                            && Math.hypot(...bucketColor(item).map((v, c) => v - primaryColor[c])) > 34);
                         if (secondaryIndex > 0) selected.push(bucketColor(ranked[secondaryIndex]));
                         for (const item of ranked) {
                             const color = bucketColor(item);
@@ -326,12 +359,7 @@
                             if (selected.length === 4) break;
                         }
                     }
-                    if (!selected.length) {
-                        const fallback = luminances.length
-                            ? [Math.round(luminances.reduce((sum, value) => sum + value, 0) / luminances.length)]
-                            : [128];
-                        selected.push([fallback[0], fallback[0], fallback[0]]);
-                    }
+                    if (!selected.length) selected.push([140, 140, 160]);
 
                     const rgbToHsl = ([r, g, b]) => {
                         r /= 255; g /= 255; b /= 255;
@@ -350,31 +378,29 @@
                         const c = (1 - Math.abs(2 * l - 1)) * s;
                         const x = c * (1 - Math.abs((h / 60) % 2 - 1));
                         const m = l - c / 2;
-                        let rgb = h < 60 ? [c,x,0] : h < 120 ? [x,c,0] : h < 180 ? [0,c,x]
-                            : h < 240 ? [0,x,c] : h < 300 ? [x,0,c] : [c,0,x];
-                        return rgb.map(value => Math.round((value + m) * 255));
+                        const rgb = h < 60 ? [c, x, 0] : h < 120 ? [x, c, 0] : h < 180 ? [0, c, x]
+                            : h < 240 ? [0, x, c] : h < 300 ? [x, 0, c] : [c, 0, x];
+                        return rgb.map(v => Math.round((v + m) * 255));
                     };
-                    const primary = rgbToHsl(selected[0]);
+
+                    const [baseHue, baseSat, baseLight] = rgbToHsl(selected[0]);
+                    const clampLight = v => Math.max(0.16, Math.min(0.88, v));
                     let enriched;
                     if (selected.length < 3) {
-                        const [baseHue, baseSat, baseLight] = primary;
-                        const clampLight = value => Math.max(0.10, Math.min(0.90, value));
                         enriched = [
-                            hslToRgb([baseHue, Math.min(0.84, baseSat * 1.12), clampLight(baseLight)]),
-                            hslToRgb([(baseHue + 32) % 360, Math.min(0.84, Math.max(0.42, baseSat)), clampLight(baseLight + 0.10)]),
-                            hslToRgb([(baseHue - 36 + 360) % 360, Math.min(0.84, Math.max(0.42, baseSat)), clampLight(baseLight - 0.14)]),
-                            hslToRgb([(baseHue + 18) % 360, Math.min(0.78, Math.max(0.34, baseSat * 0.82)), clampLight(baseLight + 0.14)])
+                            hslToRgb([baseHue, Math.min(0.86, baseSat * 1.12), clampLight(baseLight)]),
+                            hslToRgb([(baseHue + 36) % 360, Math.min(0.84, Math.max(0.45, baseSat)), clampLight(baseLight + 0.10)]),
+                            hslToRgb([(baseHue - 42 + 360) % 360, Math.min(0.84, Math.max(0.45, baseSat)), clampLight(baseLight - 0.10)]),
+                            hslToRgb([(baseHue + 20) % 360, Math.min(0.78, Math.max(0.36, baseSat * 0.85)), clampLight(baseLight + 0.16)])
                         ];
                     } else {
                         enriched = selected.slice(0, 4).map(color => {
-                            const [hue, saturation, lightness] = rgbToHsl(color);
-                            return hslToRgb([hue, Math.min(0.84, saturation * 1.12), Math.max(0.12, Math.min(0.88, lightness))]);
+                            const [h, s, l] = rgbToHsl(color);
+                            return hslToRgb([h, Math.min(0.86, s * 1.12), clampLight(l)]);
                         });
                         while (enriched.length < 4) {
-                            const [baseHue, baseSat, baseLight] = rgbToHsl(enriched[0]);
-                            const lightOffset = enriched.length % 2 === 0 ? -0.12 : 0.12;
-                            const hueOffset = enriched.length % 2 === 0 ? -10 : 10;
-                            enriched.push(hslToRgb([(baseHue + hueOffset + 360) % 360, Math.min(0.84, baseSat), Math.max(0.10, Math.min(0.90, baseLight + lightOffset))]));
+                            const offsetHue = enriched.length % 2 === 0 ? -32 : 32;
+                            enriched.push(hslToRgb([(baseHue + offsetHue + 360) % 360, Math.min(0.84, baseSat), clampLight(baseLight + 0.12)]));
                         }
                     }
                     resolve(enriched.map(([r, g, b]) => `rgb(${r} ${g} ${b})`));
@@ -430,6 +456,7 @@
             ambientCanvasFrame = 0;
             ambientCanvasMode = "";
             ambientCanvasParticles = [];
+            ambientShootingStars = [];
             const c = canvas && canvas.getContext("2d");
             if (c) c.clearRect(0, 0, canvas.width, canvas.height);
             if (ambientCanvasResizeHandler) {
@@ -443,8 +470,12 @@
         ambientCanvasMode = mode;
         ambientCanvasLastTime = 0;
         ambientCanvasParticles = [];
+        ambientShootingStars = [];
+        ambientNextMeteorAt = performance.now() + 2600 + Math.random() * 3500;
         const ctx = canvas.getContext("2d");
         if (!ctx) return;
+
+        bindPcCursorParallax();
 
         const resize = () => {
             const dpr = isIpadDevice ? 1 : Math.min(window.devicePixelRatio || 1, 1.5);
@@ -460,33 +491,96 @@
         ambientCanvasResizeHandler = resize;
         window.addEventListener("resize", resize, { passive: true });
 
+        const isDarkTheme = document.documentElement.getAttribute("data-theme") === "dark";
+        const isDesktopMotion = window.matchMedia && window.matchMedia("(hover: hover) and (pointer: fine)").matches && !isIpadDevice && !/Android|iPhone|iPod|Mobile/i.test(navigator.userAgent || "");
+        const showRichFx = isDesktopMotion || isIpadDevice;
+
         const palettes = {
             fire: ["rgba(255,95,30,.85)", "rgba(255,205,70,.80)"],
             leaves: ["rgba(225,105,40,.78)", "rgba(245,180,60,.74)"],
             rain: ["rgba(95,165,255,.62)", "rgba(170,210,255,.46)"],
             meadow: ["rgba(65,215,125,.72)", "rgba(255,225,105,.84)"],
-            aurora: ["rgba(255,80,170,.24)", "rgba(0,210,255,.22)"], bubbles: ["rgba(90,190,245,.72)", "rgba(205,155,255,.68)", "rgba(255,165,205,.66)"]
+            stars: isDarkTheme
+                ? ["rgba(255,255,255,.92)", "rgba(196,220,255,.85)", "rgba(255,228,185,.82)"]
+                : ["rgba(120,95,215,.55)", "rgba(75,145,235,.50)", "rgba(225,140,75,.52)"],
+            bokeh: isDarkTheme
+                ? ["rgba(255,115,185,.34)", "rgba(95,195,255,.32)", "rgba(255,210,115,.30)", "rgba(180,120,255,.32)"]
+                : ["rgba(255,105,165,.24)", "rgba(75,175,255,.22)", "rgba(255,185,75,.24)", "rgba(155,110,250,.22)"],
+            petals: isDarkTheme
+                ? ["rgba(255,175,205,.82)", "rgba(255,210,225,.78)", "rgba(255,145,185,.74)"]
+                : ["rgba(255,125,170,.78)", "rgba(255,165,195,.76)", "rgba(245,110,155,.68)"],
+            snow: isDarkTheme
+                ? ["rgba(255,255,255,.88)", "rgba(215,235,255,.78)"]
+                : ["rgba(145,185,235,.68)", "rgba(180,210,248,.62)"],
+            caustics: isDarkTheme
+                ? ["rgba(95,225,255,.26)", "rgba(130,245,220,.22)", "rgba(115,185,255,.24)"]
+                : ["rgba(45,185,235,.22)", "rgba(55,205,185,.20)", "rgba(95,155,245,.18)"],
+            aurora: isDarkTheme
+                ? ["rgba(255,220,160,.82)", "rgba(255,190,210,.78)", "rgba(160,220,255,.78)", "rgba(255,240,210,.68)"]
+                : ["rgba(235,160,45,.58)", "rgba(168,108,245,.48)", "rgba(240,105,165,.50)"]
         };
-        const isDarkTheme = document.documentElement.getAttribute("data-theme") === "dark";
-        const auroraPalette = isDarkTheme
-            ? ["rgba(255,220,160,.82)", "rgba(255,190,210,.78)", "rgba(160,220,255,.78)", "rgba(255,240,210,.68)"]
-            : ["rgba(235, 160, 45, .62)", "rgba(168, 108, 245, .52)", "rgba(240, 105, 165, .54)"];
-        const colors = mode === "aurora" ? auroraPalette : (palettes[mode] || palettes.bubbles);
-        const isDesktopMotion = window.matchMedia && window.matchMedia("(hover: hover) and (pointer: fine)").matches && !isIpadDevice && !/Android|iPhone|iPod|Mobile/i.test(navigator.userAgent || "");
-        const showRichFx = isDesktopMotion || isIpadDevice;
-        const count = mode === "aurora" ? (isIpadDevice ? 28 : 38) : mode === "rain" ? (isIpadDevice ? 68 : 105) : mode === "leaves" ? (isIpadDevice ? 24 : 34) : mode === "fire" ? (isIpadDevice ? 36 : 50) : mode === "wind" ? (isIpadDevice ? 20 : 30) : mode === "bubbles" ? (isIpadDevice ? 18 : 34) : (isIpadDevice ? 28 : 40);
+        const colors = palettes[mode] || palettes.stars;
 
-        const seed = () => ({
-            x: Math.random() * window.innerWidth,
-            y: Math.random() * window.innerHeight,
-            vx: mode === "rain" ? -42 : mode === "leaves" ? (Math.random() - 0.3) * 30 : mode === "aurora" ? (Math.random() - 0.5) * 10 : (Math.random() - 0.5) * 22,
-            vy: mode === "rain" ? 270 + Math.random() * 170 : mode === "bubbles" ? -(10 + Math.random() * 18) : mode === "leaves" ? 32 + Math.random() * 42 : mode === "fire" ? -(42 + Math.random() * 78) : mode === "aurora" ? (Math.random() - 0.5) * 8 : -(12 + Math.random() * 22),
-            size: mode === "bubbles" ? (isIpadDevice ? 6 + Math.random() * 13 : 8 + Math.random() * 16) : mode === "leaves" ? 7 + Math.random() * 7 : mode === "aurora" ? 1.4 + Math.random() * 1.8 : mode === "fire" ? 2 + Math.random() * 3.5 : 2 + Math.random() * 3,
-            rot: Math.random() * 6.28,
-            spin: (Math.random() - 0.5) * 1.6,
-            alpha: mode === "aurora" ? 0.20 + Math.random() * 0.26 : mode === "bubbles" ? (isIpadDevice ? 0.16 + Math.random() * 0.16 : 0.24 + Math.random() * 0.20) : 0.34 + Math.random() * 0.44,
-            colorIdx: mode === "aurora" ? Math.floor(Math.random() * (isDarkTheme ? 4 : 3)) : (Math.random() < 0.5 ? 0 : 1), depth: Math.random(), trailX: 0, trailY: 0
-        });
+        const countMap = {
+            rain: isIpadDevice ? 64 : 100,
+            fire: isIpadDevice ? 34 : 48,
+            leaves: isIpadDevice ? 22 : 34,
+            meadow: isIpadDevice ? 26 : 38,
+            stars: isIpadDevice ? 48 : 82,
+            bokeh: isIpadDevice ? 18 : 30,
+            petals: isIpadDevice ? 24 : 38,
+            snow: isIpadDevice ? 46 : 78,
+            caustics: isIpadDevice ? 20 : 32,
+            aurora: isIpadDevice ? 26 : 38
+        };
+        const count = countMap[mode] || 36;
+
+        const seed = () => {
+            const depth = Math.random();
+            const isNear = depth >= 0.52;
+            const dir = Math.random() < 0.5 ? -1 : 1;
+            return {
+                x: Math.random() * window.innerWidth,
+                y: Math.random() * window.innerHeight,
+                vx: mode === "rain" ? -42
+                    : mode === "bokeh" ? dir * (6 + depth * 14)
+                    : mode === "petals" ? (14 + Math.random() * 24) * (Math.random() < 0.7 ? 1 : -1)
+                    : mode === "snow" ? (Math.random() - 0.5) * (isNear ? 24 : 10)
+                    : mode === "stars" ? (Math.random() - 0.5) * 3
+                    : mode === "caustics" ? (Math.random() - 0.5) * 14
+                    : mode === "leaves" ? (Math.random() - 0.3) * 30
+                    : (Math.random() - 0.5) * 14,
+                vy: mode === "rain" ? 270 + Math.random() * 170
+                    : mode === "bokeh" ? -(4 + Math.random() * 12)
+                    : mode === "petals" ? 24 + Math.random() * 34
+                    : mode === "snow" ? (isNear ? 48 + Math.random() * 34 : 16 + Math.random() * 18)
+                    : mode === "stars" ? (Math.random() - 0.5) * 3
+                    : mode === "caustics" ? -(6 + Math.random() * 12)
+                    : mode === "leaves" ? 32 + Math.random() * 42
+                    : mode === "fire" ? -(42 + Math.random() * 78)
+                    : -(10 + Math.random() * 18),
+                size: mode === "bokeh" ? (isNear ? 26 + Math.random() * 34 : 10 + Math.random() * 16)
+                    : mode === "petals" ? 5.5 + Math.random() * 5.5
+                    : mode === "snow" ? (isNear ? 3.2 + Math.random() * 3.0 : 1.2 + Math.random() * 1.4)
+                    : mode === "stars" ? 0.9 + depth * 2.1
+                    : mode === "caustics" ? 2 + Math.random() * 3
+                    : mode === "leaves" ? 7 + Math.random() * 7
+                    : mode === "fire" ? 2 + Math.random() * 3.5
+                    : 1.6 + Math.random() * 2.2,
+                rot: Math.random() * Math.PI * 2,
+                spin: (Math.random() - 0.5) * (mode === "petals" ? 2.4 : 1.5),
+                flipPhase: Math.random() * Math.PI * 2,
+                flipSpeed: 1.4 + Math.random() * 2.2,
+                alpha: mode === "bokeh" ? (isNear ? 0.16 + Math.random() * 0.16 : 0.24 + Math.random() * 0.20)
+                    : mode === "snow" ? (isNear ? 0.45 + Math.random() * 0.35 : 0.28 + Math.random() * 0.28)
+                    : mode === "stars" ? 0.35 + Math.random() * 0.55
+                    : 0.32 + Math.random() * 0.42,
+                colorIdx: Math.floor(Math.random() * colors.length),
+                depth,
+                trailX: 0,
+                trailY: 0
+            };
+        };
         for (let i = 0; i < count; i++) ambientCanvasParticles.push(seed());
 
         const draw = (time) => {
@@ -503,171 +597,279 @@
             const w = window.innerWidth;
             const h = window.innerHeight;
             const scrollY = window.scrollY || window.pageYOffset || 0;
+            const darkNow = document.documentElement.getAttribute("data-theme") === "dark";
+
+            if (isDesktopMotion) {
+                const pEase = 1 - Math.exp(-dt * 6);
+                parallaxX += (parallaxTargetX - parallaxX) * pEase;
+                parallaxY += (parallaxTargetY - parallaxY) * pEase;
+            } else {
+                parallaxX = 0;
+                parallaxY = 0;
+            }
+
             ctx.clearRect(0, 0, w, h);
 
+            // Background atmospheric layers per theme (all gradients start at alpha 0 on edges — no hard rectangle cutoffs)
             if (mode === "fire" && showRichFx) {
-                const g = ctx.createLinearGradient(0, h, 0, h * 0.48);
-                g.addColorStop(0, "rgba(255,80,20,.40)");
-                g.addColorStop(0.5, "rgba(255,145,35,.18)");
-                g.addColorStop(1, "rgba(255,95,35,0)");
+                const startY = Math.floor(h * 0.50);
+                const g = ctx.createLinearGradient(0, startY, 0, h);
+                g.addColorStop(0, "rgba(255,95,35,0)");
+                g.addColorStop(0.55, "rgba(255,145,35,.16)");
+                g.addColorStop(1, "rgba(255,80,20,.36)");
                 ctx.fillStyle = g;
-                ctx.fillRect(0, h * 0.56, w, h * 0.44);
-                if (showRichFx) {
-                    ctx.save(); ctx.strokeStyle = "rgba(255,190,100,.18)"; ctx.lineWidth = 2;
-                    for (let heat = 0; heat < 5; heat++) {
-                        const y = h * (.58 + heat * .065);
-                        ctx.beginPath(); ctx.moveTo(0, y);
-                        for (let x = 0; x <= w; x += 42) ctx.lineTo(x, y + Math.sin(time * .002 + x * .012 + heat) * 7);
-                        ctx.stroke();
-                    }
-                    ctx.restore();
+                ctx.fillRect(0, startY, w, h - startY);
+                ctx.save();
+                ctx.strokeStyle = "rgba(255,190,100,.16)";
+                ctx.lineWidth = 1.8;
+                for (let heat = 0; heat < 4; heat++) {
+                    const y = h * (0.62 + heat * 0.08);
+                    ctx.beginPath();
+                    ctx.moveTo(0, y);
+                    for (let x = 0; x <= w; x += 48) ctx.lineTo(x, y + Math.sin(time * 0.002 + x * 0.012 + heat) * 6);
+                    ctx.stroke();
                 }
+                ctx.restore();
             }
-            if (mode === "wind" && showRichFx) {
-                for (let band = 0; band < 9; band++) { const y = h * (.18 + band * .075) + Math.sin(time * .00055 + band) * 24; ctx.beginPath(); ctx.moveTo(-40, y); ctx.quadraticCurveTo(w * .32, y - 65 + Math.sin(time * .0007 + band) * 35, w * .58, y + 8); ctx.quadraticCurveTo(w * .82, y + 75, w + 40, y - 20); ctx.strokeStyle = "rgba(170,215,255,.13)"; ctx.lineWidth = 1.2 + (band % 3) * .5; ctx.stroke(); }
-            }
+
             if (mode === "rain" && showRichFx) {
-                const mistStartY = Math.floor(h * 0.42);
+                const mistStartY = Math.floor(h * 0.44);
                 const mistGrad = ctx.createLinearGradient(0, mistStartY, 0, h);
                 mistGrad.addColorStop(0, "rgba(200, 220, 255, 0)");
-                mistGrad.addColorStop(0.45, isDarkTheme ? "rgba(170, 200, 240, 0.06)" : "rgba(220, 235, 255, 0.08)");
-                mistGrad.addColorStop(1, isDarkTheme ? "rgba(150, 185, 230, 0.16)" : "rgba(210, 228, 250, 0.18)");
+                mistGrad.addColorStop(0.45, darkNow ? "rgba(170, 200, 240, 0.05)" : "rgba(210, 230, 255, 0.07)");
+                mistGrad.addColorStop(1, darkNow ? "rgba(150, 185, 230, 0.14)" : "rgba(195, 220, 250, 0.15)");
                 ctx.fillStyle = mistGrad;
                 ctx.fillRect(0, mistStartY, w, h - mistStartY);
-                for (let cloud = 0; cloud < 3; cloud++) {
-                    const drift = ((time * (.006 + cloud * .002) + cloud * w * .46) % (w + 260)) - 130;
-                    const fog = ctx.createRadialGradient(drift, h * (.78 + cloud * .06), 8, drift, h * (.78 + cloud * .06), w * .42);
-                    fog.addColorStop(0, "rgba(190,215,240,.15)");
-                    fog.addColorStop(1, "rgba(190,215,240,0)");
-                    ctx.fillStyle = fog;
-                    ctx.fillRect(0, 0, w, h);
+                ctx.strokeStyle = "rgba(170,205,235,.22)";
+                ctx.lineWidth = 1;
+                for (let ripple = 0; ripple < 6; ripple++) {
+                    const rx = ((time * 0.032 + ripple * w / 6) % (w + 80)) - 40;
+                    const phase = (time * 0.0014 + ripple) % 1;
+                    ctx.globalAlpha = (1 - phase) * 0.32;
+                    ctx.beginPath();
+                    ctx.ellipse(rx, h - 5, 3 + phase * 20, 1 + phase * 4.5, 0, 0, Math.PI * 2);
+                    ctx.stroke();
                 }
-                ctx.strokeStyle = "rgba(170,205,235,.24)"; ctx.lineWidth = 1;
-                for (let ripple = 0; ripple < 7; ripple++) { const rx = ((time * .035 + ripple * w / 7) % (w + 80)) - 40; const phase = (time * .0015 + ripple) % 1; ctx.globalAlpha = (1 - phase) * .35; ctx.beginPath(); ctx.ellipse(rx, h - 5, 3 + phase * 22, 1 + phase * 5, 0, 0, Math.PI * 2); ctx.stroke(); } ctx.globalAlpha = 1;
+                ctx.globalAlpha = 1;
             }
-            if (mode === "bubbles") {
-                ctx.save(); ctx.globalCompositeOperation = "screen";
-                for (let halo = 0; halo < 2; halo++) {
-                    const y = h * (.72 + halo * .13) + Math.sin(time * .00035 + halo) * 12;
-                    const glow = ctx.createLinearGradient(0, y - 55, 0, h);
-                    glow.addColorStop(0, "rgba(150,205,245,0)");
-                    glow.addColorStop(1, isDarkTheme ? "rgba(110,175,235,.10)" : "rgba(110,155,215,.09)");
-                    ctx.fillStyle = glow; ctx.fillRect(0, y - 55, w, h - y + 55);
+
+            if (mode === "caustics" && showRichFx) {
+                ctx.save();
+                ctx.globalCompositeOperation = darkNow ? "screen" : "source-over";
+                for (let band = 0; band < 4; band++) {
+                    ctx.beginPath();
+                    const baseY = h * (0.18 + band * 0.21) - parallaxY * (0.4 + band * 0.2);
+                    ctx.moveTo(-40, baseY);
+                    for (let x = -40; x <= w + 40; x += 34) {
+                        const wave = Math.sin(x * 0.008 + time * 0.0009 + band * 1.4) * 22
+                            + Math.cos(x * 0.014 - time * 0.0006 + band) * 10;
+                        ctx.lineTo(x - parallaxX * 0.5, baseY + wave);
+                    }
+                    ctx.strokeStyle = colors[band % colors.length];
+                    ctx.lineWidth = 18 - band * 2.5;
+                    ctx.lineCap = "round";
+                    ctx.stroke();
                 }
                 ctx.restore();
             }
-            if (mode === "aurora" && showRichFx) {
-                ctx.save(); ctx.globalCompositeOperation = "screen";
-                for (let ribbon = 0; ribbon < 3; ribbon++) {
-                    ctx.beginPath(); const base = h * (.22 + ribbon * .13);
-                    ctx.moveTo(-20, base);
-                    for (let x = 0; x <= w + 20; x += 36) ctx.lineTo(x, base + Math.sin(x * .004 + time * .00035 + ribbon) * (30 + ribbon * 10));
-                    ctx.strokeStyle = ["rgba(80,220,210,.10)","rgba(160,120,255,.10)","rgba(255,110,190,.08)"][ribbon];
-                    ctx.lineWidth = 24 - ribbon * 4; ctx.shadowBlur = isIpadDevice ? 0 : 28; ctx.shadowColor = isIpadDevice ? "transparent" : ctx.strokeStyle; ctx.stroke();
-                }
-                ctx.restore();
-            }
+
             if (mode === "meadow") {
-                const mg = ctx.createLinearGradient(0, h, 0, h * 0.84);
-                mg.addColorStop(0, "rgba(25,145,80,.22)");
-                mg.addColorStop(1, "rgba(25,145,80,0)");
+                const startY = Math.floor(h * 0.84);
+                const mg = ctx.createLinearGradient(0, startY, 0, h);
+                mg.addColorStop(0, "rgba(25,145,80,0)");
+                mg.addColorStop(1, "rgba(25,145,80,.20)");
                 ctx.fillStyle = mg;
-                ctx.fillRect(0, h * 0.84, w, h * 0.16);
-                ctx.strokeStyle = "rgba(80,200,115,.36)";
-                ctx.lineWidth = 1.4;
+                ctx.fillRect(0, startY, w, h - startY);
+                ctx.strokeStyle = "rgba(80,200,115,.34)";
                 for (let layer = 0; layer < 2; layer++) {
-                    ctx.globalAlpha = layer ? .48 : 1; ctx.lineWidth = layer ? 2.1 : 1.2;
-                    for (let x = -8; x < w + 12; x += layer ? 11 : 16) {
-                        const sway = Math.sin(time * (layer ? .00125 : .0018) + x * .035) * (layer ? 13 : 8);
-                        ctx.beginPath(); ctx.moveTo(x, h);
-                        ctx.quadraticCurveTo(x + sway, h - (layer ? 18 : 26), x + sway * 1.6, h - (layer ? 38 : 54) - Math.abs(sway)); ctx.stroke();
+                    ctx.globalAlpha = layer ? 0.45 : 0.9;
+                    ctx.lineWidth = layer ? 2.0 : 1.2;
+                    for (let x = -8; x < w + 12; x += layer ? 12 : 17) {
+                        const sway = Math.sin(time * (layer ? 0.00125 : 0.0018) + x * 0.035) * (layer ? 12 : 7);
+                        ctx.beginPath();
+                        ctx.moveTo(x, h);
+                        ctx.quadraticCurveTo(x + sway, h - (layer ? 18 : 26), x + sway * 1.5, h - (layer ? 36 : 52) - Math.abs(sway));
+                        ctx.stroke();
                     }
                 }
                 ctx.globalAlpha = 1;
             }
 
+            // Shooting stars for "stars" theme
+            if (mode === "stars" && showRichFx) {
+                if (time >= ambientNextMeteorAt && ambientShootingStars.length < 2) {
+                    ambientNextMeteorAt = time + 3400 + Math.random() * 4800;
+                    ambientShootingStars.push({
+                        x: w * (0.25 + Math.random() * 0.7),
+                        y: h * (0.04 + Math.random() * 0.35),
+                        vx: -(460 + Math.random() * 240),
+                        vy: 180 + Math.random() * 140,
+                        life: 0,
+                        maxLife: 0.65 + Math.random() * 0.35
+                    });
+                }
+                for (let i = ambientShootingStars.length - 1; i >= 0; i--) {
+                    const m = ambientShootingStars[i];
+                    m.life += dt;
+                    m.x += m.vx * dt;
+                    m.y += m.vy * dt;
+                    const progress = m.life / m.maxLife;
+                    if (progress >= 1) {
+                        ambientShootingStars.splice(i, 1);
+                        continue;
+                    }
+                    const fade = Math.sin(progress * Math.PI);
+                    const tailX = m.x - m.vx * 0.14;
+                    const tailY = m.y - m.vy * 0.14;
+                    const mg = ctx.createLinearGradient(m.x, m.y, tailX, tailY);
+                    mg.addColorStop(0, darkNow ? `rgba(255,255,255,${0.9 * fade})` : `rgba(120,105,235,${0.75 * fade})`);
+                    mg.addColorStop(1, "rgba(255,255,255,0)");
+                    ctx.save();
+                    ctx.strokeStyle = mg;
+                    ctx.lineWidth = 2;
+                    ctx.lineCap = "round";
+                    ctx.beginPath();
+                    ctx.moveTo(m.x, m.y);
+                    ctx.lineTo(tailX, tailY);
+                    ctx.stroke();
+                    ctx.restore();
+                }
+            }
+
+            // Particle Loop
             for (const p of ambientCanvasParticles) {
-                p.trailX = p.x; p.trailY = p.y;
+                p.trailX = p.x;
+                p.trailY = p.y;
                 p.x += p.vx * dt;
                 p.y += p.vy * dt;
                 p.rot += p.spin * dt;
+                p.flipPhase += p.flipSpeed * dt;
+
                 if (mode === "rain") {
-                    if (showRichFx) p.vy = (270 + p.depth * 190) * (p.depth < .5 ? .78 : 1.18);
+                    if (showRichFx) p.vy = (270 + p.depth * 190) * (p.depth < 0.5 ? 0.78 : 1.18);
                     if (p.y > h + 16) { p.y = -16; p.x = Math.random() * (w + 120); }
-                } else if (mode === "wind") {
-                    p.x += (24 + Math.sin(time * .001 + p.rot) * 22) * dt; p.y += Math.sin(time * .0014 + p.rot) * 18 * dt;
-                    if (p.x > w + 30) { p.x = -30; p.y = Math.random() * h; }
-                } else if (mode === "leaves") {
-                    p.x += Math.sin(time * 0.002 + p.rot) * 14 * dt;
+                } else if (mode === "leaves" || mode === "petals") {
+                    p.x += Math.sin(time * 0.0018 + p.rot) * (mode === "petals" ? 18 : 14) * dt;
                     if (p.y > h + 24) { p.y = -24; p.x = Math.random() * w; }
                     if (p.x < -30) p.x = w + 30;
                     if (p.x > w + 30) p.x = -30;
-                } else if (mode === "fire") {
-                    if (p.y < h * 0.36) { p.y = h + Math.random() * 20; p.x = Math.random() * w; }
-                } else if (mode === "bubbles") {
-                    p.x += Math.sin(time * .0008 + p.rot) * 7 * dt;
-                    if (p.y < -p.size - 8) { p.y = h + p.size; p.x = Math.random() * w; }
-                    if (p.x < -p.size) p.x = w + p.size;
-                    if (p.x > w + p.size) p.x = -p.size;
-                } else if (mode === "aurora") {
-                    p.y += Math.sin(time * 0.0012 + p.rot) * 7 * dt;
-                    if (p.x > w + 16) p.x = -16;
-                    else if (p.x < -16) p.x = w + 16;
-                    if (p.y > h + 16) p.y = -16;
-                    else if (p.y < -16) p.y = h + 16;
-                } else {
-                    if (p.y < -20) { p.y = h + 20; p.x = Math.random() * w; }
+                } else if (mode === "snow") {
+                    p.x += Math.sin(time * 0.0012 + p.rot) * (p.depth >= 0.52 ? 16 : 7) * dt;
+                    if (p.y > h + 16) { p.y = -16; p.x = Math.random() * w; }
                     if (p.x < -20) p.x = w + 20;
                     if (p.x > w + 20) p.x = -20;
+                } else if (mode === "fire") {
+                    if (p.y < h * 0.36) { p.y = h + Math.random() * 20; p.x = Math.random() * w; }
+                } else if (mode === "bokeh") {
+                    if (p.y < -p.size - 20) { p.y = h + p.size + 16; p.x = Math.random() * w; }
+                    if (p.x < -p.size - 20) p.x = w + p.size + 16;
+                    if (p.x > w + p.size + 20) p.x = -p.size - 16;
+                } else {
+                    if (p.x > w + 20) p.x = -20;
+                    else if (p.x < -20) p.x = w + 20;
+                    if (p.y > h + 20) p.y = -20;
+                    else if (p.y < -20) p.y = h + 20;
                 }
+
+                const pScale = 0.35 + p.depth * 0.85;
+                const drawX = p.x - parallaxX * pScale;
+                const baseDrawY = mode === "aurora" || mode === "stars"
+                    ? ((p.y - scrollY * 0.15) % (h + 32) + (h + 32)) % (h + 32) - 16
+                    : p.y;
+                const drawY = baseDrawY - parallaxY * pScale;
+
                 ctx.save();
                 ctx.globalAlpha = p.alpha;
-                const drawY = mode === "aurora"
-                    ? ((p.y - scrollY) % (h + 32) + (h + 32)) % (h + 32) - 16
-                    : p.y;
-                ctx.translate(p.x, drawY);
-                ctx.rotate(mode === "aurora" || mode === "rain" ? 0 : p.rot);
-                ctx.fillStyle = colors[p.colorIdx];
+                ctx.translate(drawX, drawY);
+                ctx.fillStyle = colors[p.colorIdx % colors.length];
+
                 if (mode === "rain") {
                     ctx.strokeStyle = colors[0];
-                    ctx.lineWidth = isDesktopMotion ? (.7 + p.depth * 1.4) : 1.1;
+                    ctx.lineWidth = isDesktopMotion ? (0.7 + p.depth * 1.4) : 1.1;
                     ctx.beginPath();
                     ctx.moveTo(0, 0);
                     ctx.lineTo(-4, 13);
                     ctx.stroke();
-                } else if (mode === "wind") {
-                    ctx.strokeStyle = "rgba(185,225,255,.38)"; ctx.lineWidth = .8 + p.depth * 1.2; ctx.beginPath(); ctx.moveTo(-10, 0); ctx.quadraticCurveTo(0, -4 - p.size, 14 + p.size * 2, 0); ctx.stroke();
-                    ctx.fillStyle = "rgba(255,210,220,.55)"; ctx.beginPath(); ctx.arc(14 + p.size * 2, 0, 1.5, 0, Math.PI * 2); ctx.fill();
+                } else if (mode === "stars") {
+                    const twinkle = 0.45 + 0.55 * Math.sin(time * 0.0022 + p.rot * 2.5);
+                    ctx.globalAlpha = p.alpha * twinkle;
+                    ctx.beginPath();
+                    ctx.arc(0, 0, p.size, 0, Math.PI * 2);
+                    ctx.fill();
+                    if (p.depth > 0.72) {
+                        ctx.strokeStyle = colors[p.colorIdx % colors.length];
+                        ctx.lineWidth = 0.8;
+                        const arm = p.size * 2.6;
+                        ctx.beginPath();
+                        ctx.moveTo(-arm, 0); ctx.lineTo(arm, 0);
+                        ctx.moveTo(0, -arm); ctx.lineTo(0, arm);
+                        ctx.stroke();
+                    }
+                } else if (mode === "bokeh") {
+                    const grad = ctx.createRadialGradient(0, 0, p.size * 0.15, 0, 0, p.size);
+                    grad.addColorStop(0, colors[p.colorIdx % colors.length]);
+                    grad.addColorStop(0.75, colors[p.colorIdx % colors.length]);
+                    grad.addColorStop(1, "rgba(255,255,255,0)");
+                    ctx.fillStyle = grad;
+                    ctx.beginPath();
+                    ctx.arc(0, 0, p.size, 0, Math.PI * 2);
+                    ctx.fill();
+                } else if (mode === "petals") {
+                    ctx.rotate(p.rot);
+                    const flipScale = 0.35 + 0.65 * Math.abs(Math.cos(p.flipPhase));
+                    ctx.scale(1, flipScale);
+                    ctx.beginPath();
+                    ctx.moveTo(0, -p.size);
+                    ctx.bezierCurveTo(p.size * 0.9, -p.size * 0.6, p.size * 0.8, p.size * 0.6, 0, p.size);
+                    ctx.bezierCurveTo(-p.size * 0.8, p.size * 0.6, -p.size * 0.9, -p.size * 0.6, 0, -p.size);
+                    ctx.fill();
+                } else if (mode === "snow") {
+                    if (p.depth >= 0.52) {
+                        const sg = ctx.createRadialGradient(0, 0, 0, 0, 0, p.size * 1.45);
+                        sg.addColorStop(0, colors[0]);
+                        sg.addColorStop(1, "rgba(255,255,255,0)");
+                        ctx.fillStyle = sg;
+                        ctx.beginPath();
+                        ctx.arc(0, 0, p.size * 1.45, 0, Math.PI * 2);
+                        ctx.fill();
+                    } else {
+                        ctx.beginPath();
+                        ctx.arc(0, 0, p.size, 0, Math.PI * 2);
+                        ctx.fill();
+                    }
+                } else if (mode === "caustics") {
+                    const shimmer = 0.5 + 0.5 * Math.sin(time * 0.002 + p.rot);
+                    ctx.globalAlpha = p.alpha * shimmer;
+                    ctx.beginPath();
+                    ctx.arc(0, 0, p.size, 0, Math.PI * 2);
+                    ctx.fill();
                 } else if (mode === "leaves") {
+                    ctx.rotate(p.rot);
                     ctx.beginPath();
                     ctx.moveTo(-p.size, 0);
                     ctx.quadraticCurveTo(0, -p.size * 0.65, p.size, 0);
                     ctx.quadraticCurveTo(0, p.size * 0.65, -p.size, 0);
                     ctx.fill();
                 } else if (mode === "fire" || mode === "meadow") {
-                    if (mode === "fire" && showRichFx) { ctx.save(); ctx.globalAlpha = p.alpha * .42; ctx.strokeStyle = colors[0]; ctx.lineWidth = p.size * 1.2; ctx.beginPath(); ctx.moveTo(p.trailX - p.x, p.trailY - p.y); ctx.lineTo(0, 0); ctx.stroke(); ctx.restore(); }
+                    if (mode === "fire" && showRichFx) {
+                        ctx.save();
+                        ctx.globalAlpha = p.alpha * 0.40;
+                        ctx.strokeStyle = colors[0];
+                        ctx.lineWidth = p.size * 1.15;
+                        ctx.beginPath();
+                        ctx.moveTo(p.trailX - p.x, p.trailY - p.y);
+                        ctx.lineTo(0, 0);
+                        ctx.stroke();
+                        ctx.restore();
+                    }
                     ctx.beginPath();
                     ctx.arc(0, 0, p.size, 0, Math.PI * 2);
                     ctx.fill();
-                } else if (mode === "bubbles") {
-                    const pulse = 0.82 + 0.18 * Math.sin(time * .001 + p.rot);
-                    const radius = p.size * (.92 + .08 * pulse);
-                    ctx.fillStyle = isDarkTheme ? "rgba(190,225,255,.035)" : "rgba(255,255,255,.14)";
-                    ctx.strokeStyle = isDarkTheme ? "rgba(180,225,255,.46)" : "rgba(110,160,215,.36)";
-                    ctx.lineWidth = isIpadDevice ? (0.85 + p.depth * 0.45) : (1.05 + p.depth * 0.6);
-                    ctx.beginPath(); ctx.arc(0, 0, radius, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-                    ctx.globalAlpha = Math.min(0.62, p.alpha * 1.15);
-                    ctx.fillStyle = "rgba(255,255,255,.72)";
-                    ctx.beginPath(); ctx.ellipse(-radius * .32, -radius * .38, Math.max(1.2, radius * .17), Math.max(2, radius * .28), -.45, 0, Math.PI * 2); ctx.fill();
-                    ctx.globalAlpha = p.alpha * .6;
-                    ctx.beginPath(); ctx.arc(radius * .42, radius * .35, Math.max(1, radius * .07), 0, Math.PI * 2); ctx.fill();
-                } else if (mode === "aurora") {
+                } else {
                     const twinkle = 0.72 + 0.28 * Math.sin(time * 0.0012 + p.rot * 1.7);
-                    const radius = p.size * (1.15 + 0.12 * Math.sin(time * 0.0012 + p.rot));
                     ctx.globalAlpha = p.alpha * twinkle;
-                    ctx.fillStyle = colors[p.colorIdx];
                     ctx.beginPath();
-                    ctx.arc(0, 0, radius, 0, Math.PI * 2);
+                    ctx.arc(0, 0, p.size, 0, Math.PI * 2);
                     ctx.fill();
                 }
                 ctx.restore();
@@ -684,17 +886,27 @@
         const title = String((track && track.title) || "").toLowerCase();
         const channel = String((track && track.channel) || "").toLowerCase();
         const tags = `${genre} ${title} ${channel}`;
-        let mode = "bubbles";
-        if (/rock|metal|punk|hardcore|ร็อก|ร็อค|big ass|bodyslam|potato|silly fools|clash|loso|cocktail|retrospect|sweet mullet|lomosonic|taitosmit|paradox|zeal|genierock/.test(tags)) mode = "fire";
-        else if (/sad|ballad|lofi|lo-fi|เศร้า|อกหัก|ร้องไห้|เหงา|คิดถึง|ฝน|ฝุ่น|ไม่เคย|goodbye|three man down|tilly birds|bowkylion|jeff satur|billkin|nont tanont|atom/.test(tags)) mode = "rain";
-        else if (/wind|sky|breeze|cloud|sea|ocean|ลม|ฟ้า|เมฆ|ทะเล|acoustic|chill/.test(tags)) mode = "wind";
-        else if (/indie|folk|lukthung|ลูกทุ่ง|เพื่อชีวิต|tattoo colour|scrubb|polycat/.test(tags)) mode = "leaves";
-        else if (/relax|ambient|nature|ป่า|หญ้า/.test(tags)) mode = "meadow";
+
+        let mode = (profile && profile.fxMode) || "";
+        if (!mode) {
+            if (/rock|metal|punk|hardcore|ร็อก|ร็อค|big ass|bodyslam|potato|silly fools|clash|loso|cocktail|retrospect|sweet mullet|lomosonic|taitosmit|paradox|zeal|genierock|linkin park/.test(tags)) mode = "fire";
+            else if (/snow|winter|christmas|december|หนาว|หิมะ|ธันวา|คริสต์มาส/.test(tags)) mode = "snow";
+            else if (/rain|sad|ballad|เศร้า|อกหัก|ร้องไห้|เหงา|คิดถึง|ฝน|ไม่เคย|goodbye|three man down|tilly birds|bowkylion|jeff satur|atom|adele/.test(tags)) mode = "rain";
+            else if (/dream|lofi|lo-fi|rnb|r&b|night|midnight|moon|star|ดาว|คืน|ดึก|ฝัน|พระจันทร์|จักรวาล|keshi|joji|frank ocean|billie eilish|the toys|hybs/.test(tags)) mode = "stars";
+            else if (/city\s*pop|synthwave|retro|disco|neon|dance|edm|club|party|the weeknd|dua lipa|polycat|ink waruntorn|dept|safeplanet/.test(tags)) mode = "bokeh";
+            else if (/love|romance|sweet|crush|flower|sakura|t-?pop|รัก|ชอบ|จีบ|หวาน|ดอกไม้|แฟน|billkin|pp krit|nont tanont|proxie|4eve|pixxie|ed sheeran|taylor swift|lauv|sabrina carpenter|bruno mars/.test(tags)) mode = "petals";
+            else if (/sea|ocean|water|wave|chill|indie|ambient|summer|ทะเล|น้ำ|คลื่น|ชิล|สบาย|อินดี้|phum viphurit|scrubb|tattoo colour|whal|anatomy rabbit|lany|coldplay/.test(tags)) mode = "caustics";
+            else if (/folk|lukthung|autumn|ลูกทุ่ง|เพื่อชีวิต|ใบไม้|ฤดู/.test(tags)) mode = "leaves";
+            else if (/nature|forest|meadow|ป่า|หญ้า|ภูเขา|ดอย/.test(tags)) mode = "meadow";
+            else mode = "stars";
+        }
 
         root.classList.toggle("ambient-fx-active", active);
         root.classList.remove(
             "ambient-fx-pop", "ambient-fx-rock", "ambient-fx-rain", "ambient-fx-dance",
-            "ambient-fx-bokeh", "ambient-fx-wind", "ambient-fx-fire", "ambient-fx-leaves", "ambient-fx-meadow", "ambient-fx-clouds", "ambient-fx-aurora", "ambient-fx-bubbles"
+            "ambient-fx-bokeh", "ambient-fx-wind", "ambient-fx-fire", "ambient-fx-leaves",
+            "ambient-fx-meadow", "ambient-fx-clouds", "ambient-fx-aurora", "ambient-fx-bubbles",
+            "ambient-fx-stars", "ambient-fx-petals", "ambient-fx-snow", "ambient-fx-caustics"
         );
         if (active) root.classList.add("ambient-fx-" + mode);
 
@@ -703,10 +915,14 @@
             leaves: ["#e86a2c", "#f5b041", "#9b4dca"],
             rain: ["#2563eb", "#06b6d4", "#8b5cf6"],
             meadow: ["#10b981", "#38bdf8", "#facc15"],
-            wind: ["#7dd3fc", "#c4b5fd", "#fbcfe8"],
-            aurora: ["#ff3e9d", "#00d2ff", "#8b5cf6"], bubbles: ["#5bc0eb", "#a78bfa", "#f9a8d4"]
+            stars: ["#818cf8", "#c084fc", "#38bdf8"],
+            bokeh: ["#f472b6", "#38bdf8", "#fbbf24"],
+            petals: ["#ff85b3", "#fbcfe8", "#c084fc"],
+            snow: ["#93c5fd", "#e0f2fe", "#c7d2fe"],
+            caustics: ["#06b6d4", "#34d399", "#60a5fa"],
+            aurora: ["#ff3e9d", "#00d2ff", "#8b5cf6"]
         };
-        const colors = palettes[mode];
+        const colors = palettes[mode] || palettes.stars;
         root.style.setProperty("--ambient-tint-a", colors[0]);
         root.style.setProperty("--ambient-tint-b", colors[1]);
         root.style.setProperty("--ambient-tint-c", colors[2]);
@@ -725,7 +941,7 @@
             updateAmbientFxMode(null, null, state, allowAmbientCanvas, isIpadDevice);
             return;
         }
-        const profile = detectTrackProfile(track.title, track.channel);
+        const profile = detectTrackProfile(track.title, track.channel, track.description || "", track.tags || []);
         updateAmbientFxMode(track, profile, state, allowAmbientCanvas, isIpadDevice);
         root.style.setProperty("--pulse-duration", "9s");
         root.style.setProperty("--pulse-c1", profile.pulseColors[0]);
