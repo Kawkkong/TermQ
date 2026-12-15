@@ -2081,16 +2081,18 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             const previousScrollTop = elChatMessages.scrollTop;
             const wasNearBottom =
                 elChatMessages.scrollHeight - previousScrollTop - elChatMessages.clientHeight < 90;
-            const previousChatKeys = new Set(
+            // Reuse existing message nodes so images that have already decoded
+            // remain alive when Firebase publishes another chat snapshot.
+            const existingChatNodes = new Map(
                 Array.from(elChatMessages.querySelectorAll(".chat-msg[data-chat-key]"))
-                    .map((node) => node.dataset.chatKey)
+                    .map((node) => [node.dataset.chatKey, node])
             );
+            const previousChatKeys = new Set(existingChatNodes.keys());
             const addedMessageCount = state.chatMessages.reduce((count, msg) => {
                 const key = String(msg.key || (String(msg.ts || "") + "_" + String(msg.user || "")));
                 return count + (previousChatKeys.has(key) ? 0 : 1);
             }, 0);
 
-            elChatMessages.innerHTML = "";
             if (!state.chatMessages.length) {
                 elChatMessages.innerHTML = `<div class="chat-empty">ยังไม่มีข้อความของวันนี้ — ทักทายหรือส่งรูป/วิดีโอให้เพื่อนในห้องได้เลย!</div>`;
                 updateChatUnreadIndicator();
@@ -2099,9 +2101,16 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
 
             const frag = document.createDocumentFragment();
             state.chatMessages.forEach((msg) => {
+                const messageKey = String(msg.key || (String(msg.ts || "") + "_" + String(msg.user || "")));
+                const existingNode = existingChatNodes.get(messageKey);
+                if (existingNode) {
+                    // Moving the existing node preserves the decoded image and its load state.
+                    frag.appendChild(existingNode);
+                    return;
+                }
+
                 const isMine = msg.senderId ? (msg.senderId === termqClientId) : Boolean(state.currentUser && msg.user === state.currentUser);
                 const wrap = document.createElement("div");
-                const messageKey = String(msg.key || (String(msg.ts || "") + "_" + String(msg.user || "")));
                 wrap.dataset.chatKey = messageKey;
                 wrap.className = "chat-msg" + (isMine ? " mine" : "");
                 if (hasRenderedChatOnce && !previousChatKeys.has(messageKey)) {
@@ -2123,8 +2132,9 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     img.className = "chat-media-img";
                     img.src = msg.mediaData;
                     img.alt = "รูปภาพในแชท";
-                    img.loading = "lazy";
+                    img.loading = "eager";
                     img.decoding = "async";
+                    img.fetchPriority = "low";
                     img.addEventListener("click", () => {
                         elLightboxImg.src = msg.mediaData;
                         elLightbox.hidden = false;
@@ -2151,7 +2161,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 wrap.appendChild(bubble);
                 frag.appendChild(wrap);
             });
-            elChatMessages.appendChild(frag);
+            // Reconcile the list in one DOM operation; existing message/image nodes survive.
+            elChatMessages.replaceChildren(frag);
 
             if (!hasRenderedChatOnce || wasNearBottom) {
                 unreadChatCount = 0;
