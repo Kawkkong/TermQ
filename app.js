@@ -3396,16 +3396,29 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             }).catch(() => { });
         }
 
+        let resumeRoomForListenerInProgress = false;
         async function resumeRoomForListener() {
             const track = state.nowPlaying;
-            if (!db || !track) return;
+            if (!db || !track || resumeRoomForListenerInProgress) return;
             const now = getServerNow();
             const isPausedForEmpty = track.pausedReason === "no-listeners";
             if (!isPausedForEmpty && onlinePresenceCount > 1) return;
             const lastSeenAt = Number(track.lastActiveAt || track.updatedAt || 0);
             const wasAbandoned = Boolean(track.isPlaying && lastSeenAt > 0 && (now - lastSeenAt) > 35000);
             if (!isPausedForEmpty && !wasAbandoned) return;
+
+            resumeRoomForListenerInProgress = true;
             try {
+                // Android may be killed without pagehide. Restore the last durable position
+                // instead of extrapolating an abandoned timeline beyond the song duration.
+                let checkpoint = null;
+                try {
+                    const checkpointSnap = await get(ref(db, "room/playbackCheckpoint"));
+                    checkpoint = checkpointSnap.exists() ? checkpointSnap.val() : null;
+                } catch (checkpointError) {
+                    console.warn("[TermQ] Playback checkpoint read failed:", checkpointError);
+                }
+
                 await runTransaction(ref(db, "room/nowPlaying"), (cur) => {
                     if (!cur || cur.instanceId !== track.instanceId) return;
                     const curPausedEmpty = cur.pausedReason === "no-listeners";
@@ -3420,10 +3433,17 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                         : curBase;
                     const trulyEmpty = curPausedEmpty
                         || (onlinePresenceCount === 1 && previousPresenceCount === 0 && (now - curLastAt) > 45000);
-                    const mayUseLastActive = onlinePresenceCount < 2 && trulyEmpty && calculatedPosition >= Number(cur.durationSec || Infinity);
-                    const resumePos = mayUseLastActive
-                        ? Math.max(0, Number(cur.lastActivePos ?? cur.basePosition ?? 0))
-                        : calculatedPosition;
+                    const mayUseLastActive = onlinePresenceCount < 2 && trulyEmpty
+                        && calculatedPosition >= Number(cur.durationSec || Infinity);
+                    const checkpointPosition = checkpoint && checkpoint.instanceId === cur.instanceId
+                        ? Number(checkpoint.position) : NaN;
+                    const duration = Number(cur.durationSec || 0);
+                    const hasValidCheckpoint = Number.isFinite(checkpointPosition)
+                        && checkpointPosition >= 0 && (!duration || checkpointPosition <= duration + 2);
+                    const lastKnownPosition = hasValidCheckpoint
+                        ? checkpointPosition
+                        : Math.max(0, Number(cur.lastActivePos ?? cur.basePosition ?? 0));
+                    const resumePos = mayUseLastActive ? lastKnownPosition : calculatedPosition;
                     return {
                         ...cur,
                         isPlaying: true,
@@ -3436,7 +3456,11 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                         startedAt: cur.startedAt || now
                     };
                 });
-            } catch (err) { console.warn("[TermQ] Resume after listener returned failed:", err); }
+            } catch (err) {
+                console.warn("[TermQ] Resume after listener returned failed:", err);
+            } finally {
+                resumeRoomForListenerInProgress = false;
+            }
         }
 
         async function registerRoomPresence() {
@@ -6336,7 +6360,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                                     || resumedState !== window.YT.PlayerState.PLAYING)) {
                                 convergeSyncToGreen({ silent: true, maxAttempts: 5 });
                             }
-                        }, 280);
+                        }, isAndroidDevice ? 900 : 280);
                     }
                     if (playerState === window.YT.PlayerState.PLAYING && drift <= 0.65) updateSyncIndicator(drift);
                 } else if (!isCurrentTrackOwner(track)) {
