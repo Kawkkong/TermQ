@@ -4991,7 +4991,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 } else {
                     const used = Number(rec.usedInCycle || 0);
                     const limit = getUserQuotaLimit();
-                    quotaText = used > MAX_QUOTA ? `${used} / ${ABSOLUTE_MAX_QUOTA} เพลง (สำรอง)` : `${used} / ${limit} เพลง`;
+                    quotaText = used > MAX_QUOTA ? `${used} / ${ABSOLUTE_MAX_QUOTA} เพลง (สำรอง)` : `${used} / ${MAX_QUOTA} เพลง`;
                 }
             }
 
