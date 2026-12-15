@@ -2851,7 +2851,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             let position = 0;
             try { position = ytPlayer && ytPlayerReady ? Number(ytPlayer.getCurrentTime()) || 0 : getTargetPlaybackSec(track); } catch { }
             if (position >= 30) return;
-            const profile = detectTrackProfile(track.title, track.channel);
+            const profile = detectTrackProfile(track.title, track.channel, track.description);
             const lang = track.lang || profile.lang, artist = getPrimaryArtistKey(track);
             const update = current => {
                 const next = normalizeAutoDjShuffleState(current, Array.isArray(current?.poolIds) ? current.poolIds : []);
@@ -2879,7 +2879,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
 
         async function refreshAutoDjShuffleBagsForPool(pool) {
             const byLanguage = new Map();
-            for (const item of pool || []) { const lang = detectTrackProfile(item.title, item.channel).lang; if (!byLanguage.has(lang)) byLanguage.set(lang, []); byLanguage.get(lang).push(item); }
+            for (const item of pool || []) { const lang = detectTrackProfile(item.title, item.channel, item.description).lang; if (!byLanguage.has(lang)) byLanguage.set(lang, []); byLanguage.get(lang).push(item); }
             for (const [lang, items] of byLanguage) {
                 const ids = [...new Set(items.map(item => item.videoId))];
                 if (db) {
@@ -2923,7 +2923,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
 
         // Keep the language locked and exhaust its shared shuffle bag before repeating.
         async function pickAutoDjTrack(finishedTrack) {
-            const profile = detectTrackProfile(finishedTrack.title, finishedTrack.channel);
+            const profile = detectTrackProfile(finishedTrack.title, finishedTrack.channel, finishedTrack.description);
             // ใช้ภาษาที่บันทึกมากับเพลงก่อนหน้าเป็นหลัก แล้วค่อยตรวจจากชื่อ/ศิลปิน
             const lockedLanguage = finishedTrack.lang || profile.lang;
             const recent = state.history.slice(-50).map((item) => item && item.videoId).filter(Boolean);
@@ -2934,7 +2934,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 new Promise(resolve => setTimeout(() => resolve([]), 7000))
             ]);
             const languagePool = filterAutoDjExcludedSongs(popularPool).filter(isAllowedAutoDjTrack)
-                .filter((item) => detectTrackProfile(item.title, item.channel).lang === lockedLanguage);
+                .filter((item) => detectTrackProfile(item.title, item.channel, item.description).lang === lockedLanguage);
             return reserveAutoDjShufflePick(languagePool, lockedLanguage, profile.genre, recentIds, { mood: profile.mood });
         }
 
@@ -2954,7 +2954,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 } catch { }
             }
             if (!db) return;
-            const profile = detectTrackProfile(track.title, track.channel);
+            const profile = detectTrackProfile(track.title, track.channel, track.description);
             const existing = state.history.find((h) => h.videoId === track.videoId);
             const dur = typeof knownDurationSec === "number" && knownDurationSec > 0
                 ? Math.round(knownDurationSec)
@@ -3342,7 +3342,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                         videoId: candidate.videoId,
                         title: candidate.title,
                         channel: candidate.channel || "YouTube",
-                        lang: detectTrackProfile(candidate.title, candidate.channel).lang,
+                        lang: detectTrackProfile(candidate.title, candidate.channel, candidate.description).lang,
                         addedBy: "Auto-DJ",
                         isAutoDj: true,
                         isCentralClock: true,
@@ -3407,7 +3407,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     } else autoTrack = await pickAutoDjTrack(finished);
                     if (autoTrack) nextPayload = {
                         instanceId: makeInstanceId(), videoId: autoTrack.videoId, title: autoTrack.title,
-                        channel: autoTrack.channel || "YouTube", lang: detectTrackProfile(autoTrack.title, autoTrack.channel).lang,
+                        channel: autoTrack.channel || "YouTube", lang: detectTrackProfile(autoTrack.title, autoTrack.channel, autoTrack.description).lang,
                         addedBy: "Auto-DJ", isAutoDj: true, isCentralClock: true,
                         playbackOwnerId: finished.playbackOwnerId || finished.addedById || "",
                         isPlaying: true, basePosition: 0, startedAt, updatedAt: startedAt, playStartedAt: null
@@ -4539,7 +4539,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             }
             const fragment = document.createDocumentFragment();
             for (const item of visible) {
-                const profile = detectTrackProfile(item.title, item.channel);
+                const profile = detectTrackProfile(item.title, item.channel, item.description);
                 const row = document.createElement("article");
                 row.className = "autodj-pool-item";
                 const info = document.createElement("div");
