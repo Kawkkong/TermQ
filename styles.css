@@ -6575,11 +6575,16 @@ html,body{background-color:var(--bg-mid)!important}
 }
 
 
-/* TermQ v63: remove the history label capsule and give the เติมQ wordmark a stronger Prompt weight. */
+/* TermQ v65: remove pill framing from the catalog title and every search-status label. */
 .search-popover-status,
 .search-popover-header #search-status,
-.popover-head #catalog-label.source-history,
-.popover-label.source-history {
+.popover-head #catalog-label,
+.popover-label,
+.popover-label.source-history,
+.popover-label.source-status,
+.popover-label.source-fresh,
+.popover-label.source-local-cache,
+.popover-label.source-shared-cache {
     background: transparent !important;
     border: none !important;
     box-shadow: none !important;
