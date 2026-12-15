@@ -2925,7 +2925,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         async function pickAutoDjTrack(finishedTrack) {
             const profile = detectTrackProfile(finishedTrack.title, finishedTrack.channel, finishedTrack.description);
             // ใช้ภาษาที่บันทึกมากับเพลงก่อนหน้าเป็นหลัก แล้วค่อยตรวจจากชื่อ/ศิลปิน
-            const lockedLanguage = finishedTrack.lang || profile.lang;
+            const lockedLanguage = profile.lang === "th" ? "th" : (finishedTrack.lang || profile.lang);
             const recent = state.history.slice(-50).map((item) => item && item.videoId).filter(Boolean);
             if (finishedTrack.videoId && !recent.includes(finishedTrack.videoId)) recent.push(finishedTrack.videoId);
             const recentIds = new Set([...recent.slice(-50), ...sessionPlayedIds.slice(-50)]);
