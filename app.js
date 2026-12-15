@@ -3,7 +3,9 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             getDatabase, ref, set, get, push, remove, onValue, onDisconnect, runTransaction, query, limitToLast, serverTimestamp
         } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
 
-        const MAX_QUOTA = 5;
+        const MAX_QUOTA = 10;
+        const BONUS_QUOTA = 5;
+        const ABSOLUTE_MAX_QUOTA = MAX_QUOTA + BONUS_QUOTA;
         const COOLDOWN_MS = 5 * 60 * 1000;
         const MIN_AUTODJ_DURATION_SEC = 75; // กันคลิป YouTube Shorts (<= 60-74 วิ)
         const MIN_SEARCH_DURATION_SEC = 65; // กรองคลิป Short ออกจากการค้นหาด้วย
@@ -263,6 +265,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         let burstRestoreTimer = null;
         let postPlayLockTimer = null;
         let adaptiveSeekLeadSec = isAndroidDevice ? 0.16 : (IS_IOS_DEVICE ? 0.30 : 0.20);
+        let activeConvergeRunId = 0;
         let currentChatDateKey = "";
         let unsubscribeChatListener = null;
         let unreadChatCount = 0;
@@ -711,8 +714,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     seekById: termqClientId,
                     seekToken: makeInstanceId()
                 });
-                ytPlayer.seekTo(target, true);
-                convergeSyncToGreen({ silent: true, maxAttempts: 5 }).catch(error => {
+                convergeSyncToGreen({ silent: true, maxAttempts: 6 }).catch(error => {
                     console.warn("[TermQ] Seek convergence failed:", error);
                 });
                 showKbToast(`⏩ ข้ามไปที่ ${formatTime(target)} แล้ว`);
@@ -3405,16 +3407,25 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             }
         }
 
+        function getUserQuotaLimit(userId = termqClientId) {
+            const userKey = safeUserKey(userId);
+            const anotherPersonQueued = state.queue.some(item => safeUserKey(item.addedById || item.addedBy || "") !== userKey);
+            return anotherPersonQueued ? MAX_QUOTA : ABSOLUTE_MAX_QUOTA;
+        }
+
         function canUserAddSong() {
             if (!db) return { ok: false, reason: "ยังเริ่มต้น Firebase ไม่สำเร็จ" + (firebaseInitError ? ": " + firebaseInitError : " กรุณารีเฟรชหน้าเว็บ") };
             if (!state.currentUser) return { ok: false, reason: "กรุณาใส่ชื่อเล่นก่อนเพิ่มเพลง" };
-            const rec = getMyRecord();
+            const rec = getMyRecord() || { usedInCycle: 0, cooldownUntil: null };
             if (rec.cooldownUntil && getServerNow() < rec.cooldownUntil) {
                 const rem = Math.ceil((rec.cooldownUntil - getServerNow()) / 1000);
-                return { ok: false, reason: `ครบโควตา 5 เพลงแล้ว คูลดาวน์อีก ${formatTime(rem)} นาที` };
+                return { ok: false, reason: `ครบโควตา ${MAX_QUOTA} เพลงแล้ว คูลดาวน์อีก ${formatTime(rem)} นาที` };
             }
-            if ((rec.usedInCycle || 0) >= MAX_QUOTA && state.queue.length > 0) {
-                return { ok: false, reason: `คุณเพิ่มครบ ${MAX_QUOTA}/${MAX_QUOTA} เพลงแล้ว รอให้คิวว่างก่อนจึงเพิ่มเพลงต่อได้` };
+            const quotaLimit = getUserQuotaLimit();
+            if (Number(rec.usedInCycle || 0) >= quotaLimit) {
+                return { ok: false, reason: quotaLimit > MAX_QUOTA
+                    ? `คุณใช้โควตาสูงสุด ${ABSOLUTE_MAX_QUOTA} เพลงแล้ว`
+                    : `คุณเพิ่มครบ ${MAX_QUOTA} เพลงแล้ว รอให้คิวไม่มีเพลงจากคนอื่นจึงจะใช้โควตาสำรองได้` };
             }
             return { ok: true, reason: "" };
         }
@@ -3456,37 +3467,27 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             const userRef = ref(db, `room/users/${userKey}`);
             const legacyUserRecord = state.users[safeUserKey(state.currentUser)] || null;
             let quotaReserved = false;
-            let overflowWithoutQuota = false;
             try {
-                const currentRecord = getMyRecord() || { usedInCycle: 0, playedInCycle: 0, cooldownUntil: null };
-                overflowWithoutQuota = Number(currentRecord.usedInCycle || 0) >= MAX_QUOTA
-                    && state.queue.length === 0
-                    && !(currentRecord.cooldownUntil && getServerNow() < currentRecord.cooldownUntil);
-
-                if (!overflowWithoutQuota) {
-                    const txResult = await runTransaction(userRef, (cur) => {
-                        const data = cur || (legacyUserRecord ? { ...legacyUserRecord } : { usedInCycle: 0, playedInCycle: 0, cooldownUntil: null });
-                        if (data.cooldownUntil && getServerNow() >= data.cooldownUntil) {
-                            data.usedInCycle = 0; data.playedInCycle = 0; data.cooldownUntil = null;
-                        }
-                        if (data.cooldownUntil && getServerNow() < data.cooldownUntil) return;
-                        if ((data.usedInCycle || 0) >= MAX_QUOTA) return;
-                        data.usedInCycle = (data.usedInCycle || 0) + 1;
-                        data.displayName = state.currentUser;
-                        return data;
-                    });
-                    if (!txResult.committed) {
-                        showKbToast("⚠️ โควตาเพลงของคุณเต็มแล้ว");
-                        return false;
+                const quotaLimit = getUserQuotaLimit();
+                const txResult = await runTransaction(userRef, (cur) => {
+                    const data = cur || (legacyUserRecord ? { ...legacyUserRecord } : { usedInCycle: 0, playedInCycle: 0, cooldownUntil: null });
+                    if (data.cooldownUntil && getServerNow() >= data.cooldownUntil) {
+                        data.usedInCycle = 0; data.playedInCycle = 0; data.cooldownUntil = null;
                     }
-                    quotaReserved = true;
-                    if (txResult.snapshot && txResult.snapshot.exists()) {
-                        state.users[userKey] = txResult.snapshot.val();
-                        updateStatusUI();
-                    }
-                } else if (state.queue.length > 0) {
-                    showKbToast("⚠️ มีเพลงในคิวแล้ว กรุณารอให้คิวว่างก่อน");
+                    if (data.cooldownUntil && getServerNow() < data.cooldownUntil) return;
+                    if (Number(data.usedInCycle || 0) >= quotaLimit) return;
+                    data.usedInCycle = (data.usedInCycle || 0) + 1;
+                    data.displayName = state.currentUser;
+                    return data;
+                });
+                if (!txResult.committed) {
+                    showKbToast("⚠️ โควตาเพลงของคุณเต็มแล้ว");
                     return false;
+                }
+                quotaReserved = true;
+                if (txResult.snapshot && txResult.snapshot.exists()) {
+                    state.users[userKey] = txResult.snapshot.val();
+                    updateStatusUI();
                 }
 
                 const now = getServerNow();
@@ -4207,6 +4208,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
 
         async function convergeSyncToGreen({ silent = false, maxAttempts = 6, manual = false } = {}) {
             if (!state.nowPlaying || !ytPlayer || !ytPlayerReady) return false;
+            const runId = ++activeConvergeRunId;
             const trackInstance = state.nowPlaying.instanceId;
             const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
             const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
@@ -4237,28 +4239,41 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             }
 
             const minLead = isAndroidDevice ? 0.08 : 0.04;
-            const maxLead = isAndroidDevice ? 0.30 : 0.65;
+            const maxLead = isAndroidDevice ? 0.55 : 0.65;
             let lead = clamp(Number(adaptiveSeekLeadSec) || (isAndroidDevice ? 0.16 : 0.18), minLead, maxLead);
             let greenStreak = 0;
             let finalDrift = Infinity;
             const syncTargetSec = manual ? 0.10 : SYNC_DEADBAND_SEC;
             for (let attempt = 0; attempt < Math.max(1, maxAttempts); attempt++) {
+                if (runId !== activeConvergeRunId) return false;
                 if (!state.nowPlaying || state.nowPlaying.instanceId !== trackInstance) return false;
                 const before = Math.max(0, getTargetPlaybackSec(state.nowPlaying));
+                const playerTimeBeforeSeek = getInterpolatedPlayerTime();
+                const coldSeekBoost = isAndroidDevice && attempt === 0
+                    && Math.abs(before - playerTimeBeforeSeek) > 2.0 ? 0.08 : 0;
                 let playerState = -1;
                 try { playerState = ytPlayer.getPlayerState(); } catch { }
                 try {
-                    ytPlayer.seekTo(before + lead, true);
+                    ytPlayer.seekTo(before + lead + coldSeekBoost, true);
                     if (playerState !== window.YT.PlayerState.PLAYING) ytPlayer.playVideo();
                 } catch { }
-                const tickingReady = await waitForPlayerPlayingAndTicking(trackInstance, isAndroidDevice ? 2400 : 1400);
+                const tickingTimeout = IS_IOS_DEVICE ? 3200 : (isAndroidDevice ? 2800 : 1800);
+                const tickingReady = await waitForPlayerPlayingAndTicking(trackInstance, tickingTimeout);
+                if (runId !== activeConvergeRunId) return false;
                 if (!state.nowPlaying || state.nowPlaying.instanceId !== trackInstance) return false;
                 if (!tickingReady) {
+                    if (attempt < Math.max(1, maxAttempts) - 1) {
+                        try { ytPlayer.playVideo(); } catch { }
+                        await wait(250);
+                        if (runId !== activeConvergeRunId) return false;
+                        continue;
+                    }
                     try { ytPlayer.setPlaybackRate?.(1); } catch { }
                     return false;
                 }
 
                 const drift = await measureStableDrift(trackInstance);
+                if (runId !== activeConvergeRunId) return false;
                 if (drift === null || !Number.isFinite(drift)) return false;
                 finalDrift = Math.abs(drift);
                 updateSyncIndicator(finalDrift);
@@ -4274,8 +4289,10 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                         return true;
                     }
                     await wait(260);
+                    if (runId !== activeConvergeRunId) return false;
                     if (!state.nowPlaying || state.nowPlaying.instanceId !== trackInstance) return false;
                     const confirmDrift = await measureStableDrift(trackInstance);
+                    if (runId !== activeConvergeRunId) return false;
                     if (confirmDrift === null || !Number.isFinite(confirmDrift)) return false;
                     finalDrift = Math.abs(confirmDrift);
                     updateSyncIndicator(finalDrift);
@@ -4288,11 +4305,12 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     greenStreak = 0;
                 } else {
                     greenStreak = 0;
-                    lead = clamp(lead - drift * (isAndroidDevice ? 0.65 : 0.80), minLead, maxLead);
+                    lead = clamp(lead - drift * (isAndroidDevice ? (drift < 0 ? 0.80 : 0.65) : 0.80), minLead, maxLead);
                     adaptiveSeekLeadSec = lead;
                     if (isDesktopDevice && finalDrift <= 0.55 && attempt < maxAttempts - 1) {
                         try { ytPlayer.setPlaybackRate?.(drift < 0 ? 1.12 : 0.88); } catch { }
                         await wait(180);
+                        if (runId !== activeConvergeRunId) return false;
                         try { ytPlayer.setPlaybackRate?.(1); } catch { }
                     }
                 }
@@ -4781,7 +4799,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             const remaining = rec.cooldownUntil ? Math.max(0, Math.ceil((Number(rec.cooldownUntil) - getServerNow()) / 1000)) : 0;
             const cooling = remaining > 0, full = !check.ok && !cooling && Number(rec.usedInCycle || 0) >= MAX_QUOTA && state.queue.length > 0;
             elAutoDjPoolQuota.hidden = check.ok; elAutoDjPoolQuota.classList.toggle("is-locked", !check.ok);
-            elAutoDjPoolQuota.textContent = cooling ? `ติดคูลดาวน์ รออีก ${remaining.toLocaleString("th-TH")} วินาที` : full ? `โควตาเต็มแล้ว (${Number(rec.usedInCycle || 0)}/${MAX_QUOTA} เพลง) — รอเพลงในคิวเล่นจบก่อน` : check.ok ? "" : check.reason;
+            elAutoDjPoolQuota.textContent = cooling ? `ติดคูลดาวน์ รออีก ${remaining.toLocaleString("th-TH")} วินาที` : full ? `โควตาเต็มแล้ว (${Number(rec.usedInCycle || 0)}/${getUserQuotaLimit()} เพลง) — รอให้คิวไม่มีเพลงจากคนอื่น` : check.ok ? "" : check.reason;
             if (elAutoDjPoolList) elAutoDjPoolList.querySelectorAll(".autodj-pool-add").forEach(btn => {
                 const duplicate = isTrackAlreadyInRoom(btn.dataset.videoId); btn.dataset.duplicate = String(duplicate); btn.disabled = duplicate || !check.ok;
                 btn.textContent = duplicate ? "อยู่ในห้องแล้ว" : cooling ? `รอ ${remaining} วิ` : full ? "โควตาเต็ม" : check.ok ? "+ ต่อคิว" : "ไม่พร้อม";
@@ -4971,7 +4989,9 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     quotaText = `⏳ คูลดาวน์ ${formatTime(rem)}`;
                     isCooldown = true;
                 } else {
-                    quotaText = `${rec.usedInCycle || 0} / ${MAX_QUOTA} เพลง`;
+                    const used = Number(rec.usedInCycle || 0);
+                    const limit = getUserQuotaLimit();
+                    quotaText = used > MAX_QUOTA ? `${used} / ${ABSOLUTE_MAX_QUOTA} เพลง (สำรอง)` : `${used} / ${limit} เพลง`;
                 }
             }
 
@@ -6232,8 +6252,18 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                         lockedStreakCount = 0;
                         // A deliberate slider seek is authoritative even when its distance is small.
                         if (!instanceChanged && remoteSeek) {
+                            const currentTrackInstanceId = state.nowPlaying.instanceId;
                             lastFollowerJoinSyncInstanceId = null;
-                            convergeSyncToGreen({ silent: true, maxAttempts: 6 }).catch(error => {
+                            convergeSyncToGreen({ silent: true, maxAttempts: 6 }).then(async () => {
+                                if (!isAndroidDevice || !state.nowPlaying || state.nowPlaying.instanceId !== currentTrackInstanceId) return;
+                                await new Promise(resolve => setTimeout(resolve, 900));
+                                if (!state.nowPlaying || state.nowPlaying.instanceId !== currentTrackInstanceId) return;
+                                const postSeekDrift = await measureStableDrift(currentTrackInstanceId);
+                                if (postSeekDrift === null || !Number.isFinite(postSeekDrift)) return;
+                                if (postSeekDrift < -0.13 || Math.abs(postSeekDrift) > 0.13) {
+                                    await convergeSyncToGreen({ silent: true, maxAttempts: 2 });
+                                }
+                            }).catch(error => {
                                 console.warn("[TermQ] Remote seek convergence failed:", error);
                             });
                         } else if (!instanceChanged && playStateChanged) {
