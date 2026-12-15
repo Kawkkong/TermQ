@@ -245,7 +245,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         let autoDjPreselectedForInstanceId = null;
 
         // LOCKED: Calibrated Android Chrome sync values (matches iPad) — do not modify automatically
-        const ANDROID_LOCKED_AUDIO_LEAD_SEC = 0.08;
+        const ANDROID_LOCKED_AUDIO_LEAD_SEC = 0.17;
                 const ANDROID_AUDIO_LEAD_SEC = isAndroidDevice ? ANDROID_LOCKED_AUDIO_LEAD_SEC : 0;
         let syncTimerId = null;
         let lockedStreakCount = 0;
@@ -4264,11 +4264,6 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 updateSyncIndicator(finalDrift);
                 driftSamples.push(drift);
                 if (driftSamples.length > 5) driftSamples.shift();
-                if (manual && attempt >= 1 && finalDrift > 0.12) {
-                    try { ytPlayer.setPlaybackQuality?.("medium"); } catch { }
-                    clearTimeout(manualSyncQualityRestoreTimer);
-                    manualSyncQualityRestoreTimer = setTimeout(() => { try { ytPlayer?.setPlaybackQuality?.("default"); } catch { } }, 10000);
-                }
                 if (finalDrift <= syncTargetSec) {
                     greenStreak++;
                     if (greenStreak >= 2) {
