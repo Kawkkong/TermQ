@@ -6554,3 +6554,13 @@ html,body{background-color:var(--bg-mid)!important}
         padding: 7px 4px !important;
     }
 }
+
+
+/* TermQ v61: keep the recent-room title plain, without the rounded pill frame. */
+.popover-label.source-history {
+    padding: 0 !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+}
