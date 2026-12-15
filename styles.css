@@ -1,7 +1,7 @@
 :root {
-            --bg-top: #FFF6F5;
-            --bg-mid: #F5F0FF;
-            --bg-bot: #EDF8FF;
+            --bg-top: #FFFAF7;
+            --bg-mid: #F8F5FF;
+            --bg-bot: #F2FAFF;
 
             --card-bg: rgba(255, 255, 255, 0.78);
             --card-bg-strong: rgba(255, 255, 255, 0.92);
@@ -6468,7 +6468,7 @@ html,body{background-color:var(--bg-mid)!important}
 }
 
 
-/* TermQ v55: Enhanced active lyric emphasis & multi-layer luminous glow */
+/* TermQ v58: crisp lyric glow without transform-based text raster scaling */
 #lyrics-panel .lyrics-lines,
 .lyrics-lines {
     padding-inline: 18px !important;
@@ -6476,10 +6476,12 @@ html,body{background-color:var(--bg-mid)!important}
 }
 #lyrics-panel .lyrics-line,
 .lyrics-line {
-    transform: scale(0.95) !important;
+    transform: none !important;
     transform-origin: center center !important;
-    opacity: 0.48 !important;
-    transition: transform 320ms cubic-bezier(.22, 1, .36, 1), opacity 280ms ease, color 240ms ease, text-shadow 320ms ease !important;
+    opacity: 0.50 !important;
+    transition: opacity 280ms ease, color 220ms ease, text-shadow 280ms ease, font-weight 220ms ease !important;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: geometricPrecision;
 }
 #lyrics-panel .lyrics-line.is-past,
 .lyrics-line.is-past {
@@ -6487,8 +6489,8 @@ html,body{background-color:var(--bg-mid)!important}
 }
 #lyrics-panel .lyrics-line.is-active,
 .lyrics-line.is-active {
-    transform: scale(1.11) !important;
-    font-weight: 850 !important;
+    transform: none !important;
+    font-weight: 700 !important;
     opacity: 1 !important;
     filter: none !important;
 }
@@ -6496,22 +6498,16 @@ html,body{background-color:var(--bg-mid)!important}
 :root[data-theme="dark"] .lyrics-line.is-active {
     color: #FFFFFF !important;
     text-shadow:
-        0 0 6px rgba(255, 255, 255, .90),
-        0 0 16px color-mix(in srgb, var(--artwork-color-a, #ff74a4) 72%, rgba(255, 240, 195, .85)),
-        0 0 30px color-mix(in srgb, var(--artwork-color-b, #9d8fff) 55%, rgba(255, 210, 130, .55)) !important;
+        0 0 2px rgba(255,255,255,.72),
+        0 0 10px color-mix(in srgb, var(--artwork-color-a, #ff74a4) 62%, transparent),
+        0 0 18px color-mix(in srgb, var(--artwork-color-b, #9d8fff) 34%, transparent) !important;
 }
 :root:not([data-theme="dark"]) #lyrics-panel .lyrics-line.is-active,
 :root:not([data-theme="dark"]) .lyrics-line.is-active {
-    color: #1F1538 !important;
+    color: #29203F !important;
     text-shadow:
-        0 0 4px rgba(255, 255, 255, .95),
-        0 0 12px color-mix(in srgb, var(--artwork-color-a, #ff6b9d) 58%, rgba(255, 215, 135, .75)),
-        0 0 24px color-mix(in srgb, var(--artwork-color-b, #8b7cff) 38%, rgba(255, 195, 110, .45)) !important;
-}
-@media (max-width: 700px) {
-    #lyrics-panel .lyrics-line.is-active,
-    .lyrics-line.is-active {
-        transform: scale(1.08) !important;
-    }
+        0 0 2px rgba(255,255,255,.95),
+        0 0 9px color-mix(in srgb, var(--artwork-color-a, #ff6b9d) 54%, transparent),
+        0 0 17px color-mix(in srgb, var(--artwork-color-b, #8b7cff) 32%, transparent) !important;
 }
 
