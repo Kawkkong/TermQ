@@ -1369,14 +1369,23 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         }
 
         function applyPreloadedLyricsToCurrentTrack(track, result) {
-            if (!track || !result || state.nowPlaying?.instanceId !== track.instanceId) return;
+            const videoId = String(track?.videoId || "");
+            if (!track || !result || !videoId || state.nowPlaying?.videoId !== videoId
+                || state.nowPlaying?.instanceId !== track.instanceId) return;
             const key = getLyricsTrackKey(state.nowPlaying);
             if (lyricsTrackKey !== key) ensureLyricsTrack(state.nowPlaying);
-            if (state.nowPlaying?.instanceId !== track.instanceId || lyricsTrackKey !== key) return;
+            const reqId = activeLyricsReqId;
+            if (!isActiveLyricsRequest(videoId, reqId) || lyricsTrackKey !== key
+                || state.nowPlaying?.instanceId !== track.instanceId) return;
             lyricsRows = result.rows || [];
             lyricsSynced = Boolean(result.synced);
-            if (result.found) renderLyricsRows();
-            else if (result.incomplete) {
+            if (result.found) {
+                renderLyricsRows(videoId, reqId);
+                if (lyricsOpen && lyricsSynced) {
+                    startLyricsTicker();
+                    syncActiveLyricsLine(videoId, reqId, true);
+                }
+            } else if (result.incomplete) {
                 const status = document.getElementById("lyrics-status");
                 const list = document.getElementById("lyrics-lines");
                 if (status) status.textContent = "ค้นหาเนื้อเพลงไม่สำเร็จ";
@@ -1537,11 +1546,18 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                             list.innerHTML = '<div class="lyrics-empty">กำลังค้นหาเนื้อเพลง…</div>';
                             list.classList.remove("is-empty");
                         }
+                        const panelReqId = activeLyricsReqId;
                         preloadLyricsForTrack(track).then(result => {
-                            if (state.nowPlaying?.instanceId !== track.instanceId || lyricsTrackKey !== currentKey) return;
+                            if (!isActiveLyricsRequest(track.videoId, panelReqId) || state.nowPlaying?.instanceId !== track.instanceId || lyricsTrackKey !== currentKey) return;
                             lyricsRows = result.rows || [];
                             lyricsSynced = Boolean(result.synced);
-                            if (result.found) renderLyricsRows();
+                            if (result.found) {
+                                renderLyricsRows(track.videoId, panelReqId);
+                                if (lyricsOpen && lyricsSynced) {
+                                    startLyricsTicker();
+                                    syncActiveLyricsLine(track.videoId, panelReqId, true);
+                                }
+                            }
                             else if (result.incomplete) {
                                 if (status) status.textContent = "ค้นหาเนื้อเพลงไม่สำเร็จ";
                                 if (list) { list.innerHTML = '<div class="lyrics-empty">เชื่อมต่อแหล่งเนื้อเพลงไม่ได้ ลองเปิดใหม่อีกครั้ง</div>'; list.classList.add("is-empty"); }
@@ -1551,7 +1567,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                             }
                         }).catch(error => {
                             console.warn("[TermQ] Lyrics panel preload failed:", error);
-                            if (state.nowPlaying?.videoId === track.videoId && lyricsTrackKey === currentKey) {
+                            if (isActiveLyricsRequest(track.videoId, panelReqId) && state.nowPlaying?.instanceId === track.instanceId && lyricsTrackKey === currentKey) {
                                 lyricsRows = [];
                                 if (status) status.textContent = "ค้นหาเนื้อเพลงไม่สำเร็จ";
                                 if (list) { list.innerHTML = '<div class="lyrics-empty">เชื่อมต่อแหล่งเนื้อเพลงไม่ได้ ลองเปิดใหม่อีกครั้ง</div>'; list.classList.add("is-empty"); }
@@ -1577,71 +1593,106 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
 
         function ensureLyricsTrack(track) {
             try {
-            if (!track) {
-                lyricsFetchKey = "";
-                lyricsTrackKey = "";
-                lyricsRequestId++;
-                lyricsRows = [];
-                lyricsActiveIndex = -1;
+                if (!track) {
+                    activeLyricsReqId++;
+                    activeLyricsVideoId = "";
+                    stopLyricsCacheListener();
+                    lyricsFetchKey = "";
+                    lyricsTrackKey = "";
+                    lyricsRequestId++;
+                    lyricsRows = [];
+                    lyricsSynced = false;
+                    lyricsActiveIndex = -1;
+                    if (lyricsFetchController) lyricsFetchController.abort();
+                    lyricsFetchController = null;
+                    const emptyList = document.getElementById("lyrics-lines");
+                    if (emptyList) emptyList.replaceChildren();
+                    stopLyricsTicker();
+                    const panel = document.getElementById("lyrics-panel");
+                    const button = document.getElementById("lyrics-toggle");
+                    if (panel) panel.hidden = true;
+                    if (button) button.hidden = true;
+                    return;
+                }
+
+                const videoId = String(track.videoId || "");
+                const key = getLyricsTrackKey(track);
+                if (!videoId || !key || key === lyricsTrackKey) return;
+
+                activeLyricsReqId++;
+                const reqId = activeLyricsReqId;
+                activeLyricsVideoId = videoId;
+                stopLyricsCacheListener();
+                if (db) lyricsCache.delete(videoId);
                 if (lyricsFetchController) lyricsFetchController.abort();
                 lyricsFetchController = null;
-                const emptyList = document.getElementById("lyrics-lines");
-                if (emptyList) emptyList.replaceChildren();
+                lyricsTrackKey = key;
+                lyricsFetchKey = key;
+                lyricsRequestId++;
+                lyricsRows = [];
+                lyricsSynced = false;
+                lyricsActiveIndex = -1;
                 stopLyricsTicker();
-                const panel = document.getElementById("lyrics-panel");
-                const button = document.getElementById("lyrics-toggle");
-                if (panel) panel.hidden = true;
-                if (button) button.hidden = true;
-                return;
-            }
-            const key = getLyricsTrackKey(track);
-            if (!key || key === lyricsTrackKey) return;
-            if (lyricsFetchController) lyricsFetchController.abort();
-            lyricsFetchController = null;
-            lyricsTrackKey = key;
-            lyricsFetchKey = key;
-            lyricsRequestId++;
-            lyricsRows = [];
-            lyricsSynced = true;
-            lyricsActiveIndex = -1;
-            const list = document.getElementById("lyrics-lines");
-            const status = document.getElementById("lyrics-status");
-            if (list) { list.innerHTML = '<div class="lyrics-empty">กำลังค้นหาเนื้อเพลง…</div>'; list.classList.remove("is-empty"); }
-            if (status) status.textContent = "กำลังค้นหาเนื้อเพลง…";
-            const cached = lyricsCache.get(String(track.videoId || ""));
-            const applyResult = result => {
-                if (state.nowPlaying?.instanceId !== track.instanceId || lyricsTrackKey !== key) return;
-                lyricsRows = result.rows || [];
-                lyricsSynced = Boolean(result.synced);
-                if (result.found) renderLyricsRows();
-                else if (result.incomplete) {
+
+                const list = document.getElementById("lyrics-lines");
+                const status = document.getElementById("lyrics-status");
+                if (list) { list.innerHTML = '<div class="lyrics-empty">กำลังค้นหาเนื้อเพลง…</div>'; list.classList.remove("is-empty"); }
+                if (status) status.textContent = "กำลังค้นหาเนื้อเพลง…";
+                subscribeLyricsCache(track, reqId);
+
+                const applyResult = result => {
+                    if (!isActiveLyricsRequest(videoId, reqId) || state.nowPlaying?.instanceId !== track.instanceId
+                        || lyricsTrackKey !== key) return;
+                    lyricsRows = result.rows || [];
+                    lyricsSynced = Boolean(result.synced);
+                    if (result.found) {
+                        renderLyricsRows(videoId, reqId);
+                        if (lyricsOpen && lyricsSynced) {
+                            startLyricsTicker();
+                            syncActiveLyricsLine(videoId, reqId, true);
+                        }
+                    } else if (result.incomplete) {
+                        if (status) status.textContent = "ค้นหาเนื้อเพลงไม่สำเร็จ";
+                        if (list) { list.innerHTML = '<div class="lyrics-empty">เชื่อมต่อแหล่งเนื้อเพลงไม่ได้ ลองเปิดใหม่อีกครั้ง</div>'; list.classList.add("is-empty"); }
+                    } else {
+                        if (status) status.textContent = "ไม่มีเนื้อเพลง";
+                        if (list) { list.innerHTML = '<div class="lyrics-empty">ไม่มีเนื้อเพลง</div>'; list.classList.add("is-empty"); }
+                    }
+                };
+
+                (async () => {
+                    const shared = await readSharedLyricsCache(track);
+                    if (!isActiveLyricsRequest(videoId, reqId) || state.nowPlaying?.instanceId !== track.instanceId) return;
+                    if (shared?.found) {
+                        lyricsCache.set(videoId, shared);
+                        applyResult(shared);
+                        return;
+                    }
+                    if (db && !isLyricsPlaybackOwner(track)) {
+                        await new Promise(resolve => setTimeout(resolve, 900));
+                        if (!isActiveLyricsRequest(videoId, reqId) || state.nowPlaying?.instanceId !== track.instanceId) return;
+                        const sharedAfterOwnerWindow = await readSharedLyricsCache(track);
+                        if (sharedAfterOwnerWindow?.found) {
+                            lyricsCache.set(videoId, sharedAfterOwnerWindow);
+                            applyResult(sharedAfterOwnerWindow);
+                            return;
+                        }
+                    }
+                    if (!db && lyricsCache.has(videoId)) {
+                        applyResult(lyricsCache.get(videoId));
+                        return;
+                    }
+                    const result = await preloadLyricsForTrack(track, { skipSharedRead: true, skipOwnerWait: true });
+                    if (!isActiveLyricsRequest(videoId, reqId) || state.nowPlaying?.instanceId !== track.instanceId) return;
+                    applyResult(result);
+                })().catch(error => {
+                    console.warn("[TermQ] ensureLyricsTrack preload failed:", error);
+                    if (!isActiveLyricsRequest(videoId, reqId) || state.nowPlaying?.instanceId !== track.instanceId) return;
                     if (status) status.textContent = "ค้นหาเนื้อเพลงไม่สำเร็จ";
                     if (list) { list.innerHTML = '<div class="lyrics-empty">เชื่อมต่อแหล่งเนื้อเพลงไม่ได้ ลองเปิดใหม่อีกครั้ง</div>'; list.classList.add("is-empty"); }
-                } else {
-                    if (status) status.textContent = "ไม่มีเนื้อเพลง";
-                    if (list) { list.innerHTML = '<div class="lyrics-empty">ไม่มีเนื้อเพลง</div>'; list.classList.add("is-empty"); }
-                }
-            };
-            if (cached) applyResult(cached);
-            else preloadLyricsForTrack(track).then(applyResult).catch(error => {
-                console.warn("[TermQ] Lyrics preload failed:", error);
-                if (lyricsTrackKey === key) {
-                    lyricsRows = [];
-                    if (status) status.textContent = "ค้นหาเนื้อเพลงไม่สำเร็จ";
-                    if (list) { list.innerHTML = '<div class="lyrics-empty">เชื่อมต่อแหล่งเนื้อเพลงไม่ได้ ลองเปิดใหม่อีกครั้ง</div>'; list.classList.add("is-empty"); }
-                }
-            });
+                });
             } catch (error) {
                 console.warn("[TermQ] ensureLyricsTrack recovered:", error);
-                if (track && state.nowPlaying?.instanceId === track.instanceId) {
-                    const status = document.getElementById("lyrics-status");
-                    const list = document.getElementById("lyrics-lines");
-                    if (status) status.textContent = "ค้นหาเนื้อเพลงไม่สำเร็จ";
-                    if (list) {
-                        list.innerHTML = '<div class="lyrics-empty">ไม่สามารถค้นหาเนื้อเพลงได้ ลองเปิดใหม่อีกครั้ง</div>';
-                        list.classList.add("is-empty");
-                    }
-                }
             }
         }
 
@@ -4897,6 +4948,17 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
 
         function renderNowPlaying(forceRebuild) {
             const track = state.nowPlaying;
+            const nextLyricsVideoId = String(track?.videoId || "");
+            if (track && nextLyricsVideoId !== activeLyricsVideoId) {
+                lyricsRows = [];
+                lyricsSynced = false;
+                lyricsActiveIndex = -1;
+                const staleLyricsList = document.getElementById("lyrics-lines");
+                if (staleLyricsList) {
+                    staleLyricsList.innerHTML = '<div class="lyrics-empty">กำลังค้นหาเนื้อเพลง…</div>';
+                    staleLyricsList.classList.remove("is-empty");
+                }
+            }
             if (track && isDesktopDevice && state.perfMode === "normal") {
                 const meta = document.querySelector(".np-meta-block");
                 if (meta && meta.dataset.videoId && meta.dataset.videoId !== String(track.videoId || "")) {
