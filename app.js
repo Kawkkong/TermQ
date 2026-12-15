@@ -55,7 +55,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         const SYNC_LOCKED_BATTERY_MS = 1800;
         const SYNC_LOCKED_NORMAL_MS = 1500;
         const SYNC_OWNER_MS = 850;
-        const SYNC_DEADBAND_SEC = isSmartTv ? 0.24 : ((IS_IOS_DEVICE || isAndroidDevice) ? 0.15 : 0.10);
+        const SYNC_DEADBAND_SEC = isSmartTv ? 0.22 : ((IS_IOS_DEVICE || isAndroidDevice) ? 0.10 : 0.07);
         const SYNC_SOFT_SEEK_SEC = isSmartTv ? 0.90 : (isAndroidDevice ? 0.45 : (IS_IOS_DEVICE ? 0.42 : 0.35));
         const SYNC_HARD_SEEK_SEC = isSmartTv ? 1.50 : ((IS_IOS_DEVICE || isAndroidDevice) ? 0.90 : 0.75);
         const HARD_SEEK_COOLDOWN_MS = isSmartTv ? 8000 : ((IS_IOS_DEVICE || isAndroidDevice) ? 5000 : 3800);
@@ -766,7 +766,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     seekById: termqClientId,
                     seekToken: makeInstanceId()
                 });
-                convergeSyncToGreen({ silent: true, maxAttempts: 6 }).catch(error => {
+                convergeSyncToGreen({ silent: true, maxAttempts: 6, manual: true }).catch(error => {
                     console.warn("[TermQ] Seek convergence failed:", error);
                 });
                 showKbToast(`⏩ ข้ามไปที่ ${formatTime(target)} แล้ว`);
@@ -3899,7 +3899,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 || typeof ytPlayer.setPlaybackRate !== "function"
                 || typeof ytPlayer.getAvailablePlaybackRates !== "function") return false;
             const absDrift = Math.abs(signedDriftSec);
-            if (absDrift < 0.10 || absDrift > 0.32) return false;
+            if (absDrift < 0.05 || absDrift > 0.30) return false;
             let availableRates = [];
             try { availableRates = ytPlayer.getAvailablePlaybackRates() || []; } catch { return false; }
             if (!Array.isArray(availableRates)) return false;
@@ -4278,116 +4278,158 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             const runId = ++activeConvergeRunId;
             isConvergingSync = true;
             try {
-            const trackInstance = state.nowPlaying.instanceId;
-            const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
-            const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
-            lastHardSeekAt = 0;
-            lockedStreakCount = 0;
-            driftSamples = [];
-            latestStableDrift = null;
-            latestStableDriftInstanceId = trackInstance;
-            pendingSeekCheck = null;
-            clearTimeout(adaptiveSeekCheckTimer);
-            adaptiveSeekCheckTimer = null;
-            clearTimeout(burstRestoreTimer);
-            burstRestoreTimer = null;
-            burstActiveUntil = 0;
-            try { ytPlayer.setPlaybackRate?.(1); } catch { }
+                const trackInstance = state.nowPlaying.instanceId;
+                const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+                const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+                lastHardSeekAt = 0;
+                lockedStreakCount = 0;
+                driftSamples = [];
+                latestStableDrift = null;
+                latestStableDriftInstanceId = trackInstance;
+                pendingSeekCheck = null;
+                clearTimeout(adaptiveSeekCheckTimer);
+                adaptiveSeekCheckTimer = null;
+                clearTimeout(burstRestoreTimer);
+                burstRestoreTimer = null;
+                burstActiveUntil = 0;
+                try { ytPlayer.setPlaybackRate?.(1); } catch { }
 
-            if (!listenerPlaybackEnabled) {
-                const target = Math.max(0, getTargetPlaybackSec(state.nowPlaying));
-                try { seekPlayerTo(target, true); } catch { }
-                updateSyncIndicator(0);
-                return true;
-            }
-            if (!state.nowPlaying.isPlaying) {
-                const target = Math.max(0, getTargetPlaybackSec(state.nowPlaying));
-                try { seekPlayerTo(target, true); ytPlayer.pauseVideo(); } catch { }
-                updateSyncIndicator(0);
-                return true;
-            }
-
-            const minLead = isAndroidDevice ? 0.08 : 0.04;
-            const maxLead = isAndroidDevice ? 0.55 : 0.65;
-            let lead = clamp(Number(adaptiveSeekLeadSec) || (isAndroidDevice ? 0.16 : 0.18), minLead, maxLead);
-            let greenStreak = 0;
-            let finalDrift = Infinity;
-            const syncTargetSec = manual ? 0.10 : SYNC_DEADBAND_SEC;
-            for (let attempt = 0; attempt < Math.max(1, maxAttempts); attempt++) {
-                if (runId !== activeConvergeRunId) return false;
-                if (!state.nowPlaying || state.nowPlaying.instanceId !== trackInstance) return false;
-                const before = Math.max(0, getTargetPlaybackSec(state.nowPlaying));
-                const playerTimeBeforeSeek = getInterpolatedPlayerTime();
-                const coldSeekBoost = isAndroidDevice && attempt === 0
-                    && Math.abs(before - playerTimeBeforeSeek) > 2.0 ? 0.08 : 0;
-                let playerState = -1;
-                try { playerState = ytPlayer.getPlayerState(); } catch { }
-                try {
-                    seekPlayerTo(before + lead + coldSeekBoost, true);
-                    if (playerState !== window.YT.PlayerState.PLAYING) ytPlayer.playVideo();
-                } catch { }
-                const tickingTimeout = IS_IOS_DEVICE ? 3200 : (isAndroidDevice ? 2800 : 1800);
-                const tickingReady = await waitForPlayerPlayingAndTicking(trackInstance, tickingTimeout);
-                if (runId !== activeConvergeRunId) return false;
-                if (!state.nowPlaying || state.nowPlaying.instanceId !== trackInstance) return false;
-                if (!tickingReady) {
-                    if (attempt < Math.max(1, maxAttempts) - 1) {
-                        try { ytPlayer.playVideo(); } catch { }
-                        await wait(250);
-                        if (runId !== activeConvergeRunId) return false;
-                        continue;
-                    }
-                    try { ytPlayer.setPlaybackRate?.(1); } catch { }
-                    return false;
+                if (!listenerPlaybackEnabled) {
+                    const target = Math.max(0, getTargetPlaybackSec(state.nowPlaying));
+                    try { seekPlayerTo(target, true); } catch { }
+                    updateSyncIndicator(0);
+                    return true;
+                }
+                if (!state.nowPlaying.isPlaying) {
+                    const target = Math.max(0, getTargetPlaybackSec(state.nowPlaying));
+                    try { seekPlayerTo(target, true); ytPlayer.pauseVideo(); } catch { }
+                    updateSyncIndicator(0);
+                    return true;
                 }
 
-                const drift = await measureStableDrift(trackInstance);
-                if (runId !== activeConvergeRunId) return false;
-                if (drift === null || !Number.isFinite(drift)) return false;
-                finalDrift = Math.abs(drift);
-                updateSyncIndicator(finalDrift);
-                driftSamples.push(drift);
-                if (driftSamples.length > 5) driftSamples.shift();
-                if (finalDrift <= syncTargetSec) {
-                    greenStreak++;
-                    if (greenStreak >= 2) {
-                        lockedStreakCount = Math.max(lockedStreakCount, 2);
-                        updateSyncIndicator(finalDrift);
-                        if (!silent) showKbToast("ซิงก์ตรงแล้ว");
-                        try { ytPlayer.setPlaybackRate?.(1); } catch { }
-                        return true;
-                    }
-                    await wait(260);
+                const minLead = isAndroidDevice ? 0.08 : 0.04;
+                const maxLead = isAndroidDevice ? 0.55 : 0.65;
+                let lead = clamp(Number(adaptiveSeekLeadSec) || (isAndroidDevice ? 0.16 : 0.18), minLead, maxLead);
+                let greenStreak = 0;
+                let finalDrift = Infinity;
+                const syncTargetSec = manual
+                    ? (isDesktopDevice ? 0.05 : 0.07)
+                    : (isDesktopDevice ? 0.07 : (isSmartTv ? 0.22 : 0.10));
+                let converged = false;
+
+                for (let attempt = 0; attempt < Math.max(1, maxAttempts); attempt++) {
                     if (runId !== activeConvergeRunId) return false;
                     if (!state.nowPlaying || state.nowPlaying.instanceId !== trackInstance) return false;
-                    const confirmDrift = await measureStableDrift(trackInstance);
+                    const before = Math.max(0, getTargetPlaybackSec(state.nowPlaying));
+                    const playerTimeBeforeSeek = getInterpolatedPlayerTime();
+                    const coldSeekBoost = isAndroidDevice && attempt === 0
+                        && Math.abs(before - playerTimeBeforeSeek) > 2.0 ? 0.08 : 0;
+                    let playerState = -1;
+                    try { playerState = ytPlayer.getPlayerState(); } catch { }
+                    try {
+                        seekPlayerTo(before + lead + coldSeekBoost, true);
+                        if (playerState !== window.YT.PlayerState.PLAYING) ytPlayer.playVideo();
+                    } catch { }
+                    const tickingTimeout = IS_IOS_DEVICE ? 3200 : (isAndroidDevice ? 2800 : 1800);
+                    const tickingReady = await waitForPlayerPlayingAndTicking(trackInstance, tickingTimeout);
                     if (runId !== activeConvergeRunId) return false;
-                    if (confirmDrift === null || !Number.isFinite(confirmDrift)) return false;
-                    finalDrift = Math.abs(confirmDrift);
-                    updateSyncIndicator(finalDrift);
-                    if (finalDrift <= syncTargetSec) {
-                        lockedStreakCount = Math.max(lockedStreakCount, 2);
-                        if (!silent) showKbToast("ซิงก์ตรงแล้ว");
+                    if (!state.nowPlaying || state.nowPlaying.instanceId !== trackInstance) return false;
+                    if (!tickingReady) {
+                        if (attempt < Math.max(1, maxAttempts) - 1) {
+                            try { ytPlayer.playVideo(); } catch { }
+                            await wait(250);
+                            if (runId !== activeConvergeRunId) return false;
+                            continue;
+                        }
                         try { ytPlayer.setPlaybackRate?.(1); } catch { }
-                        return true;
+                        return false;
                     }
-                    greenStreak = 0;
-                } else {
-                    greenStreak = 0;
-                    lead = clamp(lead - drift * (isAndroidDevice ? (drift < 0 ? 0.80 : 0.65) : 0.80), minLead, maxLead);
-                    adaptiveSeekLeadSec = lead;
-                    if (isDesktopDevice && finalDrift <= 0.55 && attempt < maxAttempts - 1) {
-                        try { ytPlayer.setPlaybackRate?.(drift < 0 ? 1.12 : 0.88); } catch { }
-                        await wait(180);
+
+                    const drift = await measureStableDrift(trackInstance);
+                    if (runId !== activeConvergeRunId) return false;
+                    if (drift === null || !Number.isFinite(drift)) return false;
+                    finalDrift = Math.abs(drift);
+                    updateSyncIndicator(finalDrift);
+                    driftSamples.push(drift);
+                    if (driftSamples.length > 5) driftSamples.shift();
+
+                    if (finalDrift <= syncTargetSec) {
+                        greenStreak++;
+                        if (greenStreak >= 2) {
+                            converged = true;
+                            lockedStreakCount = Math.max(lockedStreakCount, 2);
+                            break;
+                        }
+                        await wait(260);
                         if (runId !== activeConvergeRunId) return false;
-                        try { ytPlayer.setPlaybackRate?.(1); } catch { }
+                        if (!state.nowPlaying || state.nowPlaying.instanceId !== trackInstance) return false;
+                        const confirmDrift = await measureStableDrift(trackInstance);
+                        if (runId !== activeConvergeRunId) return false;
+                        if (confirmDrift === null || !Number.isFinite(confirmDrift)) return false;
+                        finalDrift = Math.abs(confirmDrift);
+                        updateSyncIndicator(finalDrift);
+                        if (finalDrift <= syncTargetSec) {
+                            converged = true;
+                            lockedStreakCount = Math.max(lockedStreakCount, 2);
+                            break;
+                        }
+                        greenStreak = 0;
+                    } else {
+                        greenStreak = 0;
+                        lead = clamp(lead - drift * (isAndroidDevice ? (drift < 0 ? 0.80 : 0.65) : 0.80), minLead, maxLead);
+                        adaptiveSeekLeadSec = lead;
+                        if (isDesktopDevice && finalDrift <= 0.55 && attempt < maxAttempts - 1) {
+                            try { ytPlayer.setPlaybackRate?.(drift < 0 ? 1.12 : 0.88); } catch { }
+                            await wait(180);
+                            if (runId !== activeConvergeRunId) return false;
+                            try { ytPlayer.setPlaybackRate?.(1); } catch { }
+                        }
                     }
                 }
-            }
-            try { ytPlayer.setPlaybackRate?.(1); } catch { }
-            updateSyncIndicator(finalDrift);
-            if (!silent) showKbToast(finalDrift <= syncTargetSec ? "ซิงก์ตรงแล้ว" : `ปรับเวลาแล้ว คลาดเหลือ ${finalDrift.toFixed(2)} วินาที`);
-            return finalDrift <= syncTargetSec;
+
+                try { ytPlayer.setPlaybackRate?.(1); } catch { }
+
+                // A manual sync (local anchor, slider seek, or remote seek) gets a decoder-settle check.
+                // Two corrective rounds follow the first 850 ms measurement at most.
+                if (manual && listenerPlaybackEnabled && state.nowPlaying
+                    && state.nowPlaying.instanceId === trackInstance && state.nowPlaying.isPlaying) {
+                    await wait(850);
+                    for (let verifyRound = 0; verifyRound < 3; verifyRound++) {
+                        if (runId !== activeConvergeRunId) return false;
+                        if (!state.nowPlaying || state.nowPlaying.instanceId !== trackInstance) return false;
+                        const settledDrift = await measureStableDrift(trackInstance);
+                        if (settledDrift === null || !Number.isFinite(settledDrift)) return false;
+                        finalDrift = Math.abs(settledDrift);
+                        updateSyncIndicator(finalDrift);
+                        if (finalDrift <= syncTargetSec + 0.03 || verifyRound >= 2) break;
+
+                        if (isDesktopDevice && finalDrift >= 0.05 && finalDrift <= 0.30) {
+                            // Prefer a short rate correction to a discontinuous seek on desktop.
+                            if (triggerCalculatedMicroBurst(settledDrift)) {
+                                const burstRemaining = Math.max(0, burstActiveUntil - performance.now());
+                                await wait(Math.max(850, burstRemaining + BURST_SETTLE_MS));
+                            } else {
+                                await wait(850);
+                            }
+                        } else {
+                            const correctionTarget = Math.max(0, getTargetPlaybackSec(state.nowPlaying) + lead);
+                            seekPlayerTo(correctionTarget, true);
+                            let currentState = -1;
+                            try { currentState = ytPlayer.getPlayerState(); } catch { }
+                            if (currentState !== window.YT.PlayerState.PLAYING) {
+                                try { ytPlayer.playVideo(); } catch { }
+                            }
+                            await wait(850);
+                        }
+                    }
+                }
+
+                try { ytPlayer.setPlaybackRate?.(1); } catch { }
+                updateSyncIndicator(finalDrift);
+                if (!silent) showKbToast(converged || finalDrift <= syncTargetSec
+                    ? "ซิงก์ตรงแล้ว"
+                    : `ปรับเวลาแล้ว คลาดเหลือ ${finalDrift.toFixed(2)} วินาที`);
+                return converged || finalDrift <= syncTargetSec;
             } finally {
                 if (runId === activeConvergeRunId) isConvergingSync = false;
             }
@@ -4433,6 +4475,21 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 audioUnlocked = true;
                 if (state.isMuted || state.volume <= 0) { try { ytPlayer.mute(); } catch { } }
                 else applyVolumeToPlayer();
+
+                const track = state.nowPlaying;
+                if (db && track.isPlaying) {
+                    const roomAnchor = {
+                        ...track,
+                        basePosition: getRoomTimelineSec(track),
+                        updatedAt: getServerNow(),
+                        seekById: termqClientId,
+                        seekToken: makeInstanceId(),
+                        syncPulse: true
+                    };
+                    await set(ref(db, "room/nowPlaying"), roomAnchor);
+                    state.nowPlaying = roomAnchor;
+                }
+
                 await convergeSyncToGreen({ silent: true, maxAttempts: 6, manual: true });
                 showManualSyncResult();
                 scheduleNextSyncTick();
@@ -4864,7 +4921,6 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         const elAutoDjPlaylistForm = document.getElementById("autodj-playlist-form");
         const elAutoDjPlaylistInput = document.getElementById("autodj-playlist-input");
         const elAutoDjPlaylistAddBtn = document.getElementById("autodj-playlist-add-btn");
-        const elAutoDjCustomPlaylists = document.getElementById("autodj-custom-playlists");
         function refreshAutoDjPoolQuotaControls() {
             if (!elAutoDjPoolQuota || !elAutoDjPoolModal || elAutoDjPoolModal.hidden) return;
             const check = canUserAddSong(), rec = getMyRecord() || { usedInCycle: 0, cooldownUntil: null };
@@ -4877,34 +4933,18 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 btn.textContent = duplicate ? "อยู่ในห้องแล้ว" : cooling ? `รอ ${remaining} วิ` : full ? "โควตาเต็ม" : check.ok ? "+ ต่อคิว" : "ไม่พร้อม";
             });
         }
-        function renderAutoDjCustomPlaylistList() {
-            if (!elAutoDjCustomPlaylists) return; elAutoDjCustomPlaylists.replaceChildren();
-            autoDjCustomPlaylists.forEach(item => {
-                const chip = document.createElement("div"); chip.className = "autodj-playlist-chip";
-                const playlistIndex = autoDjCustomPlaylists.indexOf(item) + 1;
-                const label = document.createElement("span");
-                label.textContent = item.title && item.title !== item.id ? item.title : `เพลย์ลิสต์ที่ ${playlistIndex}`;
-                const count = document.createElement("small");
-                const songCount = Number(item.songCount || item.videoCount || item.trackCount || item.itemCount || 0);
-                count.textContent = `${songCount.toLocaleString("th-TH")} เพลง`;
-                const remove = document.createElement("button"); remove.type = "button"; remove.textContent = "×"; remove.setAttribute("aria-label", "ลบเพลย์ลิสต์");
-                remove.addEventListener("click", () => removeAutoDjCustomPlaylist(item.id)); chip.append(label, count, remove); elAutoDjCustomPlaylists.append(chip);
-            });
-            if (!autoDjCustomPlaylists.length) { const hint = document.createElement("small"); hint.className = "autodj-pool-summary"; hint.textContent = "ยังไม่มีเพลย์ลิสต์ที่เพิ่มเอง"; elAutoDjCustomPlaylists.append(hint); }
-        }
         async function refreshAutoDjPoolAfterPlaylistChange() {
             popularAutoDjPoolPromise = null; safeSetStorage(POPULAR_AUTODJ_POOL_KEY, JSON.stringify({ version: 12, ts: 0, items: [] }));
             if (db) await set(ref(db, "room/autoDjPopularPool"), { version: 12, ts: 0, items: [] }).catch(() => { });
             autoDjPoolItems = await loadPopularAutoDjSongPool(true);
             await refreshAutoDjShuffleBagsForPool(autoDjPoolItems);
-            renderAutoDjCustomPlaylistList(); renderAutoDjPoolList();
+             renderAutoDjPoolList();
         }
         async function persistAutoDjCustomPlaylists() {
             safeSetStorage(AUTODJ_CUSTOM_PLAYLISTS_KEY, JSON.stringify(autoDjCustomPlaylists));
             if (db) await set(ref(db, "room/autoDjCustomPlaylists"), autoDjCustomPlaylists);
             await refreshAutoDjPoolAfterPlaylistChange();
         }
-        async function removeAutoDjCustomPlaylist(id) { autoDjCustomPlaylists = autoDjCustomPlaylists.filter(x => x.id !== id); await persistAutoDjCustomPlaylists(); }
         async function addAutoDjCustomPlaylist(input) {
             const id = parseYouTubePlaylistId(input);
             if (!id) { showKbToast("ลิงก์หรือ Playlist ID ไม่ถูกต้อง"); return false; }
@@ -4912,12 +4952,12 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             autoDjCustomPlaylists.push({ id, title: id });
             try {
                 await persistAutoDjCustomPlaylists();
-                showKbToast("✓ เพิ่มเพลย์ลิสต์สำเร็จแล้ว");
+                showKbToast("✓ เพิ่มเพลย์ลิสต์เข้าคลังสุ่มแล้ว");
                 return true;
             } catch (error) {
                 autoDjCustomPlaylists = autoDjCustomPlaylists.filter(x => x.id !== id);
                 safeSetStorage(AUTODJ_CUSTOM_PLAYLISTS_KEY, JSON.stringify(autoDjCustomPlaylists));
-                renderAutoDjCustomPlaylistList();
+                
                 throw error;
             }
         }
@@ -4933,7 +4973,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
 
         function renderAutoDjPoolList() {
             if (!elAutoDjPoolList) return;
-            refreshAutoDjPoolQuotaControls(); renderAutoDjCustomPlaylistList();
+            refreshAutoDjPoolQuotaControls(); 
             const query = String(elAutoDjPoolSearch?.value || "").trim().toLocaleLowerCase("th");
             const recentIds = new Set([
                 ...state.history.slice(-30).map((item) => item && item.videoId).filter(Boolean),
@@ -6281,11 +6321,11 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                         popularAutoDjPoolPromise = null;
                         loadPopularAutoDjSongPool(true).then(async items => { autoDjPoolItems = items; await refreshAutoDjShuffleBagsForPool(items); renderAutoDjPoolList(); }).catch(err => console.warn("[TermQ] Local custom playlist sync failed:", err));
                     }
-                    renderAutoDjCustomPlaylistList(); return;
+                     return;
                 }
                 const next = normalizeAutoDjCustomPlaylists(remote);
                 const changed = JSON.stringify(next.map(x => x.id)) !== JSON.stringify(autoDjCustomPlaylists.map(x => x.id));
-                autoDjCustomPlaylists = next; safeSetStorage(AUTODJ_CUSTOM_PLAYLISTS_KEY, JSON.stringify(next)); renderAutoDjCustomPlaylistList();
+                autoDjCustomPlaylists = next; safeSetStorage(AUTODJ_CUSTOM_PLAYLISTS_KEY, JSON.stringify(next)); 
                 if (changed) { popularAutoDjPoolPromise = null; loadPopularAutoDjSongPool(true).then(async items => { autoDjPoolItems = items; await refreshAutoDjShuffleBagsForPool(items); renderAutoDjPoolList(); }).catch(err => console.warn("[TermQ] Shared custom playlist refresh failed:", err)); }
             }, handleFirebaseListenerError("room/autoDjCustomPlaylists"));
 
@@ -6326,34 +6366,23 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
 
                 // Ignore routine updatedAt heartbeats. Hard-seek only for track/play-state changes
                 // or a deliberate remote seek that moved the shared position materially.
-                if (state.nowPlaying && !isCurrentTrackOwner(state.nowPlaying) && ytPlayer && ytPlayerReady) {
+                if (state.nowPlaying && ytPlayer && ytPlayerReady) {
                     const instanceChanged = !previous || previous.instanceId !== state.nowPlaying.instanceId;
                     const playStateChanged = previous && previous.isPlaying !== state.nowPlaying.isPlaying;
                     const remoteSeek = Boolean(previous
                         && state.nowPlaying.seekById !== termqClientId
                         && state.nowPlaying.seekToken
                         && state.nowPlaying.seekToken !== previous.seekToken);
-                    if (instanceChanged || playStateChanged || remoteSeek) {
+
+                    if (remoteSeek) {
                         lockedStreakCount = 0;
-                        // A deliberate slider seek is authoritative even when its distance is small.
-                        if (!instanceChanged && remoteSeek) {
-                            const currentTrackInstanceId = state.nowPlaying.instanceId;
-                            lastFollowerJoinSyncInstanceId = null;
-                            convergeSyncToGreen({ silent: true, maxAttempts: 6 }).then(async () => {
-                                if (!isAndroidDevice || !state.nowPlaying || state.nowPlaying.instanceId !== currentTrackInstanceId) return;
-                                await new Promise(resolve => setTimeout(resolve, 900));
-                                if (!state.nowPlaying || state.nowPlaying.instanceId !== currentTrackInstanceId) return;
-                                const postSeekDrift = await measureStableDrift(currentTrackInstanceId);
-                                if (postSeekDrift === null || !Number.isFinite(postSeekDrift)) return;
-                                if (postSeekDrift < -0.13 || Math.abs(postSeekDrift) > 0.13) {
-                                    await convergeSyncToGreen({ silent: true, maxAttempts: 2 });
-                                }
-                            }).catch(error => {
-                                console.warn("[TermQ] Remote seek convergence failed:", error);
-                            });
-                        } else if (!instanceChanged && playStateChanged) {
-                            applyViewerSync(true);
-                        }
+                        lastFollowerJoinSyncInstanceId = null;
+                        convergeSyncToGreen({ silent: true, maxAttempts: 6, manual: true }).catch(error => {
+                            console.warn("[TermQ] Remote seek convergence failed:", error);
+                        });
+                    } else if (!isCurrentTrackOwner(state.nowPlaying) && (instanceChanged || playStateChanged)) {
+                        lockedStreakCount = 0;
+                        if (!instanceChanged && playStateChanged) applyViewerSync(true);
                     }
                 }
                 scheduleNextSyncTick();
