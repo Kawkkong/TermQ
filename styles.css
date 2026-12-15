@@ -6573,3 +6573,40 @@ html,body{background-color:var(--bg-mid)!important}
     max-width: min(240px, 72vw);
     height: auto;
 }
+
+
+/* TermQ v63: remove the history label capsule and give the เติมQ wordmark a stronger Prompt weight. */
+.search-popover-status,
+.search-popover-header #search-status,
+.popover-head #catalog-label.source-history,
+.popover-label.source-history {
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+    padding: 2px 4px !important;
+    font-size: 13px !important;
+    font-weight: 700 !important;
+    color: var(--muted) !important;
+}
+
+.app-title,
+.brand-title,
+.brand-name {
+    font-family: "Prompt", "Anuphan", sans-serif !important;
+    font-weight: 800 !important;
+    font-size: 1.28rem !important;
+    letter-spacing: 0.01em !important;
+    line-height: 1 !important;
+    display: inline-flex !important;
+    align-items: baseline !important;
+    gap: 1px !important;
+}
+.app-title-q {
+    font-family: "Prompt", "Anuphan", sans-serif !important;
+    font-weight: 800 !important;
+    font-size: 1.28rem !important;
+    line-height: 1 !important;
+    margin-left: 0 !important;
+    -webkit-text-stroke: 0.15px currentColor;
+}
