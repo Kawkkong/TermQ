@@ -6511,3 +6511,46 @@ html,body{background-color:var(--bg-mid)!important}
         0 0 17px color-mix(in srgb, var(--artwork-color-b, #8b7cff) 32%, transparent) !important;
 }
 
+
+
+/* TermQ v59: remove the recent-room-history badge and give lyrics more room. */
+#cache-badge { display: none !important; }
+#lyrics-panel .lyrics-panel,
+.lyrics-panel {
+    width: min(500px, 62vw) !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+}
+#lyrics-panel .lyrics-lines,
+.lyrics-lines {
+    width: 100% !important;
+    height: 158px !important;
+    max-height: 158px !important;
+    min-height: 158px !important;
+}
+#lyrics-panel .lyrics-line,
+.lyrics-line {
+    font-size: clamp(15px, 2.8vw, 18px) !important;
+    line-height: 1.6 !important;
+    min-height: 49px !important;
+    padding: 8px 5px !important;
+}
+@media (max-width: 700px) {
+    #lyrics-panel .lyrics-panel,
+    .lyrics-panel {
+        width: min(350px, 76vw) !important;
+    }
+    #lyrics-panel .lyrics-lines,
+    .lyrics-lines {
+        width: 100% !important;
+        height: 150px !important;
+        max-height: 150px !important;
+        min-height: 150px !important;
+    }
+    #lyrics-panel .lyrics-line,
+    .lyrics-line {
+        font-size: 14.5px !important;
+        min-height: 46px !important;
+        padding: 7px 4px !important;
+    }
+}
