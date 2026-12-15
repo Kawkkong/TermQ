@@ -6289,9 +6289,26 @@ html,body{background-color:var(--bg-mid)!important}
 :root.is-ipad[data-perf="normal"] #termq-ambient-canvas {
  display:block !important; opacity:.62 !important;
 }
+.search-cache-refresh[hidden] { display: none !important; }
 .search-cache-refresh {
- flex:0 0 auto; display:inline-flex; align-items:center; justify-content:center;
- border:1px solid var(--card-stroke); background:var(--surface-input);
- color:var(--ink); cursor:pointer; min-width:36px; min-height:36px;
- border-radius:10px; font-size:20px; line-height:1; opacity:1; visibility:visible;
+ flex: 0 0 auto;
+ width: 30px;
+ height: 30px;
+ min-width: 30px;
+ min-height: 30px;
+ padding: 0;
+ display: inline-flex;
+ align-items: center;
+ justify-content: center;
+ border: 1px solid var(--card-stroke);
+ border-radius: 50%;
+ background: var(--surface-input);
+ color: var(--muted);
+ cursor: pointer;
+ transition: transform 160ms ease, color 160ms ease, border-color 160ms ease, background 160ms ease;
 }
+.search-cache-refresh:hover:not(:disabled) { color: var(--pink); border-color: var(--pink); }
+.search-cache-refresh:active:not(:disabled) { transform: scale(.9); }
+.search-cache-refresh:disabled { opacity: .55; cursor: wait; }
+.search-cache-refresh.is-loading svg { animation: termqSearchSpin 700ms linear infinite; }
+@keyframes termqSearchSpin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
