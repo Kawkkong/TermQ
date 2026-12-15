@@ -427,14 +427,18 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 introDriftCheckTimer = null;
                 if (!state.nowPlaying || state.nowPlaying.instanceId !== instanceId
                     || !state.nowPlaying.isPlaying || !ytPlayer || !ytPlayerReady) return;
+                if (getTargetPlaybackSec(state.nowPlaying) >= 10.0) return;
                 let playerState = -1;
                 try { playerState = ytPlayer.getPlayerState(); } catch { }
                 if (playerState !== window.YT.PlayerState.PLAYING) return;
                 const drift = await measureStableDrift(instanceId);
-                const introDriftThreshold = isAndroidDevice ? 0.14 : 0.20;
-                if (drift !== null && Number.isFinite(drift) && Math.abs(drift) > introDriftThreshold) {
-                    await convergeSyncToGreen({ silent: true, maxAttempts: 4, manual: true });
+                if (drift === null || !Number.isFinite(drift)) return;
+                const absDrift = Math.abs(drift);
+                if (isDesktopDevice && absDrift >= 0.12 && absDrift <= 0.45) {
+                    triggerCalculatedMicroBurst(drift, 0.45);
                 }
+                updateSyncIndicator(absDrift);
+                // iPad and Android intentionally do not seek or converge during the intro.
             }, 3000);
         }
 
@@ -3977,12 +3981,13 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             return true;
         }
 
-        function triggerCalculatedMicroBurst(signedDriftSec) {
+        function triggerCalculatedMicroBurst(signedDriftSec, maxAllowedDriftSec = 0.30) {
             if (IS_IOS_DEVICE || isAndroidDevice || isSmartTv || !ytPlayer || !ytPlayerReady
                 || typeof ytPlayer.setPlaybackRate !== "function"
                 || typeof ytPlayer.getAvailablePlaybackRates !== "function") return false;
             const absDrift = Math.abs(signedDriftSec);
-            if (absDrift < 0.05 || absDrift > 0.30) return false;
+            const driftLimit = Math.min(0.45, Math.max(0.30, Number(maxAllowedDriftSec) || 0.30));
+            if (absDrift < 0.05 || absDrift > driftLimit) return false;
             let availableRates = [];
             try { availableRates = ytPlayer.getAvailablePlaybackRates() || []; } catch { return false; }
             if (!Array.isArray(availableRates)) return false;
@@ -3992,7 +3997,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             if (!Number.isFinite(rate)) return false;
             const nowPerf = performance.now();
             if (nowPerf - lastMicroBurstAt < 1700 || burstActiveUntil > nowPerf) return false;
-            const burstMs = Math.min(3200, Math.max(180,
+            const maxBurstMs = driftLimit > 0.30 ? 4500 : 3200;
+            const burstMs = Math.min(maxBurstMs, Math.max(180,
                 Math.round((absDrift / Math.abs(rate - 1)) * 1000)));
 
             lockedStreakCount = 0;
@@ -4116,7 +4122,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             if (isCurrentTrackOwner(track)) return;
 
             const targetSec = getTargetPlaybackSec(track);
-            const isFreshIntro = targetSec < 3.5;
+            const isFreshIntro = targetSec < 10.0;
             const playerState = typeof ytPlayer.getPlayerState === "function" ? ytPlayer.getPlayerState() : -1;
             // Every newly joined device follows the room timeline silently by default.
             if (state.isMuted || state.volume <= 0) {
@@ -4126,7 +4132,10 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             // A newly opened page prepares the exact shared position, then waits for the
             // visitor's tap before starting audible playback (browser autoplay policy).
             if (!listenerPlaybackEnabled) {
-                if (!isFreshIntro && (forceSeek || Math.abs((Number(ytPlayer.getCurrentTime()) || 0) - targetSec) > 0.2)) {
+                const joinDrift = (Number(ytPlayer.getCurrentTime()) || 0) - targetSec;
+                const mayRecoverLargeIntroDrift = isFreshIntro && Math.abs(joinDrift) > 1.50;
+                if ((!isFreshIntro || mayRecoverLargeIntroDrift)
+                    && (forceSeek || Math.abs(joinDrift) > 0.2)) {
                     try { seekPlayerTo(Math.max(0, targetSec), true); } catch { }
                 }
                 if (playerState === window.YT.PlayerState.PLAYING) {
@@ -4187,8 +4196,13 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
 
             const tapOverlay = document.getElementById("tap-unmute-overlay"); if (tapOverlay) tapOverlay.hidden = true;
 
-            // Protect only the first 2.2 seconds of a new intro; manual sync remains explicit.
-            if (isFreshIntro && !forceSeek) {
+            // Protect the first 10 seconds: never hard-seek for ordinary intro drift.
+            if (isFreshIntro) {
+                if (absRawDrift > 1.50) {
+                    performAdaptiveHardSeek(targetSec, isAndroidDevice);
+                } else if (isDesktopDevice && absRawDrift >= 0.12 && absRawDrift <= 0.45) {
+                    triggerCalculatedMicroBurst(rawDrift, 0.45);
+                }
                 updateSyncIndicator(absRawDrift);
                 return;
             }
@@ -4717,7 +4731,11 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             const ownerMode = isCurrentTrackOwner(track);
             if (currentLoadedInstanceId !== track.instanceId) resetInterpolatedPlayerClock();
             const startSec = Math.max(0, getTargetPlaybackSec(track));
-            const initialStart = startSec < 3.0 ? 0 : Math.max(0, Math.floor(startSec));
+            const basePositionSec = Math.max(0, Number(track.basePosition) || 0);
+            const isFreshTrackStart = basePositionSec < 1.5 && startSec < 3.0;
+            const initialStart = isFreshTrackStart || startSec < 3.0
+                ? 0
+                : Math.max(0, Math.floor(startSec));
             
 
             // หากเป็นเพลงเดิมที่กำลังเล่นอยู่ ให้แค่ซิงก์เวลา
@@ -4744,7 +4762,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 }
                 const loadOpts = {
                     videoId: track.videoId,
-                    startSeconds: startSec < 3.0 ? 0 : startSec
+                    startSeconds: isFreshTrackStart || startSec < 3.0 ? 0 : startSec
                 };
                 if (state.videoQuality && state.videoQuality !== "default") {
                     loadOpts.suggestedQuality = state.videoQuality;
@@ -4793,7 +4811,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 autoplay: track.isPlaying ? 1 : 0,
                 controls: 0, // ซ่อน YouTube controls ใช้แถบควบคุมของ TermQ เท่านั้น
                 disablekb: 1, // ปิดคีย์ลัดใน iframe เพื่อไม่ให้ชนกับคีย์ลัดไร้เมาส์ของเว็บ
-                start: initialStart,
+                start: isFreshTrackStart ? 0 : initialStart,
                 rel: 0,
                 modestbranding: 1,
                 playsinline: 1,
