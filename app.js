@@ -55,10 +55,10 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         const SYNC_LOCKED_BATTERY_MS = 1800;
         const SYNC_LOCKED_NORMAL_MS = 1500;
         const SYNC_OWNER_MS = 850;
-        const SYNC_DEADBAND_SEC = isSmartTv ? 0.24 : ((IS_IOS_DEVICE || isAndroidDevice) ? 0.14 : 0.10);
-        const SYNC_SOFT_SEEK_SEC = isSmartTv ? 0.85 : (isAndroidDevice ? 0.36 : (IS_IOS_DEVICE ? 0.34 : 0.28));
-        const SYNC_HARD_SEEK_SEC = isSmartTv ? 1.40 : ((IS_IOS_DEVICE || isAndroidDevice) ? 0.75 : 0.65);
-        const HARD_SEEK_COOLDOWN_MS = isSmartTv ? 8000 : ((IS_IOS_DEVICE || isAndroidDevice) ? 3800 : 3000);
+        const SYNC_DEADBAND_SEC = isSmartTv ? 0.24 : ((IS_IOS_DEVICE || isAndroidDevice) ? 0.15 : 0.10);
+        const SYNC_SOFT_SEEK_SEC = isSmartTv ? 0.90 : (isAndroidDevice ? 0.45 : (IS_IOS_DEVICE ? 0.42 : 0.35));
+        const SYNC_HARD_SEEK_SEC = isSmartTv ? 1.50 : ((IS_IOS_DEVICE || isAndroidDevice) ? 0.90 : 0.75);
+        const HARD_SEEK_COOLDOWN_MS = isSmartTv ? 8000 : ((IS_IOS_DEVICE || isAndroidDevice) ? 5000 : 3800);
         const BURST_SETTLE_MS = 260;
         const OWNER_DRIFT_BROADCAST_SEC = 0.35;
 
@@ -236,115 +236,11 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             return clockAnchorServerMs + (performance.now() - clockAnchorPerfMs);
         }
 
-        async function calibrateRoomClockMinRtt() {
-            if (!db || !roomFirebaseConnected || roomClockCalibrationInProgress) return false;
-            roomClockCalibrationInProgress = true;
-            const pingRef = ref(db, `room/clockPing/${termqClientId}`);
-            let bestSample = null;
-            try {
-                for (let round = 0; round < 5; round++) {
-                    try {
-                        const t0 = performance.now();
-                        await set(pingRef, {
-                            serverMs: serverTimestamp(),
-                            clientId: termqClientId,
-                            round
-                        });
-                        const snapshot = await get(pingRef);
-                        const t1 = performance.now();
-                        const rtt = Math.max(0, t1 - t0);
-                        const serverMs = Number(snapshot.val() && snapshot.val().serverMs);
-                        if (Number.isFinite(serverMs) && serverMs > 0) {
-                            const estimatedOffset = serverMs - (Date.now() - rtt / 2);
-                            if (!bestSample || rtt < bestSample.rtt) bestSample = { rtt, estimatedOffset };
-                        }
-                    } catch (error) {
-                        console.debug(`[TermQ] Room clock calibration sample ${round + 1} failed.`, error);
-                    }
-                    if (round < 4) await new Promise(resolve => setTimeout(resolve, 120));
-                }
-                if (!bestSample) return false;
-                const anchorPerf = performance.now();
-                clockAnchorServerMs = Date.now() + bestSample.estimatedOffset;
-                clockAnchorPerfMs = anchorPerf;
-                roomClockMinRttReady = true;
-                serverClockReady = true;
-                console.debug("[TermQ] Room clock calibrated (Min-RTT):", {
-                    rttMs: Number(bestSample.rtt.toFixed(1)),
-                    offsetMs: Number(bestSample.estimatedOffset.toFixed(1))
-                });
-                return true;
-            } finally {
-                try { await remove(pingRef); } catch { }
-                roomClockCalibrationInProgress = false;
-            }
-        }
-
-        function getAudioLatencyFallbackSec() {
-            if (isSmartTv) return 0.12;
-            if (isAndroidDevice) return 0.14;
-            if (IS_IOS_DEVICE) return 0.05;
-            return 0.03;
-        }
-
         function getEffectiveAudioLatencySec() {
-            const value = measuredAudioOutputLatencySec;
-            return Number.isFinite(value) ? Math.min(0.45, Math.max(0, value)) : getAudioLatencyFallbackSec();
-        }
-
-        async function detectDeviceAudioLatencySec() {
-            const AudioContextCtor = window.AudioContext || window.webkitAudioContext;
-            if (!AudioContextCtor) {
-                measuredAudioOutputLatencySec = getAudioLatencyFallbackSec();
-                return measuredAudioOutputLatencySec;
-            }
-            try {
-                if (!audioLatencyContext || audioLatencyContext.state === "closed") {
-                    audioLatencyContext = new AudioContextCtor({ latencyHint: "interactive" });
-                }
-                if (audioLatencyContext.state === "suspended") {
-                    try { await audioLatencyContext.resume(); } catch { }
-                }
-                const outputLatency = Number(audioLatencyContext.outputLatency);
-                const baseLatency = Number(audioLatencyContext.baseLatency);
-                if (Number.isFinite(outputLatency) && outputLatency > 0) {
-                    const totalLatency = (Number.isFinite(baseLatency) && baseLatency > 0 ? baseLatency : 0) + outputLatency;
-                    measuredAudioOutputLatencySec = Math.min(0.45, Math.max(0, totalLatency));
-                } else {
-                    measuredAudioOutputLatencySec = getAudioLatencyFallbackSec();
-                }
-            } catch (error) {
-                measuredAudioOutputLatencySec = getAudioLatencyFallbackSec();
-                console.debug("[TermQ] Audio output latency detection unavailable; using platform fallback.", error);
-            }
-            return measuredAudioOutputLatencySec;
-        }
-
-        function primeAudioLatencyDetection() {
-            document.removeEventListener("pointerdown", primeAudioLatencyDetection, true);
-            document.removeEventListener("keydown", primeAudioLatencyDetection, true);
-            detectDeviceAudioLatencySec().catch(() => {
-                measuredAudioOutputLatencySec = getAudioLatencyFallbackSec();
-            });
-        }
-
-        document.addEventListener("pointerdown", primeAudioLatencyDetection, { once: true, capture: true });
-        document.addEventListener("keydown", primeAudioLatencyDetection, { once: true, capture: true });
-        if (navigator.mediaDevices && typeof navigator.mediaDevices.addEventListener === "function") {
-            navigator.mediaDevices.addEventListener("devicechange", () => {
-                if (audioLatencyContext) {
-                    detectDeviceAudioLatencySec().catch(() => {
-                        measuredAudioOutputLatencySec = getAudioLatencyFallbackSec();
-                    });
-                }
-            });
+            return isAndroidDevice ? 0.12 : 0;
         }
 
         let db = null;
-        let roomClockMinRttReady = false;
-        let roomClockCalibrationInProgress = false;
-        let roomFirebaseConnected = false;
-        let roomClockCalibrationIntervalId = null;
         let autoDjPoolPrewarmed = false;
         let firebaseInitError = "";
         let presenceHeartbeatId = null;
@@ -379,8 +275,6 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         let autoDjPreselectPromise = null;
         let autoDjPreselectedForInstanceId = null;
 
-        let measuredAudioOutputLatencySec = null;
-        let audioLatencyContext = null;
         let syncTimerId = null;
         let lockedStreakCount = 0;
         let lastSyncDotMode = "";
@@ -400,6 +294,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         let introDriftCheckInstanceId = null;
         let adaptiveSeekLeadSec = isAndroidDevice ? 0.16 : (IS_IOS_DEVICE ? 0.30 : 0.20);
         let activeConvergeRunId = 0;
+        let isConvergingSync = false;
         let currentChatDateKey = "";
         let unsubscribeChatListener = null;
         let unreadChatCount = 0;
@@ -466,10 +361,10 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 try { playerState = ytPlayer.getPlayerState(); } catch { }
                 if (playerState !== window.YT.PlayerState.PLAYING) return;
                 const drift = await measureStableDrift(instanceId);
-                if (drift !== null && Number.isFinite(drift) && Math.abs(drift) > SYNC_DEADBAND_SEC) {
-                    await convergeSyncToGreen({ silent: true, maxAttempts: 3 });
+                if (drift !== null && Number.isFinite(drift) && Math.abs(drift) > 0.25) {
+                    await convergeSyncToGreen({ silent: true, maxAttempts: 2 });
                 }
-            }, 2200);
+            }, 3500);
         }
 
         function getTodayDateKey() {
@@ -4133,12 +4028,12 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         }
 
         function applyViewerSync(forceSeek) {
-            if (joinPlaybackInProgress || !ytPlayer || !ytPlayerReady || !state.nowPlaying) return;
+            if (isConvergingSync || joinPlaybackInProgress || !ytPlayer || !ytPlayerReady || !state.nowPlaying) return;
             const track = state.nowPlaying;
             if (isCurrentTrackOwner(track)) return;
 
             const targetSec = getTargetPlaybackSec(track);
-            const isFreshIntro = targetSec < 2.2;
+            const isFreshIntro = targetSec < 3.5;
             const playerState = typeof ytPlayer.getPlayerState === "function" ? ytPlayer.getPlayerState() : -1;
             // Every newly joined device follows the room timeline silently by default.
             if (state.isMuted || state.volume <= 0) {
@@ -4381,6 +4276,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         async function convergeSyncToGreen({ silent = false, maxAttempts = 6, manual = false } = {}) {
             if (!state.nowPlaying || !ytPlayer || !ytPlayerReady) return false;
             const runId = ++activeConvergeRunId;
+            isConvergingSync = true;
+            try {
             const trackInstance = state.nowPlaying.instanceId;
             const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
             const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
@@ -4491,6 +4388,9 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             updateSyncIndicator(finalDrift);
             if (!silent) showKbToast(finalDrift <= syncTargetSec ? "ซิงก์ตรงแล้ว" : `ปรับเวลาแล้ว คลาดเหลือ ${finalDrift.toFixed(2)} วินาที`);
             return finalDrift <= syncTargetSec;
+            } finally {
+                if (runId === activeConvergeRunId) isConvergingSync = false;
+            }
         }
 
         function showManualSyncResult() {
@@ -6331,7 +6231,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             // Pre-warm the Auto-DJ pool in the background; do not block page startup.
 
             onValue(ref(db, ".info/serverTimeOffset"), (snap) => {
-                if (!roomClockMinRttReady) updateServerClockOffset(snap.val());
+                updateServerClockOffset(snap.val());
                 serverClockReady = true;
                 subscribeTodayChat();
                 if (state.nowPlaying && !isCurrentTrackOwner(state.nowPlaying)) {
@@ -6391,22 +6291,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
 
             onValue(ref(db, ".info/connected"), (snap) => {
                 if (snap.val() !== true) {
-                    roomFirebaseConnected = false;
                     stopSyncLoop();
                     return;
-                }
-                roomFirebaseConnected = true;
-                calibrateRoomClockMinRtt().catch(error => {
-                    console.warn("[TermQ] Min-RTT room clock calibration failed:", error);
-                });
-                if (roomClockCalibrationIntervalId === null) {
-                    roomClockCalibrationIntervalId = setInterval(() => {
-                        if (roomFirebaseConnected) {
-                            calibrateRoomClockMinRtt().catch(error => {
-                                console.warn("[TermQ] Periodic room clock calibration failed:", error);
-                            });
-                        }
-                    }, 5 * 60 * 1000);
                 }
                 registerRoomPresence();
                 if (!autoDjPoolPrewarmed) {
