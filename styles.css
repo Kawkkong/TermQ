@@ -6326,8 +6326,6 @@ html,body{background-color:var(--bg-mid)!important}
 :root.is-smart-tv .player-stage,
 :root.is-smart-tv #yt-player-host,
 :root.is-smart-tv #yt-player-host iframe {
-    -webkit-mask-image: none !important;
-    mask-image: none !important;
     isolation: auto !important;
     contain: none !important;
     -webkit-backdrop-filter: none !important;
