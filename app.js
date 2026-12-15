@@ -127,6 +127,11 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             ? savedPerf
             : (isDesktopDevice ? "normal" : "battery");
         const savedQuality = safeGetStorage("termq_quality") || "default";
+        const DEFAULT_AUDIO_OFFSET_MS = isAndroidDevice ? 100 : 0;
+        const savedAudioOffsetRaw = safeGetStorage("termq_audio_offset_ms");
+        let deviceAudioOffsetMs = savedAudioOffsetRaw !== "" && Number.isFinite(Number(savedAudioOffsetRaw))
+            ? Math.max(-300, Math.min(300, Math.round(Number(savedAudioOffsetRaw))))
+            : DEFAULT_AUDIO_OFFSET_MS;
 
         const state = {
             currentUser: safeGetStorage("termq_nickname"),
@@ -237,7 +242,47 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         }
 
         function getEffectiveAudioLatencySec() {
+            return deviceAudioOffsetMs / 1000;
+        }
+
+        function getSharedAudioLatencySec() {
+            // Keep shared room timeline/checkpoint writes independent from this device's private calibration.
             return isAndroidDevice ? 0.05 : 0;
+        }
+
+        function updateDeviceAudioOffsetUI() {
+            const value = document.getElementById("audio-offset-val");
+            if (value) value.textContent = `${deviceAudioOffsetMs > 0 ? "+" : ""}${deviceAudioOffsetMs}ms`;
+        }
+
+        function adjustDeviceAudioOffset(deltaMs) {
+            const direction = Number(deltaMs) < 0 ? -1 : 1;
+            deviceAudioOffsetMs = Math.max(-300, Math.min(300, deviceAudioOffsetMs + (direction * 25)));
+            safeSetStorage("termq_audio_offset_ms", String(deviceAudioOffsetMs));
+            updateDeviceAudioOffsetUI();
+            resetInterpolatedPlayerClock();
+            // The offset is device-local; align this player without publishing to Firebase.
+            if (state.nowPlaying && ytPlayer && ytPlayerReady) {
+                convergeSyncToGreen({ silent: true, maxAttempts: 4, manual: true }).catch(error => {
+                    console.warn("[TermQ] Device audio offset convergence failed:", error);
+                });
+            }
+            return deviceAudioOffsetMs;
+        }
+
+        function bindDeviceAudioOffsetControls() {
+            if (!isAndroidDevice) return;
+            const minus = document.getElementById("audio-offset-minus");
+            const plus = document.getElementById("audio-offset-plus");
+            if (minus && minus.dataset.offsetBound !== "true") {
+                minus.dataset.offsetBound = "true";
+                minus.addEventListener("click", () => adjustDeviceAudioOffset(-25));
+            }
+            if (plus && plus.dataset.offsetBound !== "true") {
+                plus.dataset.offsetBound = "true";
+                plus.addEventListener("click", () => adjustDeviceAudioOffset(25));
+            }
+            updateDeviceAudioOffsetUI();
         }
 
         let db = null;
@@ -334,15 +379,40 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             return sorted[Math.floor(sorted.length / 2)];
         }
 
-        async function measureStableDrift(trackInstance) {
+        async function measureStableDrift(trackInstance, edges = 2) {
+            if (!ytPlayer || !ytPlayerReady || typeof ytPlayer.getCurrentTime !== "function") return null;
             const samples = [];
-            for (let i = 0; i < 3; i++) {
+            const wait = ms => new Promise(r => setTimeout(r, ms));
+            for (let edge = 0; edge < edges; edge++) {
                 if (!state.nowPlaying || state.nowPlaying.instanceId !== trackInstance) return null;
-                samples.push(getInterpolatedPlayerTime() - getTargetPlaybackSec(state.nowPlaying));
-                if (i < 2) await new Promise(r => setTimeout(r, 80));
+                let prevRaw = Number(ytPlayer.getCurrentTime());
+                if (!Number.isFinite(prevRaw)) return null;
+                const startedAt = performance.now();
+                let captured = false;
+                while (performance.now() - startedAt < 650) {
+                    await wait(15);
+                    if (!state.nowPlaying || state.nowPlaying.instanceId !== trackInstance) return null;
+                    let pState = -1;
+                    try { pState = ytPlayer.getPlayerState(); } catch { }
+                    if (pState !== window.YT.PlayerState.PLAYING) return null;
+                    const curRaw = Number(ytPlayer.getCurrentTime());
+                    if (Number.isFinite(curRaw) && curRaw > prevRaw + 0.005) {
+                        const nowPerf = performance.now();
+                        lastObservedYtTime = curRaw;
+                        lastObservedYtPerf = nowPerf;
+                        samples.push(curRaw - getTargetPlaybackSec(state.nowPlaying));
+                        captured = true;
+                        break;
+                    }
+                }
+                if (!captured) {
+                    samples.push(getInterpolatedPlayerTime() - getTargetPlaybackSec(state.nowPlaying));
+                }
             }
-            if (!state.nowPlaying || state.nowPlaying.instanceId !== trackInstance) return null;
-            const stableDrift = median3(samples);
+            if (!samples.length || !state.nowPlaying || state.nowPlaying.instanceId !== trackInstance) return null;
+            const stableDrift = samples.length >= 3
+                ? median3(samples)
+                : samples.reduce((sum, value) => sum + value, 0) / samples.length;
             latestStableDrift = stableDrift;
             latestStableDriftInstanceId = trackInstance;
             return stableDrift;
@@ -361,10 +431,11 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 try { playerState = ytPlayer.getPlayerState(); } catch { }
                 if (playerState !== window.YT.PlayerState.PLAYING) return;
                 const drift = await measureStableDrift(instanceId);
-                if (drift !== null && Number.isFinite(drift) && Math.abs(drift) > 0.25) {
-                    await convergeSyncToGreen({ silent: true, maxAttempts: 2 });
+                const introDriftThreshold = isAndroidDevice ? 0.14 : 0.20;
+                if (drift !== null && Number.isFinite(drift) && Math.abs(drift) > introDriftThreshold) {
+                    await convergeSyncToGreen({ silent: true, maxAttempts: 4, manual: true });
                 }
-            }, 3500);
+            }, 3000);
         }
 
         function getTodayDateKey() {
@@ -761,7 +832,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             try {
                 const sharedSeekPayload = {
                     ...track,
-                    basePosition: Math.max(0, target - getEffectiveAudioLatencySec()),
+                    basePosition: Math.max(0, target - getSharedAudioLatencySec()),
                     updatedAt: getServerNow(),
                     seekById: termqClientId,
                     seekToken: makeInstanceId()
@@ -783,9 +854,17 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         }
 
                 function playerHeadingMarkup() {
+            const audioOffsetMarkup = isAndroidDevice
+                ? `<div class="audio-offset-ctrl" id="audio-offset-ctrl" title="จูนดีเลย์เสียงเฉพาะเครื่องนี้ (+ เร่งให้เร็วขึ้น / − ชะลอให้ช้าลง)">
+                    <button type="button" class="audio-offset-btn" id="audio-offset-minus" aria-label="ชะลอเสียง 25 มิลลิวินาที">−</button>
+                    <span class="audio-offset-val" id="audio-offset-val">${deviceAudioOffsetMs > 0 ? "+" : ""}${deviceAudioOffsetMs}ms</span>
+                    <button type="button" class="audio-offset-btn" id="audio-offset-plus" aria-label="เร่งเสียง 25 มิลลิวินาที">+</button>
+                </div>`
+                : "";
             return `<div class="section-header-row np-heading-row" style="margin-bottom:0;">
                 <h2 class="section-header">กำลังเล่นอยู่</h2>
                 <div class="np-heading-actions">
+                    ${audioOffsetMarkup}
                     <button type="button" class="sync-indicator-btn" id="manual-sync-btn" title="ซิงก์อัตโนมัติ (กดเพื่อซิงก์ทันที)" aria-label="ซิงก์อัตโนมัติ">
                         <span class="sync-dot checking" id="sync-dot" aria-hidden="true"></span><span class="sr-only" id="sync-status">กำลังตรวจสอบ</span>
                     </button>
@@ -3279,7 +3358,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             if (!db || !state.nowPlaying || !state.nowPlaying.isPlaying) return;
             const track = state.nowPlaying;
             const position = ytPlayer && ytPlayerReady && typeof ytPlayer.getCurrentTime === "function"
-                ? Math.max(0, (Number(ytPlayer.getCurrentTime()) || 0) - getEffectiveAudioLatencySec())
+                ? Math.max(0, (Number(ytPlayer.getCurrentTime()) || 0) - getSharedAudioLatencySec())
                 : getRoomTimelineSec(track);
             const now = getServerNow();
             try {
@@ -3304,7 +3383,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             const nowPerf = performance.now();
             if (nowPerf - lastCheckpointAt < 15000) return;
             lastCheckpointAt = nowPerf;
-            const pos = Math.max(0, (Number(ytPlayer.getCurrentTime()) || 0) - getEffectiveAudioLatencySec());
+            const pos = Math.max(0, (Number(ytPlayer.getCurrentTime()) || 0) - getSharedAudioLatencySec());
             const nowServer = getServerNow();
             const instanceId = track.instanceId;
             runTransaction(ref(db, "room/playbackCheckpoint"), (cur) => {
@@ -3768,7 +3847,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 isPlaying: Boolean(isPlaying),
                 basePosition: isPlaying
                     ? Math.max(0, getRoomTimelineSec(state.nowPlaying))
-                    : Math.max(0, Number(positionSec || 0) - getEffectiveAudioLatencySec()),
+                    : Math.max(0, Number(positionSec || 0) - getSharedAudioLatencySec()),
                 playStartedAt: isPlaying ? (state.nowPlaying.playStartedAt || now) : (state.nowPlaying.playStartedAt || null),
                 pausedAt: isPlaying ? null : now,
                 pausedReason: isPlaying ? null : "manual",
@@ -5275,6 +5354,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     }
                 }
                 ensureLyricsTrack(track);
+                bindDeviceAudioOffsetControls();
                 updatePulseState();
                 syncYouTubePlayer(false);
                 return;
@@ -5345,6 +5425,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
 
             const lyricsToggle = document.getElementById("lyrics-toggle");
             lyricsToggle?.addEventListener("click", () => setLyricsOpen(!lyricsOpen, state.nowPlaying));
+            bindDeviceAudioOffsetControls();
             ensureLyricsTrack(track);
             setLyricsOpen(lyricsOpen, track);
             updateFullscreenButton();
