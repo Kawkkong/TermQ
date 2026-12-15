@@ -1420,6 +1420,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         async function preloadLyricsForTrack(track, options = {}) {
             const videoId = String(track?.videoId || "").trim();
             if (!videoId) return { rows: [], synced: false, found: false, pending: false };
+            if (lyricsInFlight.has(videoId)) return lyricsInFlight.get(videoId);
             if (!options.skipSharedRead) {
                 const shared = await readSharedLyricsCache(track);
                 if (shared?.found) { lyricsCache.set(videoId, shared); return shared; }
@@ -1528,7 +1529,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     const currentKey = getLyricsTrackKey(track);
                     if (lyricsTrackKey !== currentKey) ensureLyricsTrack(track);
                     const cached = lyricsCache.get(String(track.videoId || ""));
-                    if (cached && state.nowPlaying?.instanceId === track.instanceId && lyricsTrackKey === currentKey) {
+                    if (cached && (!db || cached.shared) && state.nowPlaying?.instanceId === track.instanceId && lyricsTrackKey === currentKey) {
                         lyricsRows = cached.rows || [];
                         lyricsSynced = Boolean(cached.synced);
                         if (cached.found) renderLyricsRows();
