@@ -1528,11 +1528,14 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     if (state.nowPlaying?.instanceId !== track.instanceId) return;
                     const currentKey = getLyricsTrackKey(track);
                     if (lyricsTrackKey !== currentKey) ensureLyricsTrack(track);
-                    const cached = lyricsCache.get(String(track.videoId || ""));
-                    if (cached && (!db || cached.shared) && state.nowPlaying?.instanceId === track.instanceId && lyricsTrackKey === currentKey) {
+                    const cachedVideoId = String(track.videoId || "");
+                    const cachedReqId = activeLyricsReqId;
+                    const cached = lyricsCache.get(cachedVideoId);
+                    if (cached && (!db || cached.shared) && isActiveLyricsRequest(cachedVideoId, cachedReqId)
+                        && state.nowPlaying?.instanceId === track.instanceId && lyricsTrackKey === currentKey) {
                         lyricsRows = cached.rows || [];
                         lyricsSynced = Boolean(cached.synced);
-                        if (cached.found) renderLyricsRows();
+                        if (cached.found) renderLyricsRows(cachedVideoId, cachedReqId);
                         else {
                             const list = document.getElementById("lyrics-lines");
                             const status = document.getElementById("lyrics-status");
