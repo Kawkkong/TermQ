@@ -1,4 +1,4 @@
-// TermQ v67 Visual Engine — Bright Light Mode + PC Cursor Parallax + 5 New FX (Stars, Bokeh, Petals, Snow, Caustics; No Bubbles)
+// TermQ v70 Visual Engine — iPad 1:1 Aspect Ratio Fix + Dynamic Artwork-Tinted FX in Light Mode + PC Cursor Parallax + 5 New FX (Stars, Bokeh, Petals, Snow, Caustics; No Bubbles)
 (function () {
     const isSmartTvDevice = /SMART-TV|SmartTV|Tizen|Web0S|WebOS|BRAVIA|HbbTV|NetCast|Viera|GoogleTV|Android TV/i.test(navigator.userAgent || "");
     const artworkPaletteCache = new Map();
@@ -44,8 +44,67 @@
         ];
     }
 
+    function mixRgb(c1, c2, ratio) {
+        const t = Math.max(0, Math.min(1, ratio));
+        return [
+            Math.round(c1[0] * (1 - t) + c2[0] * t),
+            Math.round(c1[1] * (1 - t) + c2[1] * t),
+            Math.round(c1[2] * (1 - t) + c2[2] * t)
+        ];
+    }
+
     function liquidColorCss(color, alpha = 1) {
         return "rgba(" + Math.round(color[0]) + "," + Math.round(color[1]) + "," + Math.round(color[2]) + "," + alpha + ")";
+    }
+
+    function getArtworkRgbList() {
+        if (liquidBlobColorTargets.length >= 3) {
+            return liquidBlobColorTargets.slice(0, 3);
+        }
+        return getLiquidCanvasColors().slice(0, 3).map(parseLiquidColor);
+    }
+
+    function getDynamicFxColors(mode, isDarkTheme) {
+        const art = getArtworkRgbList();
+        const themeHints = {
+            fire: [[255, 95, 30], [255, 205, 70], [255, 130, 50]],
+            leaves: [[225, 105, 40], [245, 180, 60], [185, 110, 55]],
+            rain: [[95, 165, 255], [170, 210, 255], [120, 180, 245]],
+            meadow: [[65, 215, 125], [255, 225, 105], [110, 220, 160]],
+            stars: isDarkTheme ? [[255, 255, 255], [196, 220, 255], [255, 228, 185]] : [[120, 95, 215], [75, 145, 235], [225, 140, 75]],
+            bokeh: [[255, 115, 185], [95, 195, 255], [255, 210, 115]],
+            petals: [[255, 155, 195], [255, 195, 218], [245, 125, 175]],
+            snow: isDarkTheme ? [[255, 255, 255], [215, 235, 255], [235, 245, 255]] : [[145, 185, 235], [180, 210, 248], [160, 195, 240]],
+            caustics: [[95, 225, 255], [130, 245, 220], [115, 185, 255]],
+            aurora: [[255, 220, 160], [255, 190, 210], [160, 220, 255]]
+        };
+        const hints = themeHints[mode] || themeHints.stars;
+        const alphaMap = {
+            fire: isDarkTheme ? [0.85, 0.80, 0.72] : [0.68, 0.62, 0.56],
+            leaves: isDarkTheme ? [0.78, 0.74, 0.70] : [0.68, 0.64, 0.60],
+            rain: isDarkTheme ? [0.62, 0.46, 0.52] : [0.54, 0.42, 0.46],
+            meadow: isDarkTheme ? [0.72, 0.84, 0.72] : [0.60, 0.66, 0.58],
+            stars: isDarkTheme ? [0.92, 0.85, 0.82] : [0.58, 0.52, 0.54],
+            bokeh: isDarkTheme ? [0.34, 0.32, 0.30] : [0.24, 0.22, 0.24],
+            petals: isDarkTheme ? [0.82, 0.78, 0.74] : [0.74, 0.70, 0.66],
+            snow: isDarkTheme ? [0.88, 0.78, 0.82] : [0.66, 0.60, 0.62],
+            caustics: isDarkTheme ? [0.26, 0.22, 0.24] : [0.22, 0.20, 0.18],
+            aurora: isDarkTheme ? [0.82, 0.78, 0.78] : [0.56, 0.50, 0.52]
+        };
+        const alphas = alphaMap[mode] || [0.75, 0.70, 0.65];
+
+        // In Light Mode, strongly follow artwork colors (only ~22% theme hint) so effects harmonize with album art
+        // In Dark Mode, blend artwork (~45%) with theme hint (~55%) for rich contrast
+        const hintRatio = isDarkTheme ? 0.55 : 0.22;
+        const rgbColors = [0, 1, 2].map((i) => {
+            const base = art[i % art.length];
+            const blended = mixRgb(base, hints[i % hints.length], hintRatio);
+            return isDarkTheme ? blended : mixRgb(blended, [255, 255, 255], 0.12);
+        });
+        return {
+            rgb: rgbColors,
+            css: rgbColors.map((c, i) => liquidColorCss(c, alphas[i]))
+        };
     }
 
     function randomLiquidBlobTarget(index) {
@@ -96,7 +155,10 @@
         liquidBlobLastFrame = now;
         liquidBlobLastRender = now;
         const ease = 1 - Math.exp(-dt * 0.48);
-        if (isLiquidBlobIpad && now < liquidScrollPausedUntil) { liquidBlobFrame = requestAnimationFrame(liquidBlobAnimationFrame); return; }
+        if (isLiquidBlobIpad && now < liquidScrollPausedUntil) {
+            liquidBlobFrame = requestAnimationFrame(liquidBlobAnimationFrame);
+            return;
+        }
 
         const isDarkTheme = document.documentElement.dataset.theme === "dark";
         const bg = isDarkTheme ? liquidBgColor : "#FFFFFF";
@@ -195,7 +257,8 @@
                 liquidScrollPausedUntil = performance.now() + 140;
                 if (liquidScrollResumeTimer) clearTimeout(liquidScrollResumeTimer);
                 liquidScrollResumeTimer = window.setTimeout(() => {
-                    liquidScrollPausedUntil = 0; liquidBlobLastFrame = 0;
+                    liquidScrollPausedUntil = 0;
+                    liquidBlobLastFrame = 0;
                     if (!liquidBlobFrame) syncLiquidBlobMotion();
                 }, 145);
             };
@@ -281,6 +344,7 @@
                     canvas.height = 40;
                     const ctx = canvas.getContext("2d", { willReadFrequently: true });
                     if (!ctx) throw new Error("Canvas unavailable");
+
                     const cropY = Math.round(img.naturalHeight * 0.13);
                     const cropH = Math.max(1, img.naturalHeight - cropY * 2);
                     ctx.drawImage(img, 0, cropY, img.naturalWidth, cropH, 0, 0, 40, 40);
@@ -449,6 +513,16 @@
         });
     }
 
+    function cleanupAmbientResizeListeners() {
+        if (!ambientCanvasResizeHandler) return;
+        window.removeEventListener("resize", ambientCanvasResizeHandler);
+        window.removeEventListener("orientationchange", ambientCanvasResizeHandler);
+        if (window.visualViewport) {
+            window.visualViewport.removeEventListener("resize", ambientCanvasResizeHandler);
+        }
+        ambientCanvasResizeHandler = null;
+    }
+
     function setAmbientCanvasMode(mode, state, allowAmbientCanvas, isIpadDevice = false) {
         const canvas = document.getElementById("termq-ambient-canvas");
         if (isSmartTvDevice || !canvas || !allowAmbientCanvas || state.perfMode !== "normal" || !state.nowPlaying || !state.nowPlaying.isPlaying || !mode || isFullscreenActive()) {
@@ -459,10 +533,7 @@
             ambientShootingStars = [];
             const c = canvas && canvas.getContext("2d");
             if (c) c.clearRect(0, 0, canvas.width, canvas.height);
-            if (ambientCanvasResizeHandler) {
-                window.removeEventListener("resize", ambientCanvasResizeHandler);
-                ambientCanvasResizeHandler = null;
-            }
+            cleanupAmbientResizeListeners();
             return;
         }
         if (ambientCanvasMode === mode && ambientCanvasFrame) return;
@@ -477,49 +548,28 @@
 
         bindPcCursorParallax();
 
+        let canvasCssWidth = window.innerWidth;
+        let canvasCssHeight = window.innerHeight;
         const resize = () => {
+            const rect = canvas.getBoundingClientRect();
+            canvasCssWidth = Math.max(1, Math.round(rect.width > 0 ? rect.width : window.innerWidth));
+            canvasCssHeight = Math.max(1, Math.round(rect.height > 0 ? rect.height : window.innerHeight));
             const dpr = isIpadDevice ? 1 : Math.min(window.devicePixelRatio || 1, 1.5);
-            canvas.width = Math.max(1, Math.round(window.innerWidth * dpr));
-            canvas.height = Math.max(1, Math.round(window.innerHeight * dpr));
+            canvas.width = Math.max(1, Math.round(canvasCssWidth * dpr));
+            canvas.height = Math.max(1, Math.round(canvasCssHeight * dpr));
             ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         };
-        if (ambientCanvasResizeHandler) {
-            window.removeEventListener("resize", ambientCanvasResizeHandler);
-            ambientCanvasResizeHandler = null;
-        }
+        cleanupAmbientResizeListeners();
         resize();
         ambientCanvasResizeHandler = resize;
         window.addEventListener("resize", resize, { passive: true });
+        window.addEventListener("orientationchange", resize, { passive: true });
+        if (window.visualViewport) {
+            window.visualViewport.addEventListener("resize", resize, { passive: true });
+        }
 
-        const isDarkTheme = document.documentElement.getAttribute("data-theme") === "dark";
         const isDesktopMotion = window.matchMedia && window.matchMedia("(hover: hover) and (pointer: fine)").matches && !isIpadDevice && !/Android|iPhone|iPod|Mobile/i.test(navigator.userAgent || "");
         const showRichFx = isDesktopMotion || isIpadDevice;
-
-        const palettes = {
-            fire: ["rgba(255,95,30,.85)", "rgba(255,205,70,.80)"],
-            leaves: ["rgba(225,105,40,.78)", "rgba(245,180,60,.74)"],
-            rain: ["rgba(95,165,255,.62)", "rgba(170,210,255,.46)"],
-            meadow: ["rgba(65,215,125,.72)", "rgba(255,225,105,.84)"],
-            stars: isDarkTheme
-                ? ["rgba(255,255,255,.92)", "rgba(196,220,255,.85)", "rgba(255,228,185,.82)"]
-                : ["rgba(120,95,215,.55)", "rgba(75,145,235,.50)", "rgba(225,140,75,.52)"],
-            bokeh: isDarkTheme
-                ? ["rgba(255,115,185,.34)", "rgba(95,195,255,.32)", "rgba(255,210,115,.30)", "rgba(180,120,255,.32)"]
-                : ["rgba(255,105,165,.24)", "rgba(75,175,255,.22)", "rgba(255,185,75,.24)", "rgba(155,110,250,.22)"],
-            petals: isDarkTheme
-                ? ["rgba(255,175,205,.82)", "rgba(255,210,225,.78)", "rgba(255,145,185,.74)"]
-                : ["rgba(255,125,170,.78)", "rgba(255,165,195,.76)", "rgba(245,110,155,.68)"],
-            snow: isDarkTheme
-                ? ["rgba(255,255,255,.88)", "rgba(215,235,255,.78)"]
-                : ["rgba(145,185,235,.68)", "rgba(180,210,248,.62)"],
-            caustics: isDarkTheme
-                ? ["rgba(95,225,255,.26)", "rgba(130,245,220,.22)", "rgba(115,185,255,.24)"]
-                : ["rgba(45,185,235,.22)", "rgba(55,205,185,.20)", "rgba(95,155,245,.18)"],
-            aurora: isDarkTheme
-                ? ["rgba(255,220,160,.82)", "rgba(255,190,210,.78)", "rgba(160,220,255,.78)", "rgba(255,240,210,.68)"]
-                : ["rgba(235,160,45,.58)", "rgba(168,108,245,.48)", "rgba(240,105,165,.50)"]
-        };
-        const colors = palettes[mode] || palettes.stars;
 
         const countMap = {
             rain: isIpadDevice ? 64 : 100,
@@ -540,8 +590,8 @@
             const isNear = depth >= 0.52;
             const dir = Math.random() < 0.5 ? -1 : 1;
             return {
-                x: Math.random() * window.innerWidth,
-                y: Math.random() * window.innerHeight,
+                x: Math.random() * canvasCssWidth,
+                y: Math.random() * canvasCssHeight,
                 vx: mode === "rain" ? -42
                     : mode === "bokeh" ? dir * (6 + depth * 14)
                     : mode === "petals" ? (14 + Math.random() * 24) * (Math.random() < 0.7 ? 1 : -1)
@@ -575,7 +625,7 @@
                     : mode === "snow" ? (isNear ? 0.45 + Math.random() * 0.35 : 0.28 + Math.random() * 0.28)
                     : mode === "stars" ? 0.35 + Math.random() * 0.55
                     : 0.32 + Math.random() * 0.42,
-                colorIdx: Math.floor(Math.random() * colors.length),
+                colorIdx: Math.floor(Math.random() * 3),
                 depth,
                 trailX: 0,
                 trailY: 0
@@ -594,10 +644,13 @@
             }
             const dt = Math.min(0.04, ambientCanvasLastTime ? (time - ambientCanvasLastTime) / 1000 : 1 / 30);
             ambientCanvasLastTime = time;
-            const w = window.innerWidth;
-            const h = window.innerHeight;
+            const w = canvasCssWidth;
+            const h = canvasCssHeight;
             const scrollY = window.scrollY || window.pageYOffset || 0;
             const darkNow = document.documentElement.getAttribute("data-theme") === "dark";
+            const fxPalette = getDynamicFxColors(mode, darkNow);
+            const colors = fxPalette.css;
+            const rgbColors = fxPalette.rgb;
 
             if (isDesktopMotion) {
                 const pEase = 1 - Math.exp(-dt * 6);
@@ -610,17 +663,17 @@
 
             ctx.clearRect(0, 0, w, h);
 
-            // Background atmospheric layers per theme (all gradients start at alpha 0 on edges — no hard rectangle cutoffs)
+            // Background atmospheric layers per theme (all gradients start at alpha 0 on edges & follow artwork colors)
             if (mode === "fire" && showRichFx) {
                 const startY = Math.floor(h * 0.50);
                 const g = ctx.createLinearGradient(0, startY, 0, h);
-                g.addColorStop(0, "rgba(255,95,35,0)");
-                g.addColorStop(0.55, "rgba(255,145,35,.16)");
-                g.addColorStop(1, "rgba(255,80,20,.36)");
+                g.addColorStop(0, liquidColorCss(rgbColors[0], 0));
+                g.addColorStop(0.55, liquidColorCss(rgbColors[1], darkNow ? 0.16 : 0.10));
+                g.addColorStop(1, liquidColorCss(rgbColors[0], darkNow ? 0.34 : 0.20));
                 ctx.fillStyle = g;
                 ctx.fillRect(0, startY, w, h - startY);
                 ctx.save();
-                ctx.strokeStyle = "rgba(255,190,100,.16)";
+                ctx.strokeStyle = liquidColorCss(rgbColors[1], darkNow ? 0.16 : 0.14);
                 ctx.lineWidth = 1.8;
                 for (let heat = 0; heat < 4; heat++) {
                     const y = h * (0.62 + heat * 0.08);
@@ -635,12 +688,12 @@
             if (mode === "rain" && showRichFx) {
                 const mistStartY = Math.floor(h * 0.44);
                 const mistGrad = ctx.createLinearGradient(0, mistStartY, 0, h);
-                mistGrad.addColorStop(0, "rgba(200, 220, 255, 0)");
-                mistGrad.addColorStop(0.45, darkNow ? "rgba(170, 200, 240, 0.05)" : "rgba(210, 230, 255, 0.07)");
-                mistGrad.addColorStop(1, darkNow ? "rgba(150, 185, 230, 0.14)" : "rgba(195, 220, 250, 0.15)");
+                mistGrad.addColorStop(0, liquidColorCss(rgbColors[0], 0));
+                mistGrad.addColorStop(0.45, liquidColorCss(rgbColors[1], darkNow ? 0.05 : 0.06));
+                mistGrad.addColorStop(1, liquidColorCss(rgbColors[0], darkNow ? 0.14 : 0.13));
                 ctx.fillStyle = mistGrad;
                 ctx.fillRect(0, mistStartY, w, h - mistStartY);
-                ctx.strokeStyle = "rgba(170,205,235,.22)";
+                ctx.strokeStyle = liquidColorCss(rgbColors[1], 0.24);
                 ctx.lineWidth = 1;
                 for (let ripple = 0; ripple < 6; ripple++) {
                     const rx = ((time * 0.032 + ripple * w / 6) % (w + 80)) - 40;
@@ -676,11 +729,11 @@
             if (mode === "meadow") {
                 const startY = Math.floor(h * 0.84);
                 const mg = ctx.createLinearGradient(0, startY, 0, h);
-                mg.addColorStop(0, "rgba(25,145,80,0)");
-                mg.addColorStop(1, "rgba(25,145,80,.20)");
+                mg.addColorStop(0, liquidColorCss(rgbColors[0], 0));
+                mg.addColorStop(1, liquidColorCss(rgbColors[0], darkNow ? 0.20 : 0.14));
                 ctx.fillStyle = mg;
                 ctx.fillRect(0, startY, w, h - startY);
-                ctx.strokeStyle = "rgba(80,200,115,.34)";
+                ctx.strokeStyle = liquidColorCss(rgbColors[0], darkNow ? 0.34 : 0.28);
                 for (let layer = 0; layer < 2; layer++) {
                     ctx.globalAlpha = layer ? 0.45 : 0.9;
                     ctx.lineWidth = layer ? 2.0 : 1.2;
@@ -722,7 +775,7 @@
                     const tailX = m.x - m.vx * 0.14;
                     const tailY = m.y - m.vy * 0.14;
                     const mg = ctx.createLinearGradient(m.x, m.y, tailX, tailY);
-                    mg.addColorStop(0, darkNow ? `rgba(255,255,255,${0.9 * fade})` : `rgba(120,105,235,${0.75 * fade})`);
+                    mg.addColorStop(0, darkNow ? `rgba(255,255,255,${0.9 * fade})` : liquidColorCss(rgbColors[0], 0.72 * fade));
                     mg.addColorStop(1, "rgba(255,255,255,0)");
                     ctx.save();
                     ctx.strokeStyle = mg;
@@ -910,22 +963,27 @@
         );
         if (active) root.classList.add("ambient-fx-" + mode);
 
-        const palettes = {
-            fire: ["#ff6b2b", "#ff2e63", "#ffc93c"],
-            leaves: ["#e86a2c", "#f5b041", "#9b4dca"],
-            rain: ["#2563eb", "#06b6d4", "#8b5cf6"],
-            meadow: ["#10b981", "#38bdf8", "#facc15"],
-            stars: ["#818cf8", "#c084fc", "#38bdf8"],
-            bokeh: ["#f472b6", "#38bdf8", "#fbbf24"],
-            petals: ["#ff85b3", "#fbcfe8", "#c084fc"],
-            snow: ["#93c5fd", "#e0f2fe", "#c7d2fe"],
-            caustics: ["#06b6d4", "#34d399", "#60a5fa"],
-            aurora: ["#ff3e9d", "#00d2ff", "#8b5cf6"]
-        };
-        const colors = palettes[mode] || palettes.stars;
-        root.style.setProperty("--ambient-tint-a", colors[0]);
-        root.style.setProperty("--ambient-tint-b", colors[1]);
-        root.style.setProperty("--ambient-tint-c", colors[2]);
+        // Only set fallback ambient-tint if artwork colors aren't already applied
+        const hasArtworkColor = Boolean(root.style.getPropertyValue("--artwork-color-a").trim());
+        if (!hasArtworkColor) {
+            const palettes = {
+                fire: ["#ff6b2b", "#ff2e63", "#ffc93c"],
+                leaves: ["#e86a2c", "#f5b041", "#9b4dca"],
+                rain: ["#2563eb", "#06b6d4", "#8b5cf6"],
+                meadow: ["#10b981", "#38bdf8", "#facc15"],
+                stars: ["#818cf8", "#c084fc", "#38bdf8"],
+                bokeh: ["#f472b6", "#38bdf8", "#fbbf24"],
+                petals: ["#ff85b3", "#fbcfe8", "#c084fc"],
+                snow: ["#93c5fd", "#e0f2fe", "#c7d2fe"],
+                caustics: ["#06b6d4", "#34d399", "#60a5fa"],
+                aurora: ["#ff3e9d", "#00d2ff", "#8b5cf6"]
+            };
+            const colors = palettes[mode] || palettes.stars;
+            root.style.setProperty("--ambient-tint-a", colors[0]);
+            root.style.setProperty("--ambient-tint-b", colors[1]);
+            root.style.setProperty("--ambient-tint-c", colors[2]);
+        }
+
         setAmbientCanvasMode(active ? mode : "", state, allowAmbientCanvas, isIpadDevice);
     }
 
