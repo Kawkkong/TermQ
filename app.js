@@ -2119,7 +2119,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 .normalize("NFKC")
                 .toLowerCase()
                 .replace(/\([^)]*\)|\[[^\]]*\]/g, " ")
-                .replace(/[^\p{L}\p{N}\s]/gu, " ")
+                .replace(/[^\p{L}\p{M}\p{N}\s]/gu, " ")
                 .replace(/\s+/g, " ")
                 .trim();
         }
