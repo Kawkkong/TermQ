@@ -3085,7 +3085,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     const playlistResults = await Promise.all(playlistIds.map(async playlistId => {
                         const collected = [];
                         let pageToken = "";
-                        for (let page = 0; page < 2; page++) {
+                        while (true) {
                             const url = new URL("https://www.googleapis.com/youtube/v3/playlistItems");
                             url.searchParams.set("part", "snippet");
                             url.searchParams.set("playlistId", playlistId);
@@ -3120,9 +3120,13 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 }
 
                 let eligible = [...new Map(candidates.map(item => [String(item.videoId), item])).values()];
-                if (eligible.length && ytKey && !ytKey.includes("ใส่_YOUTUBE_API_KEY")) {
-                    const metadata = await fetchVideoAiDisclosureMap(eligible.map(item => item.videoId));
-                    eligible = eligible.filter(item => {
+                const alreadyVerified = eligible.filter(item => item[AUTODJ_VIEW_VERIFIED_FIELD] === true
+                    && Number(item.viewCount) >= AUTODJ_MIN_VIEW_COUNT);
+                const needsMetadata = eligible.filter(item => !alreadyVerified.some(valid => valid.videoId === item.videoId));
+                let metadataEligible = [];
+                if (needsMetadata.length && ytKey && !ytKey.includes("ใส่_YOUTUBE_API_KEY")) {
+                    const metadata = await fetchVideoAiDisclosureMap(needsMetadata.map(item => item.videoId));
+                    metadataEligible = needsMetadata.filter(item => {
                         const meta = metadata[item.videoId];
                         if (!meta?.channelTitle) return false;
                         const enriched = {
@@ -3147,10 +3151,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                             ...(typeof meta.durationSec === "number" ? { durationSec: meta.durationSec } : {})
                         };
                     });
-                } else {
-                    eligible = eligible.filter(item => item[AUTODJ_VIEW_VERIFIED_FIELD] === true
-                        && Number(item.viewCount) >= AUTODJ_MIN_VIEW_COUNT);
                 }
+                eligible = [...alreadyVerified, ...metadataEligible];
 
                 const verified = await verifyAutoDjViewCounts(eligible);
                 const finalPool = filterAutoDjExcludedSongs(verified).filter(item =>
@@ -6597,7 +6599,9 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             onValue(ref(db, "room/autoDjDiscoveredPool"), snap => {
                 const raw = snap.val();
                 if (raw == null && autoDjDiscoveredTracks.length) {
-                    set(ref(db, "room/autoDjDiscoveredPool"), autoDjDiscoveredTracks).catch(() => { });
+                    const verified = autoDjDiscoveredTracks.filter(item => item[AUTODJ_VIEW_VERIFIED_FIELD] === true
+                        && Number(item.viewCount) >= AUTODJ_MIN_VIEW_COUNT);
+                    set(ref(db, "room/autoDjDiscoveredPool"), verified).catch(() => { });
                     return;
                 }
                 const entries = Array.isArray(raw) ? raw : Object.values(raw || {});
