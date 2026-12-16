@@ -55,7 +55,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         const SYNC_LOCKED_BATTERY_MS = 1800;
         const SYNC_LOCKED_NORMAL_MS = 1500;
         const SYNC_OWNER_MS = 850;
-        const SYNC_DEADBAND_SEC = isSmartTv ? 0.22 : ((IS_IOS_DEVICE || isAndroidDevice) ? 0.10 : 0.07);
+        const SYNC_DEADBAND_SEC = isSmartTv ? 0.22 : ((IS_IOS_DEVICE || isAndroidDevice) ? 0.10 : 0.18);
         const SYNC_SOFT_SEEK_SEC = isSmartTv ? 0.90 : (isAndroidDevice ? 0.34 : (IS_IOS_DEVICE ? 0.42 : 0.35));
         const SYNC_HARD_SEEK_SEC = isSmartTv ? 1.50 : ((IS_IOS_DEVICE || isAndroidDevice) ? 0.90 : 0.75);
         const HARD_SEEK_COOLDOWN_MS = isSmartTv ? 8000 : ((IS_IOS_DEVICE || isAndroidDevice) ? 3500 : 3800);
@@ -488,7 +488,6 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 introDriftCheckTimer = null;
                 if (!state.nowPlaying || state.nowPlaying.instanceId !== instanceId
                     || !state.nowPlaying.isPlaying || !ytPlayer || !ytPlayerReady) return;
-                if (getTargetPlaybackSec(state.nowPlaying) >= 10.0) return;
                 let playerState = -1;
                 try { playerState = ytPlayer.getPlayerState(); } catch { }
                 if (playerState !== window.YT.PlayerState.PLAYING) return;
@@ -499,7 +498,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     triggerCalculatedMicroBurst(drift, 0.45);
                 }
                 updateSyncIndicator(absDrift);
-                // iPad and Android intentionally do not seek or converge during the intro.
+                if (!isDesktopDevice && absDrift >= SYNC_SOFT_SEEK_SEC) applyViewerSync(false);
             }, 3000);
         }
 
@@ -2158,90 +2157,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             return true;
         }
 
-        async function absorbTracksIntoAutoDjPool(tracks, { fromUserQueue = false } = {}) {
-            const incoming = Array.isArray(tracks) ? tracks : [];
-            if (fromUserQueue) {
-                for (const track of incoming) {
-                    try { await absorbUserQueuedTrackIntoAutoDjPool(track); }
-                    catch (error) { console.warn("[TermQ] User-queued discovery failed:", error); }
-                }
-                return autoDjDiscoveredTracks;
-            }
-            const existing = new Map(collectAutoDjDuplicateSources().filter(item => item?.videoId)
-                .map(item => [String(item.videoId), item]));
-            const candidates = [];
-            for (const item of incoming) {
-                if (!item?.videoId || autoDjExcludedSongs.has(String(item.videoId))
-                    || existing.has(String(item.videoId)) || !isAllowedAutoDjTrack(item)) continue;
-                const searchable = [item.title, item.channel, item.description,
-                    Array.isArray(item.tags) ? item.tags.join(" ") : item.tags].filter(Boolean).join(" ");
-                if (AUTODJ_DISCOVERY_GARBAGE_RE.test(searchable)) continue;
-                if (item.durationSec != null && item.durationSec !== "") {
-                    const duration = Number(item.durationSec);
-                    if (!Number.isFinite(duration) || duration < MIN_AUTODJ_DURATION_SEC
-                        || duration > MAX_AUTODJ_DURATION_SEC) continue;
-                }
-                candidates.push({
-                    videoId: String(item.videoId), title: String(item.title || "").slice(0, 240),
-                    channel: String(item.channel || "YouTube").slice(0, 160),
-                    ...(Number(item.durationSec) > 0 ? { durationSec: Number(item.durationSec) } : {}),
-                    ...(isUserQueuedAutoDjTrack(item) ? { [AUTODJ_USER_QUEUED_FIELD]: true } : {}),
-                    ...(item.metaChecked === true ? { metaChecked: true } : {})
-                });
-            }
-            if (!candidates.length) return autoDjDiscoveredTracks;
-            const unchecked = candidates.filter(item => item.metaChecked !== true);
-            const metadata = unchecked.length ? await fetchVideoAiDisclosureMap(unchecked.map(item => item.videoId)) : {};
-            const accepted = [];
-            for (const item of candidates) {
-                const meta = metadata[item.videoId] || {};
-                const enriched = {
-                    ...item, title: meta.title || item.title, channel: meta.channelTitle || item.channel,
-                    channelId: meta.channelId || "", description: meta.description || "", tags: meta.tags || [],
-                    containsSyntheticMedia: meta.containsSyntheticMedia,
-                    defaultAudioLanguage: meta.defaultAudioLanguage || "", defaultLanguage: meta.defaultLanguage || "",
-                    durationSec: meta.durationSec ?? item.durationSec ?? null
-                };
-                if (!isAllowedAutoDjTrack(enriched)) continue;
-                if (item.metaChecked !== true && !isUserQueuedAutoDjTrack(item)
-                    && !isThaiLanguageAutoDjTrack(enriched)) continue;
-                const searchable = [enriched.title, enriched.channel, enriched.description,
-                    Array.isArray(enriched.tags) ? enriched.tags.join(" ") : enriched.tags].filter(Boolean).join(" ");
-                if (AUTODJ_DISCOVERY_GARBAGE_RE.test(searchable)) continue;
-                accepted.push(compactAutoDjTrack({
-                    ...item, title: enriched.title, channel: enriched.channel,
-                    durationSec: enriched.durationSec, metaChecked: true
-                }));
-            }
-            if (!accepted.length) return autoDjDiscoveredTracks;
-            if (db) await appendAutoDjDiscoveredTracks(accepted);
-            const merged = new Map(autoDjDiscoveredTracks.filter(x => x?.videoId)
-                .map(x => [String(x.videoId), compactAutoDjTrack(x)]));
-            for (const item of accepted) if (!merged.has(item.videoId)) merged.set(item.videoId, item);
-            autoDjDiscoveredTracks = [...merged.values()].filter(Boolean);
-            autoDjPoolItems = mergeAutoDjDiscoveredTracks([...autoDjPoolItems, ...accepted]);
-            writeAutoDjPoolCache(autoDjPoolItems);
-            renderAutoDjPoolList();
-            return autoDjDiscoveredTracks;
-        }
 
-        async function fetchYouTubeOEmbed(videoId) {
-            const watchUrl = `https://www.youtube.com/watch?v=${videoId}`;
-            try {
-                const res = await fetch(`https://www.youtube.com/oembed?url=${encodeURIComponent(watchUrl)}&format=json`);
-                if (!res.ok) throw new Error("oEmbed failed");
-                const data = await res.json();
-                return {
-                    videoId,
-                    title: data.title || `YouTube (${videoId})`,
-                    channel: data.author_name || "YouTube"
-                };
-            } catch {
-                return { videoId, title: `YouTube Track (${videoId})`, channel: "YouTube" };
-            }
-        }
-
-        // Room Chat — Daily Auto-Reset
         function updateChatDateBadge(dateKey) {
             if (!elChatDateBadge || !dateKey) return;
             const parts = dateKey.split("-");
@@ -3100,30 +3016,6 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         // Popular Playlist Song Pool: ใช้ playlistItems.list แทน search.list ตอนเพลงจบ
         const POPULAR_AUTODJ_PLAYLISTS = [];
 
-        const CURATED_ENGLISH_HITS = [
-            { videoId: "PNSsaoEG2H8", title: "ILLSLICK - จูบ Remix Feat. หนึ่ง ETC [Official Audio] +Lyrics", channel: "Illslick thelegandary" },
-            { videoId: "2dg9oc78Kv4", title: "เชือกวิเศษ - LABANOON「Official MV」", channel: "Genierock" },
-            { videoId: "7i2ILcDlYU8", title: "ไกลแค่ไหน คือ ใกล้ - getsunova [Official MV]", channel: "GMM GRAMMY OFFICIAL" },
-            { videoId: "yUUbbTx4SMg", title: "คู่ชีวิต - COCKTAIL「Official MV」", channel: "Genierock" },
-            { videoId: "R10mrTJpqPw", title: "คนมีเสน่ห์ - ป้าง นครินทร์「Official MV」", channel: "Genierock" },
-            { videoId: "M7ovvi6UdcI", title: "ซ่อนกลิ่น - PALMY「Official Audio」", channel: "Genierock" },
-            { videoId: "o8uRydqx06g", title: "ถอย (a step back) - Gliss [Official Lyrics Video]", channel: "BH BrickHouse" }
-        ];
-        // ค้นหาเพลย์ลิสต์ไทยแยกตามแนว เพื่อให้คลังมีเพลงไทยหลากหลายขึ้น
-        const THAI_AUTODJ_GENRE_QUERIES = [
-            "เพลงฮิปฮอปไทย Thai hip hop",
-            "เพลงเศร้าไทย Thai sad songs",
-            "เพลงอินดี้ไทย Thai indie",
-            "เพลงร็อคไทย Thai rock",
-            "BLVCKHEART official songs playlist",
-            "ILLSLICK official songs playlist",
-            "P9D Thai rap playlist",
-            "bodyslam official songs playlist",
-            "Big Ass Thai rock playlist",
-            "Ink Waruntorn official songs playlist",
-            "Billkin official songs playlist",
-            "Tattoo Colour official songs playlist"
-        ];
         const POPULAR_AUTODJ_POOL_KEY = "termq_popular_autodj_pool_v13";
         const POPULAR_AUTODJ_POOL_TTL_MS = 24 * 60 * 60 * 1000;
         const AUTODJ_CUSTOM_PLAYLISTS_KEY = "termq_autodj_custom_playlists_v1";
@@ -3301,6 +3193,64 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             catch (error) { autoDjPoolResetPromise = null; throw error; }
         }
 
+        async function fetchUserPlaylistTracks(playlist) {
+            const ytKey = (window.TERMQ_YOUTUBE_API_KEY || "").trim();
+            if (!ytKey || ytKey.includes("ใส่_YOUTUBE_API_KEY")) throw new Error("ไม่พบ YouTube API Key");
+            const playlistId = String(playlist?.id || "").trim();
+            if (!/^[A-Za-z0-9_-]{10,}$/.test(playlistId)) return [];
+            const rawTracks = [];
+            let pageToken = "";
+            for (let page = 0; page < 3 && rawTracks.length < 150; page++) {
+                const params = new URLSearchParams({
+                    part: "snippet", playlistId, maxResults: "50", key: ytKey
+                });
+                if (pageToken) params.set("pageToken", pageToken);
+                const response = await fetch("https://www.googleapis.com/youtube/v3/playlistItems?" + params.toString());
+                const data = await response.json().catch(() => ({}));
+                if (!response.ok) {
+                    const reason = data?.error?.errors?.[0]?.reason || data?.error?.status || "";
+                    if (/quota|dailyLimit/i.test(reason + " " + (data?.error?.message || ""))) state.apiQuotaExhausted = true;
+                    throw new Error(data?.error?.message || `อ่าน Playlist ไม่สำเร็จ (HTTP ${response.status})`);
+                }
+                for (const entry of data.items || []) {
+                    const snippet = entry?.snippet || {};
+                    const videoId = String(snippet.resourceId?.videoId || "");
+                    const title = decodeHtmlEntities(snippet.title || "");
+                    if (!videoId || !/^[A-Za-z0-9_-]{11}$/.test(videoId)
+                        || /^(deleted video|private video)$/i.test(title.trim())
+                        || autoDjExcludedSongs.has(videoId)) continue;
+                    rawTracks.push({
+                        videoId, title, channel: decodeHtmlEntities(snippet.videoOwnerChannelTitle || snippet.channelTitle || "YouTube")
+                    });
+                    if (rawTracks.length >= 150) break;
+                }
+                pageToken = data.nextPageToken || "";
+                if (!pageToken) break;
+            }
+            const unique = [...new Map(rawTracks.map(item => [item.videoId, item])).values()]
+                .filter(item => !autoDjExcludedSongs.has(item.videoId));
+            const accepted = [];
+            for (let offset = 0; offset < unique.length; offset += 50) {
+                const batch = unique.slice(offset, offset + 50);
+                const metadata = await fetchVideoAiDisclosureMap(batch.map(item => item.videoId));
+                for (const item of batch) {
+                    const meta = metadata[item.videoId] || {};
+                    const enriched = {
+                        ...item, title: meta.title || item.title, channel: meta.channelTitle || item.channel,
+                        channelId: meta.channelId || "", description: meta.description || "",
+                        tags: meta.tags || [], containsSyntheticMedia: meta.containsSyntheticMedia,
+                        durationSec: meta.durationSec ?? null
+                    };
+                    if (!enriched.durationSec || enriched.durationSec < MIN_AUTODJ_DURATION_SEC
+                        || enriched.durationSec > MAX_AUTODJ_DURATION_SEC
+                        || !isAllowedAutoDjTrack(enriched)
+                        || autoDjExcludedSongs.has(item.videoId)) continue;
+                    accepted.push(compactAutoDjTrack({ ...enriched, metaChecked: true }));
+                }
+            }
+            return accepted.filter(Boolean);
+        }
+
         async function loadPopularAutoDjSongPool(forceRefresh = false) {
             if (db && !autoDjPoolResetReady) await ensureAutoDjPoolReset();
             if (popularAutoDjPoolPromise) return popularAutoDjPoolPromise;
@@ -3309,22 +3259,37 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 const addMany = value => {
                     const list = Array.isArray(value) ? value : Object.values(value || {});
                     for (const raw of list) {
-                        if (!raw?.videoId) continue;
+                        if (!raw?.videoId || autoDjExcludedSongs.has(String(raw.videoId))) continue;
                         const item = compactAutoDjTrack({ ...raw, metaChecked: true });
                         if (item && isAllowedAutoDjTrack(item) && !byId.has(item.videoId)) byId.set(item.videoId, item);
                     }
                 };
-                // The pool starts empty and grows only from a song the user explicitly queues.
                 addMany(autoDjDiscoveredTracks);
                 addMany(autoDjPoolItems);
                 if (db) {
                     const discoveredSnap = await get(ref(db, "room/autoDjDiscoveredPool"));
                     addMany(discoveredSnap.val());
                 }
+                let playlistAdded = 0;
+                for (const playlist of autoDjCustomPlaylists) {
+                    try {
+                        const tracks = await fetchUserPlaylistTracks(playlist);
+                        for (const item of tracks) {
+                            if (!byId.has(item.videoId) && !autoDjExcludedSongs.has(item.videoId)) {
+                                byId.set(item.videoId, item);
+                                playlistAdded++;
+                            }
+                        }
+                    } catch (error) {
+                        console.warn("[TermQ] Playlist import failed:", playlist.id, error);
+                    }
+                }
                 const uniquePool = filterAutoDjExcludedSongs([...byId.values()]);
+                if (db && playlistAdded) await appendAutoDjDiscoveredTracks(uniquePool);
                 autoDjDiscoveredTracks = uniquePool;
                 autoDjPoolItems = uniquePool;
                 writeAutoDjPoolCache(uniquePool);
+                if (playlistAdded) showKbToast(`เพิ่มเพลงจาก Playlist ได้ ${playlistAdded} เพลง`);
                 return uniquePool;
             })();
             try { return await popularAutoDjPoolPromise; }
@@ -4405,7 +4370,6 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 recoverOverrunTrackTimeline(track, targetSec, knownDuration);
                 return;
             }
-            const isFreshIntro = targetSec < 10.0;
             const playerState = typeof ytPlayer.getPlayerState === "function" ? ytPlayer.getPlayerState() : -1;
             // Every newly joined device follows the room timeline silently by default.
             if (state.isMuted || state.volume <= 0) {
@@ -4416,9 +4380,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             // visitor's tap before starting audible playback (browser autoplay policy).
             if (!listenerPlaybackEnabled) {
                 const joinDrift = (Number(ytPlayer.getCurrentTime()) || 0) - targetSec;
-                const mayRecoverLargeIntroDrift = isFreshIntro && Math.abs(joinDrift) > 1.50;
-                if ((!isFreshIntro || mayRecoverLargeIntroDrift)
-                    && (forceSeek || Math.abs(joinDrift) > 0.2)) {
+                if (forceSeek || Math.abs(joinDrift) > 0.18) {
                     try { seekPlayerTo(Math.max(0, targetSec), true); } catch { }
                 }
                 if (playerState === window.YT.PlayerState.PLAYING) {
@@ -4478,17 +4440,6 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             }
 
             const tapOverlay = document.getElementById("tap-unmute-overlay"); if (tapOverlay) tapOverlay.hidden = true;
-
-            // Protect the first 10 seconds: never hard-seek for ordinary intro drift.
-            if (isFreshIntro) {
-                if (absRawDrift > 1.50) {
-                    performAdaptiveHardSeek(targetSec, isAndroidDevice);
-                } else if (isDesktopDevice && absRawDrift >= 0.12 && absRawDrift <= 0.45) {
-                    triggerCalculatedMicroBurst(rawDrift, 0.45);
-                }
-                updateSyncIndicator(absRawDrift);
-                return;
-            }
 
             const nowPerf = performance.now();
 
@@ -4707,9 +4658,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 let lead = clamp(Number(adaptiveSeekLeadSec) || (isAndroidDevice ? 0.16 : 0.18), minLead, maxLead);
                 let greenStreak = 0;
                 let finalDrift = Infinity;
-                const syncTargetSec = manual
-                    ? (isDesktopDevice ? 0.05 : 0.07)
-                    : (isDesktopDevice ? 0.07 : (isSmartTv ? 0.22 : 0.10));
+                const syncTargetSec = manual ? 0.04
+                    : (isDesktopDevice ? 0.18 : (isSmartTv ? 0.22 : 0.10));
                 let converged = false;
 
                 for (let attempt = 0; attempt < Math.max(1, maxAttempts); attempt++) {
@@ -4775,7 +4725,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                         lead = clamp(lead - drift * (isAndroidDevice ? (drift < 0 ? 0.80 : 0.65) : 0.80), minLead, maxLead);
                         adaptiveSeekLeadSec = lead;
                         if (isDesktopDevice && finalDrift <= 0.55 && attempt < maxAttempts - 1) {
-                            try { ytPlayer.setPlaybackRate?.(drift < 0 ? 1.12 : 0.88); } catch { }
+                            try { ytPlayer.setPlaybackRate?.(drift < 0 ? 1.05 : 0.95); } catch { }
                             await wait(180);
                             if (runId !== activeConvergeRunId) return false;
                             try { ytPlayer.setPlaybackRate?.(1); } catch { }
@@ -4871,8 +4821,9 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             const liveDrift = track ? getInterpolatedPlayerTime() - getTargetPlaybackSec(track) : 0;
             const drift = Number.isFinite(stableDrift) ? stableDrift : liveDrift;
             const absSec = Math.abs(Number.isFinite(drift) ? drift : 0);
-            const secText = absSec.toFixed(2);
-            pill.textContent = absSec <= 0.10 ? `ตรงแล้ว (±${secText} วิ)` : (drift < 0 ? `ตามหลัง ${secText} วิ` : `นำหน้า ${secText} วิ`);
+            const driftMs = Math.round(absSec * 1000);
+            pill.textContent = driftMs <= 50 ? `ซิงค์ตรงแล้ว (±${driftMs}ms)`
+                : (drift < 0 ? `ตามหลัง ${driftMs}ms` : `นำหน้า ${driftMs}ms`);
             pill.classList.remove("is-visible");
             void pill.offsetWidth;
             pill.classList.add("is-visible");
@@ -4898,7 +4849,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
 
                 // Manual Sync is local-only: never publish a new room anchor or seek token.
                 resetInterpolatedPlayerClock();
-                await convergeSyncToGreen({ silent: true, maxAttempts: 6, manual: true });
+                await convergeSyncToGreen({ silent: true, maxAttempts: 3, manual: true });
 
                 if (state.nowPlaying && state.nowPlaying.instanceId === trackInstance) {
                     showManualSyncResult();
@@ -5217,8 +5168,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                                     return;
                                 }
                                 const freshIntro = tgtPos < 2.2;
-                                if (freshIntro ? absDrift > 1.0 : (absDrift > 0.55
-                                    && getServerNow() - Number(state.nowPlaying.startedAt || 0) > 4000)) {
+                                if (absDrift > 0.18) {
                                     try { seekPlayerTo(Math.max(0, tgtPos + (isAndroidDevice ? adaptiveSeekLeadSec : 0)), true); } catch { }
                                 } else {
                                     updateSyncIndicator(absDrift);
@@ -5394,7 +5344,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             autoDjCustomPlaylists.push({ id, title: id });
             try {
                 await persistAutoDjCustomPlaylists();
-                showKbToast("✓ เพิ่มเพลย์ลิสต์เข้าคลังสุ่มแล้ว");
+                const imported = autoDjPoolItems.filter(item => !autoDjExcludedSongs.has(item.videoId)).length;
+                showKbToast(`✓ เพิ่ม Playlist แล้ว — คลังมี ${imported} เพลง`);
                 return true;
             } catch (error) {
                 autoDjCustomPlaylists = autoDjCustomPlaylists.filter(x => x.id !== id);
@@ -6794,13 +6745,6 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             onValue(ref(db, ".info/connected"), async (snap) => {
                 if (snap.val() !== true) {
                     stopSyncLoop();
-                    return;
-                }
-                try {
-                    await ensureAutoDjPoolReset();
-                } catch (error) {
-                    console.error("[TermQ] Auto-DJ pool reset failed; pool loading is paused:", error);
-                    showKbToast("ล้างคลังสุ่มไม่สำเร็จ กรุณารีเฟรชอีกครั้ง");
                     return;
                 }
                 registerRoomPresence();
