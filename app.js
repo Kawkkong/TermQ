@@ -366,6 +366,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         let playerReadyRecoveryAttempts = 0;
         let playerPlaybackRecoveryAttempts = 0;
         let playerBufferingStallCount = 0;
+        let coordinatedStartTimer = null;
+        let lastPlaylistImportCount = 0;
         let currentLoadedInstanceId = null;
         let currentPlayerOwnerMode = null;
         let lastOwnerWriteAt = 0;
@@ -3285,6 +3287,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     }
                 }
                 const uniquePool = filterAutoDjExcludedSongs([...byId.values()]);
+                lastPlaylistImportCount = playlistAdded;
                 if (db && playlistAdded) await appendAutoDjDiscoveredTracks(uniquePool);
                 autoDjDiscoveredTracks = uniquePool;
                 autoDjPoolItems = uniquePool;
@@ -3883,7 +3886,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     addedBy: state.currentUser,
                     addedById: termqClientId,
                     addedAt: now,
-                    startedAt: now,
+                    startedAt: now + 900,
                     playStartedAt: null,
                     isAutoDj: false
                 };
@@ -3898,8 +3901,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                         playbackOwnerId: termqClientId,
                         isPlaying: true,
                         basePosition: 0,
-                        startedAt: now,
-                        updatedAt: now
+                        startedAt: now + 900,
+                        updatedAt: now + 900
                     };
                     const loading = document.getElementById("player-transition-loading");
                     
@@ -3970,7 +3973,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                         playbackOwnerId: finishedTrack.playbackOwnerId || finishedTrack.addedById || "",
                         isPlaying: true,
                         basePosition: 0,
-                        startedAt: getServerNow(),
+                        startedAt: getServerNow() + 900,
                         playStartedAt: null,
                         updatedAt: getServerNow()
                     };
@@ -4009,7 +4012,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 finishedForRetry = finished;
                 if (!naturalEnd && finished.isAutoDj) await recordAutoDjQuickSkip(finished);
                 const next = state.queue.length ? state.queue[0] : null;
-                const startedAt = getServerNow();
+                const startedAt = getServerNow() + 900;
                 let nextPayload = null;
                 let autoTrack = null;
                 if (next) {
@@ -4970,6 +4973,24 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             }, delay);
         }
 
+        function scheduleCoordinatedTrackStart(track) {
+            clearTimeout(coordinatedStartTimer);
+            coordinatedStartTimer = null;
+            if (!track?.isPlaying || !track.instanceId || !ytPlayer || !ytPlayerReady) return;
+            const startAt = Number(track.startedAt || 0);
+            const delay = startAt - getServerNow();
+            if (delay <= 0) {
+                try { ytPlayer.playVideo(); } catch { }
+                return;
+            }
+            coordinatedStartTimer = setTimeout(() => {
+                coordinatedStartTimer = null;
+                if (!state.nowPlaying || state.nowPlaying.instanceId !== track.instanceId
+                    || !state.nowPlaying.isPlaying || !ytPlayer || !ytPlayerReady) return;
+                try { ytPlayer.playVideo(); } catch { }
+            }, Math.min(5000, delay));
+        }
+
         function syncYouTubePlayer(forceRecreate) {
             if (!ytApiReady) return;
             const track = state.nowPlaying;
@@ -5019,24 +5040,27 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 if (state.isMuted || state.volume <= 0 || !audioUnlocked) {
                     try { ytPlayer.mute(); } catch { }
                 }
+                const scheduledStart = track.isPlaying && Number(track.startedAt || 0) > getServerNow();
                 const loadOpts = {
                     videoId: track.videoId,
-                    startSeconds: startOverrun || isFreshTrackStart || startSec < 3.0 ? 0 : safeStartSec
+                    startSeconds: scheduledStart || startOverrun || isFreshTrackStart || startSec < 3.0 ? 0 : safeStartSec
                 };
                 if (state.videoQuality && state.videoQuality !== "default") {
                     loadOpts.suggestedQuality = state.videoQuality;
                 }
                 playerPlaybackRecoveryAttempts = 0;
-                loadPlayerVideoById(loadOpts);
+                if (scheduledStart && typeof ytPlayer.cueVideoById === "function") {
+                    try { ytPlayer.cueVideoById(loadOpts); } catch { loadPlayerVideoById(loadOpts); }
+                } else {
+                    loadPlayerVideoById(loadOpts);
+                }
                 if (!IS_IOS_DEVICE || !track.isPlaying) applyVolumeToPlayer();
-                if (track.isPlaying) scheduleTrackPlaybackRecovery(track.instanceId, IS_IOS_DEVICE ? 1100 : 1800);
+                if (track.isPlaying && !scheduledStart) scheduleTrackPlaybackRecovery(track.instanceId, IS_IOS_DEVICE ? 1100 : 1800);
                 applyVideoQuality(state.videoQuality);
 
                 if (track.isPlaying) {
-                    // Load at the intro immediately; never pause for a scheduled start.
-                    if (!IS_IOS_DEVICE) {
-                        try { ytPlayer.playVideo(); } catch { }
-                    }
+                    if (scheduledStart) scheduleCoordinatedTrackStart(track);
+                    else if (!IS_IOS_DEVICE) { try { ytPlayer.playVideo(); } catch { } }
                     if (!ownerMode && !audioUnlocked) scheduleUnmutePromptIfNeeded();
                 } else {
                     try { ytPlayer.pauseVideo(); } catch { }
@@ -5067,7 +5091,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             initialPrecisionSeekInstanceId = track.instanceId;
 
             const playerVars = {
-                autoplay: track.isPlaying ? 1 : 0,
+                autoplay: track.isPlaying && Number(track.startedAt || 0) <= getServerNow() ? 1 : 0,
                 controls: 0, // ซ่อน YouTube controls ใช้แถบควบคุมของ TermQ เท่านั้น
                 disablekb: 1, // ปิดคีย์ลัดใน iframe เพื่อไม่ให้ชนกับคีย์ลัดไร้เมาส์ของเว็บ
                 start: startOverrun || isFreshTrackStart ? 0 : initialStart,
@@ -5102,6 +5126,9 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                         }
                         applyVideoQuality(state.videoQuality);
                         updateSeekTimeline();
+                        if (readyTrack && readyTrack.isPlaying && Number(readyTrack.startedAt || 0) > getServerNow()) {
+                            scheduleCoordinatedTrackStart(readyTrack);
+                        }
 
                         const latest = state.nowPlaying;
                         if (latest && latest.videoId !== track.videoId) {
@@ -5167,7 +5194,6 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                                     recoverOverrunTrackTimeline(state.nowPlaying, tgtPos, followerDuration);
                                     return;
                                 }
-                                const freshIntro = tgtPos < 2.2;
                                 if (absDrift > 0.18) {
                                     try { seekPlayerTo(Math.max(0, tgtPos + (isAndroidDevice ? adaptiveSeekLeadSec : 0)), true); } catch { }
                                 } else {
@@ -5344,8 +5370,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             autoDjCustomPlaylists.push({ id, title: id });
             try {
                 await persistAutoDjCustomPlaylists();
-                const imported = autoDjPoolItems.filter(item => !autoDjExcludedSongs.has(item.videoId)).length;
-                showKbToast(`✓ เพิ่ม Playlist แล้ว — คลังมี ${imported} เพลง`);
+                showKbToast(`✓ เพิ่ม Playlist แล้ว — ดึงเข้าใหม่ ${lastPlaylistImportCount} เพลง`);
                 return true;
             } catch (error) {
                 autoDjCustomPlaylists = autoDjCustomPlaylists.filter(x => x.id !== id);
@@ -6776,6 +6801,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 state.nowPlaying = snap.val();
                 const changedTrackInstance = (previous && previous.instanceId) !== (state.nowPlaying && state.nowPlaying.instanceId);
                 if (changedTrackInstance) {
+                    clearTimeout(coordinatedStartTimer);
+                    coordinatedStartTimer = null;
                     resetInterpolatedPlayerClock();
                     clearTimeout(introDriftCheckTimer);
                     introDriftCheckTimer = null;
