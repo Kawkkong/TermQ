@@ -3975,7 +3975,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                         basePosition: 0,
                         startedAt: getServerNow() + 900,
                         playStartedAt: null,
-                        updatedAt: getServerNow()
+                        updatedAt: getServerNow() + 900
                     };
                     const tx = await runTransaction(ref(db, "room/nowPlaying"), (cur) => {
                         if (cur !== null) return;
