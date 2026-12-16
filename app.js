@@ -2027,16 +2027,6 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             return h * 3600 + min * 60 + s;
         }
 
-        // Thai-only Auto-DJ: trust YouTube's declared audio language, otherwise require Thai script in title.
-        function isThaiLanguageAutoDjTrack(item) {
-            if (!item) return false;
-            const audioLanguage = String(item.defaultAudioLanguage || "").toLowerCase();
-            const declaredLanguage = String(item.defaultLanguage || "").toLowerCase();
-            const language = audioLanguage || declaredLanguage;
-            if (language) return language === "th" || language.startsWith("th-");
-            return /[\u0E00-\u0E7F]/.test(String(item.title || ""));
-        }
-
         function isAllowedAutoDjTrack(item) {
             if (!item || !item.videoId) return false;
             if (item.containsSyntheticMedia) return false;
@@ -3164,7 +3154,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             try {
                 const compactItems = [...new Map((items || []).map(compactAutoDjTrack)
                     .filter(Boolean).map(item => [item.videoId, item])).values()];
-                safeSetStorage(POPULAR_AUTODJ_POOL_KEY, JSON.stringify({ version: 14, ts, items: compactItems }));
+                safeSetStorage(POPULAR_AUTODJ_POOL_KEY, JSON.stringify({ version: 15, ts, items: compactItems }));
             } catch (error) {
                 console.warn("[TermQ] Auto-DJ local cache is full; Firebase remains the primary pool:", error);
             }
@@ -3232,7 +3222,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             } catch { }
             // Local storage differs by browser/device. Treat it as a cache only:
             // always merge it with Firebase so iOS and Android converge on one shared pool.
-            const localCacheFresh = !forceRefresh && cached?.version >= 14 && Array.isArray(cached.items)
+            const localCacheFresh = !forceRefresh && cached?.version >= 15 && Array.isArray(cached.items)
                 && Date.now() - Number(cached.ts || 0) < POPULAR_AUTODJ_POOL_TTL_MS;
             popularAutoDjPoolPromise = (async () => {
                 const now = Date.now();
@@ -3323,7 +3313,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                         defaultAudioLanguage: meta.defaultAudioLanguage || "", defaultLanguage: meta.defaultLanguage || "",
                         durationSec: meta.durationSec ?? item.durationSec ?? null
                     };
-                    if (!isAllowedAutoDjTrack(enriched) || !isThaiLanguageAutoDjTrack(enriched)) {
+                    if (!isAllowedAutoDjTrack(enriched)) {
                         byId.delete(item.videoId);
                         continue;
                     }
@@ -3343,7 +3333,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 autoDjPoolItems = uniquePool;
                 writeAutoDjPoolCache(uniquePool, now);
                 if (db) {
-                    await set(ref(db, "room/autoDjPopularPool"), { version: 14, ts: getServerNow(), items: uniquePool })
+                    await set(ref(db, "room/autoDjPopularPool"), { version: 15, ts: getServerNow(), items: uniquePool })
                         .catch(error => console.warn("[TermQ] Popular Auto-DJ cache write failed:", error));
                     await appendAutoDjDiscoveredTracks(uniquePool)
                         .catch(error => console.warn("[TermQ] Discovered Auto-DJ incremental write failed:", error));
@@ -5459,7 +5449,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 return;
             }
             const fragment = document.createDocumentFragment();
-            for (const item of visible.slice(0, 150)) {
+            for (const item of visible) {
                 const profile = detectTrackProfile(item.title, item.channel, item.description, item.tags);
                 const row = document.createElement("article");
                 row.className = "autodj-pool-item";
