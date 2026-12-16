@@ -3954,7 +3954,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             return "t_" + Date.now() + "_" + Math.random().toString(36).slice(2, 7);
         }
 
-        async function enqueueTrack(trackInfo) {
+        async function enqueueTrack(trackInfo, { fromSearchSelection = false } = {}) {
             // ใช้การกดเพิ่มเพลงเป็น user gesture เพื่อเตรียมสิทธิ์เล่นเสียงไว้ล่วงหน้า
             // เมื่อเพลงในคิวขึ้นมา จะสั่งเล่นผ่าน YouTube player เดิมโดยไม่ต้องกด Play ซ้ำ
             audioUnlocked = true;
@@ -4051,8 +4051,10 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 }
 
                 recordTrackHistory(payload, trackInfo.durationSec);
-                absorbTracksIntoAutoDjPool([trackInfo], { fromUserQueue: true })
-                    .catch(error => console.warn("[TermQ] Queued-track discovery failed:", error));
+                if (fromSearchSelection) {
+                    absorbTracksIntoAutoDjPool([trackInfo], { fromUserQueue: true })
+                        .catch(error => console.warn("[TermQ] Queued-track discovery failed:", error));
+                }
                 consecutiveOverlengthSkips = 0;
                 updateStatusUI();
                 showKbToast(`🎵 เพิ่ม "${String(trackInfo.title || "เพลง").slice(0, 28)}" เข้าคิวแล้ว`);
@@ -6233,7 +6235,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             }
 
             try {
-                const added = await enqueueTrack(item);
+                const added = await enqueueTrack(item, { fromSearchSelection: true });
                 if (button) {
                     const duplicate = isTrackAlreadyInRoom(item.videoId);
                     const check = canUserAddSong();
