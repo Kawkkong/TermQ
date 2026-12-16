@@ -6678,12 +6678,27 @@ html,body{background-color:var(--bg-mid)!important}
     gap: 2px;
     height: 26px;
     flex: 0 0 auto;
-    padding: 0 4px;
-    border: 1px solid var(--card-stroke);
+    box-sizing: border-box;
+    max-width: 0;
+    padding: 0;
+    border: 0 solid transparent;
     border-radius: 999px;
     background: var(--surface-input);
     color: var(--ink);
     box-shadow: 0 2px 8px rgba(0, 0, 0, .07);
+    opacity: 0;
+    pointer-events: none;
+    overflow: hidden;
+    white-space: nowrap;
+    transition: max-width .28s ease, opacity .20s ease, padding .28s ease, border-width .28s ease;
+}
+.np-heading-actions.is-offset-open .audio-offset-ctrl {
+    max-width: 112px;
+    padding: 0 4px;
+    border-width: 1px;
+    border-color: var(--card-stroke);
+    opacity: 1;
+    pointer-events: auto;
 }
 .audio-offset-btn {
     display: inline-flex;
@@ -6718,14 +6733,30 @@ html,body{background-color:var(--bg-mid)!important}
 }
 :root[data-perf="battery"] .audio-offset-ctrl {
     display: inline-flex !important;
+    visibility: hidden;
+    opacity: 0 !important;
+    pointer-events: none !important;
+    transition: max-width .28s ease, opacity .20s ease, padding .28s ease, border-width .28s ease !important;
+}
+:root[data-perf="battery"] .np-heading-actions.is-offset-open .audio-offset-ctrl {
+    visibility: visible;
     opacity: 1 !important;
-    visibility: visible !important;
-    animation: none !important;
-    transition: none !important;
+    pointer-events: auto !important;
 }
 @media (max-width: 420px) {
     .np-heading-actions { gap: 5px; }
     .audio-offset-ctrl { gap: 0; height: 25px; padding: 0 2px; }
     .audio-offset-btn { width: 18px; height: 21px; flex-basis: 18px; }
     .audio-offset-val { min-width: 41px; font-size: 10.5px; }
+}
+
+/* TermQ v78: long-press audio offset disclosure */
+#manual-sync-btn {
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    touch-action: manipulation;
+}
+.np-heading-actions.is-offset-open .manual-sync-result {
+    right: calc(100% + 116px);
 }
