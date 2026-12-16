@@ -3008,7 +3008,6 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         const POPULAR_AUTODJ_POOL_TTL_MS = 24 * 60 * 60 * 1000;
         const AUTODJ_CUSTOM_PLAYLISTS_KEY = "termq_autodj_custom_playlists_v1";
         let autoDjCustomPlaylists = [];
-        let autoDjCustomPlaylists = [];
         let autoDjExcludedSongs = new Set();
         let autoDjDiscoveredTracks = [];
         try {
@@ -5831,6 +5830,26 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         }
 
         // Minimal-API Search + Keyboard Selection
+        async function fetchYouTubeOEmbed(videoId) {
+            if (!videoId) return null;
+            try {
+                const url = `https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}&format=json`;
+                const response = await fetch(url);
+                if (!response.ok) return null;
+                const data = await response.json();
+                const authorName = decodeHtmlEntities(data.author_name || "");
+                return {
+                    videoId: String(videoId),
+                    title: decodeHtmlEntities(data.title || ""),
+                    author_name: authorName,
+                    channel: authorName
+                };
+            } catch (error) {
+                console.warn("[TermQ] YouTube oEmbed lookup failed:", error);
+                return null;
+            }
+        }
+
         function updateSearchHighlight() {
             const rows = elSearchResults.querySelectorAll(".search-row");
             rows.forEach((row, i) => {
@@ -5875,7 +5894,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 elCatalogLabel.textContent = "พบลิงก์ YouTube";
                 elCacheBadge.hidden = true;
                 const meta = await fetchYouTubeOEmbed(directId);
-                renderSearchItems([meta], check.ok);
+                renderSearchItems(meta ? [meta] : [], check.ok);
                 return;
             }
 
@@ -6232,7 +6251,9 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             oembedTimer = setTimeout(async () => {
                 const meta = await fetchYouTubeOEmbed(videoId);
                 state.pendingCustomTrack = meta;
-                elPreviewStatus.textContent = `${meta.title} • ${meta.channel}`;
+                elPreviewStatus.textContent = meta
+                    ? `${meta.title} • ${meta.channel}`
+                    : "ดึงข้อมูลจาก YouTube ไม่สำเร็จ กรุณาลองอีกครั้ง";
             }, 250);
         });
 
@@ -6248,6 +6269,13 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             const track = state.pendingCustomTrack && state.pendingCustomTrack.videoId === videoId
                 ? state.pendingCustomTrack
                 : await fetchYouTubeOEmbed(videoId);
+
+            if (!track) {
+                elFormError.textContent = "ดึงข้อมูลจาก YouTube ไม่สำเร็จ กรุณาลองอีกครั้ง";
+                elFormError.hidden = false;
+                elSubmitBtn.disabled = false;
+                return;
+            }
 
             if (await enqueueTrack(track)) {
                 closeCustomModal();
