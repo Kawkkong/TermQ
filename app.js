@@ -1987,11 +1987,15 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     }
                     const data = await response.json();
                     const byId = new Map((data.items || []).map(video => [
-                        String(video.id), Number(video.statistics?.viewCount || 0)
+                        String(video.id), {
+                            viewCount: Number(video.statistics?.viewCount || 0),
+                            available: video.status?.privacyStatus !== "private" && video.status?.embeddable !== false
+                        }
                     ]));
                     for (const id of batch) {
-                        const viewCount = byId.get(id);
-                        if (!Number.isFinite(viewCount) || viewCount < AUTODJ_MIN_VIEW_COUNT) continue;
+                        const videoInfo = byId.get(id);
+                        const viewCount = Number(videoInfo?.viewCount || 0);
+                        if (!videoInfo?.available || !Number.isFinite(viewCount) || viewCount < AUTODJ_MIN_VIEW_COUNT) continue;
                         const original = unique.find(item => item.videoId === id);
                         if (original) verified.push({ ...original, viewCount, [AUTODJ_VIEW_VERIFIED_FIELD]: true });
                     }
@@ -3062,7 +3066,9 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
 
                 addMany(readLocalArray(POPULAR_AUTODJ_POOL_KEY));
                 addMany(readLocalArray(AUTODJ_DISCOVERED_LOCAL_KEY));
+                addMany(autoDjPoolItems);
                 addMany(autoDjDiscoveredTracks);
+                for (const entry of Object.values(readAllLocalCacheMap())) addMany(entry?.items || []);
                 addMany(CURATED_ENGLISH_HITS);
 
                 if (db) {
@@ -3072,7 +3078,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                             get(ref(db, "room/autoDjDiscoveredPool"))
                         ]);
                         const popularData = popularSnap.val();
-                        addMany(popularData?.items || []);
+                        addMany(Array.isArray(popularData) ? popularData : (popularData?.items || []));
                         addMany(discoveredSnap.val());
                     } catch (error) {
                         console.warn("[TermQ] Existing shared Auto-DJ pools could not be read:", error);
