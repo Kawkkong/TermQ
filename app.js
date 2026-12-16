@@ -295,8 +295,6 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             let pressStartedAt = 0;
             let longPressHandled = false;
             let activePointerId = null;
-            let suppressClickUntil = 0;
-
             const closePanel = () => actions.classList.remove("is-offset-open");
             button.addEventListener("pointerdown", event => {
                 if (event.button !== undefined && event.button !== 0) return;
@@ -310,13 +308,11 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 activePointerId = null;
                 if (elapsed >= 420) {
                     longPressHandled = true;
-                    suppressClickUntil = performance.now() + 700;
                     actions.classList.toggle("is-offset-open");
                     event.preventDefault();
                     return;
                 }
                 if (elapsed < 400 && !longPressHandled) {
-                    suppressClickUntil = performance.now() + 700;
                     event.preventDefault();
                     handleManualSync();
                 }
@@ -329,21 +325,24 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             button.addEventListener("pointercancel", cancelPress);
             button.addEventListener("pointerleave", cancelPress);
             button.addEventListener("click", event => {
-                if (performance.now() < suppressClickUntil || true) {
-                    event.preventDefault();
-                    event.stopImmediatePropagation();
-                }
+                event.preventDefault();
+                event.stopImmediatePropagation();
             }, true);
             button.addEventListener("contextmenu", event => event.preventDefault());
-            document.addEventListener("click", event => {
-                if (!actions.contains(event.target)) closePanel();
-            });
-            document.addEventListener("keydown", event => {
-                if (event.key === "Escape" && actions.classList.contains("is-offset-open")) {
-                    closePanel();
-                    event.stopImmediatePropagation();
-                }
-            });
+            if (document.documentElement.dataset.offsetDismissBound !== "true") {
+                document.documentElement.dataset.offsetDismissBound = "true";
+                document.addEventListener("click", event => {
+                    const openActions = document.querySelector(".np-heading-actions.is-offset-open");
+                    if (openActions && !openActions.contains(event.target)) openActions.classList.remove("is-offset-open");
+                });
+                document.addEventListener("keydown", event => {
+                    const openActions = document.querySelector(".np-heading-actions.is-offset-open");
+                    if (event.key === "Escape" && openActions) {
+                        openActions.classList.remove("is-offset-open");
+                        event.stopImmediatePropagation();
+                    }
+                });
+            }
             bindDeviceAudioOffsetControls();
         }
 
