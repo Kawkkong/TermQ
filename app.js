@@ -3134,7 +3134,10 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             ];
             autoDjDiscoveredTracks = [...new Map(initialItems.filter(isAllowedAutoDjTrack)
                 .map(item => [String(item.videoId), compactAutoDjTrack({ ...item, metaChecked: true })])).values()];
-            if (initialItems.length) writeAutoDjPoolCache(autoDjDiscoveredTracks, currentCache?.ts || legacyPopular?.ts || Date.now());
+            // Do not promote an old snapshot to the new cache version before playlists are re-fetched.
+            if (initialItems.length && Number(currentCache?.version || 0) >= 15) {
+                writeAutoDjPoolCache(autoDjDiscoveredTracks, currentCache?.ts || Date.now());
+            }
             try {
                 localStorage.removeItem("termq_autodj_discovered_v1");
                 localStorage.removeItem("termq_popular_autodj_pool_v12");
