@@ -2118,9 +2118,9 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             return String(title || "")
                 .normalize("NFKC")
                 .toLowerCase()
-                .replace(/\\([^)]*\\)|\\[[^\\]]*\\]/g, " ")
-                .replace(/[^\\p{L}\\p{N}\\s]/gu, " ")
-                .replace(/\\s+/g, " ")
+                .replace(/\([^)]*\)|\[[^\]]*\]/g, " ")
+                .replace(/[^\p{L}\p{N}\s]/gu, " ")
+                .replace(/\s+/g, " ")
                 .trim();
         }
 
