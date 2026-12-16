@@ -3258,6 +3258,11 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             if (popularAutoDjPoolPromise) return popularAutoDjPoolPromise;
             popularAutoDjPoolPromise = (async () => {
                 const byId = new Map();
+                if (db) {
+                    const excludedSnap = await get(ref(db, "room/autoDjExcludedSongs"));
+                    const excluded = excludedSnap.val() || {};
+                    autoDjExcludedSongs = new Set(Object.keys(excluded).filter(id => excluded[id] === true));
+                }
                 const addMany = value => {
                     const list = Array.isArray(value) ? value : Object.values(value || {});
                     for (const raw of list) {
@@ -4447,7 +4452,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             const nowPerf = performance.now();
 
             if (forceSeek) {
-                performAdaptiveHardSeek(targetSec, isAndroidDevice);
+                performAdaptiveHardSeek(targetSec, true);
                 updateSyncIndicator(absRawDrift);
                 return;
             }
