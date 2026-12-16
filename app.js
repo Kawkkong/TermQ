@@ -2922,36 +2922,16 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         }
 
         // Popular Playlist Song Pool: ใช้ playlistItems.list แทน search.list ตอนเพลงจบ
-        const POPULAR_AUTODJ_PLAYLISTS = [
-            "PL0QplP0lB_uAel6VpdX9ZPFhbyO86i1V0", // เพลงเศร้าไทย / อินดี้
-            "PLFgquLnL59alCl_2TQvOiD5Vgm1hCaGSI", // Popular Music Videos
-            "PL4fGSI1pDJn5kI81J1fYWK5eZRl1zJ5kM", // Top 100 Music Videos Global
-            "PLMC9KNkIncKtPzgY-5rmhvj7fax8fdxoj", // Pop Music Hits (Global & Thai-favorite English)
-            "PL4QNnZJr8sRPBDlr3IIOlQjn0s99efDYG", // Playlist ที่ผู้ใช้ส่งมา
-            "PLcu5tjBeUT1gzNiD_d0SsYpAt6KDl4vF7", // Playlist ที่ผู้ใช้ส่งมา
-            "PLg-ySgquonf2bEOGU4_h_q09XZSXPXvke", // Playlist ที่ผู้ใช้ส่งมา
-            "UUIdATj73ZAYj1WSakRmQmrA" // เพลงจากช่อง P9D (p9d1)
-        ];
+        const POPULAR_AUTODJ_PLAYLISTS = [];
 
         const CURATED_ENGLISH_HITS = [
-            { videoId: "kPa7bsKwL-c", title: "Lady Gaga, Bruno Mars - Die With A Smile", channel: "Lady Gaga" },
-            { videoId: "ekr2nIex040", title: "ROSÉ & Bruno Mars - APT.", channel: "ROSÉ" },
-            { videoId: "V9PVRfjEBTI", title: "Billie Eilish - BIRDS OF A FEATHER", channel: "Billie Eilish" },
-            { videoId: "eVli-tstM5E", title: "Sabrina Carpenter - Espresso", channel: "Sabrina Carpenter" },
-            { videoId: "cF1Na4AIecM", title: "Sabrina Carpenter - Please Please Please", channel: "Sabrina Carpenter" },
-            { videoId: "4NRXx6U8ABQ", title: "The Weeknd - Blinding Lights", channel: "The Weeknd" },
-            { videoId: "XXYlFuWEuKI", title: "The Weeknd - Save Your Tears", channel: "The Weeknd" },
-            { videoId: "OPf0YbXqDm0", title: "Mark Ronson - Uptown Funk ft. Bruno Mars", channel: "Mark Ronson" },
-            { videoId: "LjhCEhWiKXk", title: "Bruno Mars - Just The Way You Are", channel: "Bruno Mars" },
-            { videoId: "JGwWNGJdvx8", title: "Ed Sheeran - Shape of You", channel: "Ed Sheeran" },
-            { videoId: "2Vv-BfVoq4g", title: "Ed Sheeran - Perfect", channel: "Ed Sheeran" },
-            { videoId: "yKNxeF4KMsY", title: "Coldplay - Yellow", channel: "Coldplay" },
-            { videoId: "dvgZkm1xWPE", title: "Coldplay - Viva La Vida", channel: "Coldplay" },
-            { videoId: "ic8j13piAhQ", title: "Taylor Swift - Cruel Summer", channel: "Taylor Swift" },
-            { videoId: "3AtDnEC4zak", title: "Charlie Puth - We Don't Talk Anymore ft. Selena Gomez", channel: "Charlie Puth" },
-            { videoId: "09R8_2nJtjg", title: "Maroon 5 - Sugar", channel: "Maroon 5" },
-            { videoId: "YQHsXMglC9A", title: "Adele - Hello", channel: "Adele" },
-            { videoId: "BcqxLCWn-CE", title: "Lauv - I Like Me Better", channel: "Lauv" }
+            { videoId: "PNSsaoEG2H8", title: "ILLSLICK - จูบ Remix Feat. หนึ่ง ETC [Official Audio] +Lyrics", channel: "Illslick thelegandary" },
+            { videoId: "2dg9oc78Kv4", title: "เชือกวิเศษ - LABANOON「Official MV」", channel: "Genierock" },
+            { videoId: "7i2ILcDlYU8", title: "ไกลแค่ไหน คือ ใกล้ - getsunova [Official MV]", channel: "GMM GRAMMY OFFICIAL" },
+            { videoId: "yUUbbTx4SMg", title: "คู่ชีวิต - COCKTAIL「Official MV」", channel: "Genierock" },
+            { videoId: "R10mrTJpqPw", title: "คนมีเสน่ห์ - ป้าง นครินทร์「Official MV」", channel: "Genierock" },
+            { videoId: "M7ovvi6UdcI", title: "ซ่อนกลิ่น - PALMY「Official Audio」", channel: "Genierock" },
+            { videoId: "o8uRydqx06g", title: "ถอย (a step back) - Gliss [Official Lyrics Video]", channel: "BH BrickHouse" }
         ];
         // ค้นหาเพลย์ลิสต์ไทยแยกตามแนว เพื่อให้คลังมีเพลงไทยหลากหลายขึ้น
         const THAI_AUTODJ_GENRE_QUERIES = [
