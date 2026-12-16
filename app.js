@@ -2077,7 +2077,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             const incomingMetadata = candidates.length ? await fetchVideoAiDisclosureMap(candidates.map(item => item.videoId)) : {};
             const thaiCandidates = candidates.filter(item => {
                 const meta = incomingMetadata[item.videoId];
-                if (!meta?.channelTitle) return false;
+                if (!meta?.channelTitle) return isThaiLanguageAutoDjTrack(item);
                 return isThaiLanguageAutoDjTrack({
                     ...item,
                     title: meta.title || item.title,
@@ -3182,6 +3182,9 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                             ...(typeof meta.durationSec === "number" ? { durationSec: meta.durationSec } : {})
                         };
                     });
+                } else {
+                    // Without API metadata, conservatively keep only entries whose title is clearly Thai.
+                    metadataEligible = eligible.filter(isThaiLanguageAutoDjTrack);
                 }
                 eligible = metadataEligible;
 
