@@ -2016,6 +2016,16 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             return h * 3600 + min * 60 + s;
         }
 
+        // Thai-only Auto-DJ: trust YouTube's declared audio language, otherwise require Thai script in title.
+        function isThaiLanguageAutoDjTrack(item) {
+            if (!item) return false;
+            const audioLanguage = String(item.defaultAudioLanguage || "").toLowerCase();
+            const declaredLanguage = String(item.defaultLanguage || "").toLowerCase();
+            const language = audioLanguage || declaredLanguage;
+            if (language) return language === "th" || language.startsWith("th-");
+            return /[\\u0E00-\\u0E7F]/.test(String(item.title || ""));
+        }
+
         function isAllowedAutoDjTrack(item) {
             if (!item || !item.videoId) return false;
             if (item.containsSyntheticMedia) return false;
@@ -2064,7 +2074,18 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     discoveredAt: getServerNow()
                 });
             }
-            const accepted = await verifyAutoDjViewCounts(candidates);
+            const incomingMetadata = candidates.length ? await fetchVideoAiDisclosureMap(candidates.map(item => item.videoId)) : {};
+            const thaiCandidates = candidates.filter(item => {
+                const meta = incomingMetadata[item.videoId];
+                if (!meta?.channelTitle) return false;
+                return isThaiLanguageAutoDjTrack({
+                    ...item,
+                    title: meta.title || item.title,
+                    defaultAudioLanguage: meta.defaultAudioLanguage || "",
+                    defaultLanguage: meta.defaultLanguage || ""
+                });
+            });
+            const accepted = await verifyAutoDjViewCounts(thaiCandidates);
             if (!accepted.length) return autoDjDiscoveredTracks;
             try {
                 if (db) {
@@ -2816,6 +2837,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                                 title: decodeHtmlEntities(video.snippet?.title || ""),
                                 description: decodeHtmlEntities(video.snippet?.description || ""),
                                 tags: Array.isArray(video.snippet?.tags) ? video.snippet.tags : [],
+                                defaultAudioLanguage: String(video.snippet?.defaultAudioLanguage || "").toLowerCase(),
+                                defaultLanguage: String(video.snippet?.defaultLanguage || "").toLowerCase(),
                                 durationSec: parseIsoDurationToSec(video.contentDetails?.duration)
                             };
                         }
@@ -3125,13 +3148,11 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 }
 
                 let eligible = [...new Map(candidates.map(item => [String(item.videoId), item])).values()];
-                const alreadyVerified = eligible.filter(item => item[AUTODJ_VIEW_VERIFIED_FIELD] === true
-                    && Number(item.viewCount) >= AUTODJ_MIN_VIEW_COUNT);
-                const needsMetadata = eligible.filter(item => !alreadyVerified.some(valid => valid.videoId === item.videoId));
                 let metadataEligible = [];
-                if (needsMetadata.length && ytKey && !ytKey.includes("ใส่_YOUTUBE_API_KEY")) {
-                    const metadata = await fetchVideoAiDisclosureMap(needsMetadata.map(item => item.videoId));
-                    metadataEligible = needsMetadata.filter(item => {
+                if (eligible.length && ytKey && !ytKey.includes("ใส่_YOUTUBE_API_KEY")) {
+                    // Recheck language for every source, including previously view-verified cache entries.
+                    const metadata = await fetchVideoAiDisclosureMap(eligible.map(item => item.videoId));
+                    metadataEligible = eligible.filter(item => {
                         const meta = metadata[item.videoId];
                         if (!meta?.channelTitle) return false;
                         const enriched = {
@@ -3142,9 +3163,12 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                             description: meta.description || "",
                             tags: meta.tags || [],
                             containsSyntheticMedia: meta.containsSyntheticMedia,
+                            defaultAudioLanguage: meta.defaultAudioLanguage || "",
+                            defaultLanguage: meta.defaultLanguage || "",
                             durationSec: meta.durationSec ?? item.durationSec ?? null
                         };
-                        return isAllowedAutoDjTrack(enriched)
+                        return isThaiLanguageAutoDjTrack(enriched)
+                            && isAllowedAutoDjTrack(enriched)
                             && !(item.channel && AUTO_DJ_AI_CHANNEL_BLOCK_RE.test(item.channel));
                     }).map(item => {
                         const meta = metadata[item.videoId];
@@ -3153,11 +3177,13 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                             title: meta.title || item.title,
                             channel: meta.channelTitle || item.channel,
                             channelId: meta.channelId || "",
+                            defaultAudioLanguage: meta.defaultAudioLanguage || "",
+                            defaultLanguage: meta.defaultLanguage || "",
                             ...(typeof meta.durationSec === "number" ? { durationSec: meta.durationSec } : {})
                         };
                     });
                 }
-                eligible = [...alreadyVerified, ...metadataEligible];
+                eligible = metadataEligible;
 
                 const verified = await verifyAutoDjViewCounts(eligible);
                 const finalPool = filterAutoDjExcludedSongs(verified).filter(item =>
