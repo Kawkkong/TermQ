@@ -271,7 +271,6 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         }
 
         function bindDeviceAudioOffsetControls() {
-            if (!isAndroidDevice) return;
             const minus = document.getElementById("audio-offset-minus");
             const plus = document.getElementById("audio-offset-plus");
             if (minus && minus.dataset.offsetBound !== "true") {
@@ -283,6 +282,69 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 plus.addEventListener("click", () => adjustDeviceAudioOffset(25));
             }
             updateDeviceAudioOffsetUI();
+        }
+
+        function bindManualSyncInteractions() {
+            const button = document.getElementById("manual-sync-btn");
+            const actions = button?.closest(".np-heading-actions");
+            if (!button || !actions || button.dataset.syncBound === "true") return;
+            button.dataset.syncBound = "true";
+            button.style.userSelect = "none";
+            button.style.webkitUserSelect = "none";
+            button.style.webkitTouchCallout = "none";
+            let pressStartedAt = 0;
+            let longPressHandled = false;
+            let activePointerId = null;
+            let suppressClickUntil = 0;
+
+            const closePanel = () => actions.classList.remove("is-offset-open");
+            button.addEventListener("pointerdown", event => {
+                if (event.button !== undefined && event.button !== 0) return;
+                pressStartedAt = performance.now();
+                longPressHandled = false;
+                activePointerId = event.pointerId;
+            });
+            button.addEventListener("pointerup", event => {
+                if (activePointerId !== null && event.pointerId !== activePointerId) return;
+                const elapsed = performance.now() - pressStartedAt;
+                activePointerId = null;
+                if (elapsed >= 420) {
+                    longPressHandled = true;
+                    suppressClickUntil = performance.now() + 700;
+                    actions.classList.toggle("is-offset-open");
+                    event.preventDefault();
+                    return;
+                }
+                if (elapsed < 400 && !longPressHandled) {
+                    suppressClickUntil = performance.now() + 700;
+                    event.preventDefault();
+                    handleManualSync();
+                }
+            });
+            const cancelPress = event => {
+                if (activePointerId !== null && event.pointerId !== activePointerId) return;
+                activePointerId = null;
+                pressStartedAt = 0;
+            };
+            button.addEventListener("pointercancel", cancelPress);
+            button.addEventListener("pointerleave", cancelPress);
+            button.addEventListener("click", event => {
+                if (performance.now() < suppressClickUntil || true) {
+                    event.preventDefault();
+                    event.stopImmediatePropagation();
+                }
+            }, true);
+            button.addEventListener("contextmenu", event => event.preventDefault());
+            document.addEventListener("click", event => {
+                if (!actions.contains(event.target)) closePanel();
+            });
+            document.addEventListener("keydown", event => {
+                if (event.key === "Escape" && actions.classList.contains("is-offset-open")) {
+                    closePanel();
+                    event.stopPropagation();
+                }
+            });
+            bindDeviceAudioOffsetControls();
         }
 
         let db = null;
@@ -911,18 +973,15 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         }
 
                 function playerHeadingMarkup() {
-            const audioOffsetMarkup = isAndroidDevice
-                ? `<div class="audio-offset-ctrl" id="audio-offset-ctrl" title="จูนดีเลย์เสียงเฉพาะเครื่องนี้ (+ เร่งให้เร็วขึ้น / − ชะลอให้ช้าลง)">
-                    <button type="button" class="audio-offset-btn" id="audio-offset-minus" aria-label="ชะลอเสียง 25 มิลลิวินาที">−</button>
-                    <span class="audio-offset-val" id="audio-offset-val">${deviceAudioOffsetMs > 0 ? "+" : ""}${deviceAudioOffsetMs}ms</span>
-                    <button type="button" class="audio-offset-btn" id="audio-offset-plus" aria-label="เร่งเสียง 25 มิลลิวินาที">+</button>
-                </div>`
-                : "";
             return `<div class="section-header-row np-heading-row" style="margin-bottom:0;">
                 <h2 class="section-header">กำลังเล่นอยู่</h2>
                 <div class="np-heading-actions">
-                    ${audioOffsetMarkup}
-                    <button type="button" class="sync-indicator-btn" id="manual-sync-btn" title="ซิงก์อัตโนมัติ (กดเพื่อซิงก์ทันที)" aria-label="ซิงก์อัตโนมัติ">
+                    <div class="audio-offset-ctrl" id="audio-offset-ctrl" title="จูนดีเลย์เสียงเฉพาะเครื่องนี้ (+ เร่งให้เร็วขึ้น / − ชะลอให้ช้าลง)">
+                        <button type="button" class="audio-offset-btn" id="audio-offset-minus" aria-label="ชะลอเสียง 25 มิลลิวินาที">−</button>
+                        <span class="audio-offset-val" id="audio-offset-val">${deviceAudioOffsetMs > 0 ? "+" : ""}${deviceAudioOffsetMs}ms</span>
+                        <button type="button" class="audio-offset-btn" id="audio-offset-plus" aria-label="เร่งเสียง 25 มิลลิวินาที">+</button>
+                    </div>
+                    <button type="button" class="sync-indicator-btn" id="manual-sync-btn" title="แตะเพื่อซิงก์ทันที · กดค้างเพื่อปรับค่า ms" aria-label="ซิงก์ทันที กดค้างเพื่อปรับค่า ms">
                         <span class="sync-dot checking" id="sync-dot" aria-hidden="true"></span><span class="sr-only" id="sync-status">กำลังตรวจสอบ</span>
                     </button>
                 </div>
@@ -5580,7 +5639,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     }
                 }
                 ensureLyricsTrack(track);
-                bindDeviceAudioOffsetControls();
+                bindManualSyncInteractions();
                 updatePulseState();
                 syncYouTubePlayer(false);
                 return;
@@ -5698,7 +5757,6 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
 
             document.getElementById("fullscreen-btn").addEventListener("click", togglePlayerFullscreen);
             document.getElementById("fs-exit-btn").addEventListener("click", togglePlayerFullscreen);
-            document.getElementById("manual-sync-btn").addEventListener("click", handleManualSync);
 
             if (canSkip) {
                 document.getElementById("owner-skip-btn").addEventListener("click", () => advanceTrack(track.instanceId));
