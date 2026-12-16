@@ -2193,8 +2193,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     durationSec: meta.durationSec ?? item.durationSec ?? null
                 };
                 if (!isAllowedAutoDjTrack(enriched)) continue;
-                if (item.metaChecked !== true && !isUserQueuedAutoDjTrack(item)
-                    && !isThaiLanguageAutoDjTrack(enriched)) continue;
+                // Auto-DJ accepts songs in any language; do not reject based on YouTube language metadata.
                 const searchable = [enriched.title, enriched.channel, enriched.description,
                     Array.isArray(enriched.tags) ? enriched.tags.join(" ") : enriched.tags].filter(Boolean).join(" ");
                 if (AUTODJ_DISCOVERY_GARBAGE_RE.test(searchable)) continue;
