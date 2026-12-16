@@ -3448,7 +3448,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             const nowServer = getServerNow();
             const instanceId = track.instanceId;
             runTransaction(ref(db, "room/playbackCheckpoint"), (cur) => {
-                if (cur && cur.instanceId === instanceId && nowServer - Number(cur.updatedAt || 0) < 15000) return;
+                if (!force && cur && cur.instanceId === instanceId && nowServer - Number(cur.updatedAt || 0) < 15000) return;
                 return { instanceId, position: pos, updatedAt: nowServer };
             }).catch(() => { });
         }
@@ -4068,6 +4068,11 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     ? Math.min(0.36, Math.max(0.14, Number(adaptiveSeekLeadSec) || 0.22))
                     : Math.min(0.65, Math.max(0.04, Number(adaptiveSeekLeadSec) || 0.18))) : 0;
             const seekPos = Math.max(0, Number(targetSec) + lead);
+            const knownDuration = getKnownTrackDurationSec(track);
+            if (track?.isPlaying && knownDuration > 10 && seekPos >= knownDuration - 1.5) {
+                recoverOverrunTrackTimeline(track, seekPos, knownDuration);
+                return false;
+            }
             pendingSeekCheck = lead > 0 ? {
                 issuedAtPerf: nowPerf,
                 leadUsedSec: lead,
@@ -4784,6 +4789,11 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 if (playerState === window.YT.PlayerState.BUFFERING) {
                     playerBufferingStallCount++;
                     const recoveryTarget = Math.max(0, getTargetPlaybackSec(track) + adaptiveSeekLeadSec);
+                    const recoveryDuration = getKnownTrackDurationSec(track);
+                    if (recoveryDuration > 10 && recoveryTarget >= recoveryDuration - 1.5) {
+                        recoverOverrunTrackTimeline(track, recoveryTarget, recoveryDuration);
+                        return;
+                    }
                     if (playerBufferingStallCount === 3) {
                         // First buffering recovery: force a fresh seek, then request playback.
                         try {
@@ -5028,6 +5038,11 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                                 const curPos = getInterpolatedPlayerTime();
                                 const tgtPos = getTargetPlaybackSec(state.nowPlaying);
                                 const absDrift = Math.abs(curPos - tgtPos);
+                                const followerDuration = getKnownTrackDurationSec(state.nowPlaying);
+                                if (followerDuration > 10 && tgtPos >= followerDuration - 1.5) {
+                                    recoverOverrunTrackTimeline(state.nowPlaying, tgtPos, followerDuration);
+                                    return;
+                                }
                                 const freshIntro = tgtPos < 2.2;
                                 if (freshIntro ? absDrift > 1.0 : (absDrift > 0.55
                                     && getServerNow() - Number(state.nowPlaying.startedAt || 0) > 4000)) {
@@ -5101,6 +5116,11 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                                 if (endedTrack?.isPlaying) {
                                     try {
                                         const resumeAt = getTargetPlaybackSec(endedTrack);
+                                        const endedKnownDuration = getKnownTrackDurationSec(endedTrack);
+                                        if (endedKnownDuration > 10 && resumeAt >= endedKnownDuration - 1.5) {
+                                            recoverOverrunTrackTimeline(endedTrack, resumeAt, endedKnownDuration);
+                                            return;
+                                        }
                                         seekPlayerTo(Math.max(0, resumeAt), true);
                                         ytPlayer.playVideo();
                                     } catch { }
@@ -6484,7 +6504,10 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     if (playerState === window.YT.PlayerState.PLAYING && drift <= 0.65) updateSyncIndicator(drift);
                 } else if (!isCurrentTrackOwner(track)) {
                     const target = getTargetPlaybackSec(track), current = Number(ytPlayer.getCurrentTime()) || 0;
-                    if (Math.abs(current - target) > 0.55) { try { seekPlayerTo(target, true); } catch { }
+                    const pausedDuration = getKnownTrackDurationSec(track);
+                    if (pausedDuration > 10 && target >= pausedDuration - 1.5) {
+                        recoverOverrunTrackTimeline(track, target, pausedDuration);
+                    } else if (Math.abs(current - target) > 0.55) { try { seekPlayerTo(target, true); } catch { }
                     } else {
                         updateSyncIndicator(Math.abs(current - target));
                     }
