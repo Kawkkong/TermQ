@@ -3230,14 +3230,10 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 const raw = safeGetStorage(POPULAR_AUTODJ_POOL_KEY);
                 cached = raw ? JSON.parse(raw) : null;
             } catch { }
-            if (!forceRefresh && cached?.version >= 14 && Array.isArray(cached.items)
-                && Date.now() - Number(cached.ts || 0) < POPULAR_AUTODJ_POOL_TTL_MS) {
-                const cachedItems = cached.items.filter(isAllowedAutoDjTrack)
-                    .map(item => compactAutoDjTrack({ ...item, metaChecked: item.metaChecked === true })).filter(Boolean);
-                autoDjDiscoveredTracks = cachedItems;
-                autoDjPoolItems = mergeAutoDjDiscoveredTracks(cachedItems);
-                return autoDjPoolItems;
-            }
+            // Local storage differs by browser/device. Treat it as a cache only:
+            // always merge it with Firebase so iOS and Android converge on one shared pool.
+            const localCacheFresh = !forceRefresh && cached?.version >= 14 && Array.isArray(cached.items)
+                && Date.now() - Number(cached.ts || 0) < POPULAR_AUTODJ_POOL_TTL_MS;
             popularAutoDjPoolPromise = (async () => {
                 const now = Date.now();
                 const byId = new Map();
@@ -3277,7 +3273,9 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 }
                 const ytKey = (window.TERMQ_YOUTUBE_API_KEY || "").trim();
                 const playlistIds = [...new Set([...autoDjCustomPlaylists.map(item => item.id), ...POPULAR_AUTODJ_PLAYLISTS])];
-                if (ytKey && !ytKey.includes("ใส่_YOUTUBE_API_KEY")) {
+                // Skip expensive playlist refresh when the local snapshot is fresh,
+                // but never skip the Firebase merge or shared-pool write below.
+                if (ytKey && !ytKey.includes("ใส่_YOUTUBE_API_KEY") && !localCacheFresh) {
                     const playlistResults = await Promise.all(playlistIds.map(async playlistId => {
                         const collected = [];
                         let pageToken = "";
