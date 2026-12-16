@@ -10,7 +10,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         const MIN_AUTODJ_DURATION_SEC = 75; // กันคลิป YouTube Shorts (<= 60-74 วิ)
         const MIN_SEARCH_DURATION_SEC = 65; // กรองคลิป Short ออกจากการค้นหาด้วย
         const MAX_AUTODJ_DURATION_SEC = 7 * 60; // ไม่สุ่มเพลงที่ยาวเกิน 7 นาที (420 วินาที)
-        const LOCAL_CACHE_KEY = "termq_yt_search_cache_v6";
+        const LOCAL_CACHE_KEY = "termq_yt_search_cache_v7";
         const LOCAL_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
         const SHARED_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
         const AUTODJ_CACHE_TTL_MS = 6 * 60 * 60 * 1000; // รีเฟรชคลัง Auto-DJ ทุก 6 ชม. ไม่ซ้ำวน
@@ -2224,7 +2224,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                         || normalizeAutoDjSongTitle(item?.title) === normalizedTitle)) return;
                     const byId = new Map(entries.filter(item => item?.videoId).map(item => [String(item.videoId), item]));
                     byId.set(videoId, candidate);
-                    return [...byId.values()].slice(-300);
+                    return [...byId.values()];
                 });
                 if (!tx.committed) return false;
                 const rawSaved = tx.snapshot?.val();
@@ -2233,11 +2233,12 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 const byId = new Map(savedTracks.filter(item => item?.videoId).map(item => [String(item.videoId), item]));
                 if ([...byId.values()].some(item => normalizeAutoDjSongTitle(item.title) === normalizedTitle)) return false;
                 byId.set(videoId, candidate);
-                savedTracks = [...byId.values()].slice(-300);
+                savedTracks = [...byId.values()];
             }
 
-            autoDjDiscoveredTracks = savedTracks.filter(item => item?.videoId && isAllowedAutoDjTrack(item)).slice(-300);
-            safeSetStorage(AUTODJ_DISCOVERED_LOCAL_KEY, JSON.stringify(autoDjDiscoveredTracks));
+            autoDjDiscoveredTracks = savedTracks.filter(item => item?.videoId && isAllowedAutoDjTrack(item));
+            try { safeSetStorage(AUTODJ_DISCOVERED_LOCAL_KEY, JSON.stringify(autoDjDiscoveredTracks)); }
+            catch (error) { console.warn("[TermQ] Could not cache the expanded Auto-DJ pool locally:", error); }
 
             let popularCache = {};
             try {
@@ -2247,12 +2248,16 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             const popularItems = Array.isArray(popularCache?.items) ? popularCache.items : [];
             const popularById = new Map(popularItems.filter(item => item?.videoId).map(item => [String(item.videoId), item]));
             popularById.set(videoId, candidate);
-            safeSetStorage(POPULAR_AUTODJ_POOL_KEY, JSON.stringify({
-                ...popularCache,
-                version: Number(popularCache?.version || 13),
-                ts: Date.now(),
-                items: [...popularById.values()].slice(-300)
-            }));
+            try {
+                safeSetStorage(POPULAR_AUTODJ_POOL_KEY, JSON.stringify({
+                    ...popularCache,
+                    version: Number(popularCache?.version || 13),
+                    ts: Date.now(),
+                    items: [...popularById.values()]
+                }));
+            } catch (error) {
+                console.warn("[TermQ] Could not cache the expanded popular Auto-DJ pool locally:", error);
+            }
 
             autoDjPoolItems = mergeAutoDjDiscoveredTracks(autoDjPoolItems);
             refreshAutoDjShuffleBagsForPool(autoDjPoolItems)
@@ -2307,37 +2312,40 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     const tx = await runTransaction(ref(db, "room/autoDjDiscoveredPool"), current => {
                         const existing = Array.isArray(current) ? current : Object.values(current || {});
                         const byId = new Map(existing.filter(x => x?.videoId
-                            && x[AUTODJ_VIEW_VERIFIED_FIELD] === true
-                            && Number(x.viewCount) >= AUTODJ_MIN_VIEW_COUNT)
+                            && (isUserQueuedAutoDjTrack(x)
+                                || (x[AUTODJ_VIEW_VERIFIED_FIELD] === true && Number(x.viewCount) >= AUTODJ_MIN_VIEW_COUNT)))
                             .map(x => [String(x.videoId), x]));
                         for (const item of accepted) if (!byId.has(item.videoId)) byId.set(item.videoId, item);
-                        return [...byId.values()].slice(-300);
+                        return [...byId.values()];
                     });
                     if (tx.committed && tx.snapshot?.exists()) autoDjDiscoveredTracks = Object.values(tx.snapshot.val() || {}).filter(x => isAllowedAutoDjTrack(x)
-                        && x[AUTODJ_VIEW_VERIFIED_FIELD] === true
-                        && Number(x.viewCount) >= AUTODJ_MIN_VIEW_COUNT);
+                        && (isUserQueuedAutoDjTrack(x)
+                            || (x[AUTODJ_VIEW_VERIFIED_FIELD] === true && Number(x.viewCount) >= AUTODJ_MIN_VIEW_COUNT)));
                     else {
-                        const fallback = new Map(autoDjDiscoveredTracks.filter(x => x[AUTODJ_VIEW_VERIFIED_FIELD] === true
-                            && Number(x.viewCount) >= AUTODJ_MIN_VIEW_COUNT).map(x => [String(x.videoId), x]));
+                        const fallback = new Map(autoDjDiscoveredTracks.filter(x => isUserQueuedAutoDjTrack(x)
+                            || (x[AUTODJ_VIEW_VERIFIED_FIELD] === true && Number(x.viewCount) >= AUTODJ_MIN_VIEW_COUNT))
+                            .map(x => [String(x.videoId), x]));
                         for (const item of accepted) if (!fallback.has(item.videoId)) fallback.set(item.videoId, item);
-                        autoDjDiscoveredTracks = [...fallback.values()].slice(-300);
+                        autoDjDiscoveredTracks = [...fallback.values()];
                     }
                 } else {
-                    const byId = new Map(autoDjDiscoveredTracks.filter(x => x[AUTODJ_VIEW_VERIFIED_FIELD] === true
-                        && Number(x.viewCount) >= AUTODJ_MIN_VIEW_COUNT).map(x => [String(x.videoId), x]));
+                    const byId = new Map(autoDjDiscoveredTracks.filter(x => isUserQueuedAutoDjTrack(x)
+                        || (x[AUTODJ_VIEW_VERIFIED_FIELD] === true && Number(x.viewCount) >= AUTODJ_MIN_VIEW_COUNT))
+                        .map(x => [String(x.videoId), x]));
                     for (const item of accepted) if (!byId.has(item.videoId)) byId.set(item.videoId, item);
-                    autoDjDiscoveredTracks = [...byId.values()].slice(-300);
+                    autoDjDiscoveredTracks = [...byId.values()];
                 }
             } catch (error) {
                 console.warn("[TermQ] Shared discovered pool write failed; using local fallback:", error);
                 const byId = new Map(autoDjDiscoveredTracks.map(x => [String(x.videoId), x]));
                 for (const item of accepted) if (!byId.has(item.videoId)) byId.set(item.videoId, item);
-                autoDjDiscoveredTracks = [...byId.values()].slice(-300);
+                autoDjDiscoveredTracks = [...byId.values()];
             }
             autoDjDiscoveredTracks = autoDjDiscoveredTracks.filter(x => isAllowedAutoDjTrack(x)
-                && x[AUTODJ_VIEW_VERIFIED_FIELD] === true
-                && Number(x.viewCount) >= AUTODJ_MIN_VIEW_COUNT).slice(-300);
-            safeSetStorage(AUTODJ_DISCOVERED_LOCAL_KEY, JSON.stringify(autoDjDiscoveredTracks));
+                && (isUserQueuedAutoDjTrack(x)
+                    || (x[AUTODJ_VIEW_VERIFIED_FIELD] === true && Number(x.viewCount) >= AUTODJ_MIN_VIEW_COUNT)));
+            try { safeSetStorage(AUTODJ_DISCOVERED_LOCAL_KEY, JSON.stringify(autoDjDiscoveredTracks)); }
+            catch (error) { console.warn("[TermQ] Could not cache the expanded Auto-DJ pool locally:", error); }
             autoDjPoolItems = mergeAutoDjDiscoveredTracks(autoDjPoolItems);
             renderAutoDjPoolList();
             return autoDjDiscoveredTracks;
@@ -2994,10 +3002,10 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             if (typeof autoDjPoolItems !== "undefined" && Array.isArray(autoDjPoolItems)) autoDjPoolItems.forEach(addIfMatch);
             const map = readAllLocalCacheMap();
             Object.values(map).forEach((entry) => {
-                if (matches.length >= 30) return;
+                if (matches.length >= 50) return;
                 if (entry && Array.isArray(entry.items)) entry.items.forEach(addIfMatch);
             });
-            return matches.slice(0, 30);
+            return matches.slice(0, 50);
         }
         async function readSharedSearchCache(queryKey, ttlMs = SHARED_CACHE_TTL_MS) {
             if (!db) return null;
@@ -3137,7 +3145,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             const forAutoDj = Boolean(options.forAutoDj);
             const minDur = forAutoDj ? MIN_AUTODJ_DURATION_SEC : MIN_SEARCH_DURATION_SEC;
 
-            const requestedMaxResults = forAutoDj ? maxResults : 30;
+            const requestedMaxResults = forAutoDj ? maxResults : 50;
             let url = `https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&videoEmbeddable=true&maxResults=${requestedMaxResults}&q=${encodeURIComponent(q)}&key=${encodeURIComponent(ytKey)}`;
             if (!forAutoDj) url += "&regionCode=TH&relevanceLanguage=th";
             if (forAutoDj) {
@@ -3210,7 +3218,6 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 items = items
                     .map((item, index) => ({ item, index, score: scoreYouTubeSearchItem(item, q) }))
                     .sort((left, right) => right.score - left.score || left.index - right.index)
-                    .slice(0, 25)
                     .map(entry => entry.item);
             }
             return items;
@@ -3409,12 +3416,16 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 const finalPool = filterAutoDjExcludedSongs([...verified, ...userQueuedPool]).filter(item =>
                     isUserQueuedAutoDjTrack(item)
                     || (Number(item.viewCount) >= AUTODJ_MIN_VIEW_COUNT && item[AUTODJ_VIEW_VERIFIED_FIELD] === true));
-                const uniquePool = [...new Map(finalPool.map(item => [String(item.videoId), item])).values()].slice(-300);
+                const uniquePool = [...new Map(finalPool.map(item => [String(item.videoId), item])).values()];
 
                 autoDjDiscoveredTracks = uniquePool;
                 autoDjPoolItems = uniquePool;
-                safeSetStorage(POPULAR_AUTODJ_POOL_KEY, JSON.stringify({ version: 13, ts: now, items: uniquePool }));
-                safeSetStorage(AUTODJ_DISCOVERED_LOCAL_KEY, JSON.stringify(uniquePool));
+                try {
+                    safeSetStorage(POPULAR_AUTODJ_POOL_KEY, JSON.stringify({ version: 13, ts: now, items: uniquePool }));
+                    safeSetStorage(AUTODJ_DISCOVERED_LOCAL_KEY, JSON.stringify(uniquePool));
+                } catch (error) {
+                    console.warn("[TermQ] Could not cache the expanded Auto-DJ pools locally:", error);
+                }
                 if (db) {
                     const payload = { version: 13, ts: getServerNow(), items: uniquePool };
                     await Promise.all([
@@ -6172,7 +6183,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     else if (!showLocalFallback()) showStatus("โควตาค้นหา YouTube วันนี้เต็มแล้ว — วางลิงก์ YouTube ในช่องค้นหาได้โดยตรง");
                     return;
                 }
-                const items = await callYouTubeSearchApi(q, 25, { forAutoDj: false, signal: controller.signal });
+                const items = await callYouTubeSearchApi(q, 50, { forAutoDj: false, signal: controller.signal });
                 if (!isCurrent()) return;
                 if (!Array.isArray(items) || !items.length) {
                     if (forceRefresh) {
@@ -6859,8 +6870,9 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 const entries = Array.isArray(raw) ? raw : Object.values(raw || {});
                 autoDjDiscoveredTracks = entries.filter(item => item && item.videoId && isAllowedAutoDjTrack(item)
                         && (isUserQueuedAutoDjTrack(item)
-                            || (item[AUTODJ_VIEW_VERIFIED_FIELD] === true && Number(item.viewCount) >= AUTODJ_MIN_VIEW_COUNT))).slice(-300);
-                safeSetStorage(AUTODJ_DISCOVERED_LOCAL_KEY, JSON.stringify(autoDjDiscoveredTracks));
+                            || (item[AUTODJ_VIEW_VERIFIED_FIELD] === true && Number(item.viewCount) >= AUTODJ_MIN_VIEW_COUNT)));
+                try { safeSetStorage(AUTODJ_DISCOVERED_LOCAL_KEY, JSON.stringify(autoDjDiscoveredTracks)); }
+            catch (error) { console.warn("[TermQ] Could not cache the expanded Auto-DJ pool locally:", error); }
                 autoDjPoolItems = mergeAutoDjDiscoveredTracks(autoDjPoolItems);
                 refreshAutoDjShuffleBagsForPool(autoDjPoolItems).catch(error => console.warn("[TermQ] Discovered pool refresh failed:", error));
                 renderAutoDjPoolList();
