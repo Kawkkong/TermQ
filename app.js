@@ -504,6 +504,59 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             return getRoomTimelineSec(track) + getEffectiveAudioLatencySec();
         }
 
+        function getKnownTrackDurationSec(track) {
+            if (!track) return 0;
+            let ytDur = 0;
+            try {
+                const activeVid = String(ytPlayer?.getVideoData?.()?.video_id || "");
+                if (ytPlayer && ytPlayerReady && activeVid === String(track.videoId || "")
+                    && typeof ytPlayer.getDuration === "function") {
+                    ytDur = Number(ytPlayer.getDuration()) || 0;
+                }
+            } catch { }
+            if (ytDur > 10) return ytDur;
+            const trackDur = Number(track.durationSec || 0);
+            if (trackDur > 10) return trackDur;
+            const hist = state.history.find(h => h && String(h.videoId) === String(track.videoId));
+            const histDur = Number(hist?.durationSec || 0);
+            return histDur > 10 ? histDur : 0;
+        }
+
+        let lastOverrunRecoverInstanceId = "";
+        let lastOverrunRecoverAt = 0;
+        function recoverOverrunTrackTimeline(track, rawTargetSec, durationSec) {
+            if (!track || !track.isPlaying || !(durationSec > 10)
+                || !(rawTargetSec >= durationSec - 1.5)) return false;
+            const nowPerf = performance.now();
+            if (lastOverrunRecoverInstanceId === track.instanceId
+                && nowPerf - lastOverrunRecoverAt < 4000) return true;
+            lastOverrunRecoverInstanceId = String(track.instanceId || "");
+            lastOverrunRecoverAt = nowPerf;
+
+            resetInterpolatedPlayerClock();
+            isConvergingSync = false;
+            lockedStreakCount = 0;
+            const shouldAdvance = (presenceInitialized && onlinePresenceCount <= 1)
+                || rawTargetSec >= durationSec + 2;
+            if (shouldAdvance) {
+                Promise.resolve(advanceTrack(track.instanceId, { naturalEnd: true })).catch(error => {
+                    console.warn("[TermQ] Overrun track advance failed:", error);
+                });
+                setTimeout(() => {
+                    if (!db || !state.nowPlaying || state.nowPlaying.instanceId !== track.instanceId) return;
+                    const now = getServerNow();
+                    runTransaction(ref(db, "room/nowPlaying"), cur => {
+                        if (!cur || cur.instanceId !== track.instanceId) return;
+                        return {
+                            ...cur, basePosition: 0, updatedAt: now,
+                            lastActivePos: 0, lastActiveAt: now, isPlaying: true
+                        };
+                    }).catch(error => console.warn("[TermQ] Overrun timeline reset failed:", error));
+                }, 3000);
+            }
+            return true;
+        }
+
         // Volume Control Helpers (Per-Device) — Apple-style SVG Icons
         function getVolumeIcon(vol, muted) {
             if (muted || vol <= 0) return "🔇";
@@ -3374,20 +3427,24 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         }
 
         let lastCheckpointAt = 0;
-        function savePlaybackCheckpointIfPlaying() {
+        function savePlaybackCheckpointIfPlaying(force = false) {
             const track = state.nowPlaying;
-            if (!db || !track || !track.isPlaying || onlinePresenceCount <= 0) return;
-            if (!ytPlayer || !ytPlayerReady || typeof ytPlayer.getPlayerState !== "function") return;
-            if (ytPlayer.getPlayerState() !== window.YT.PlayerState.PLAYING) return;
+            if (!db || !track || (!force && (!track.isPlaying || onlinePresenceCount <= 0))) return;
+            if (!ytPlayer || !ytPlayerReady || typeof ytPlayer.getCurrentTime !== "function") return;
+            let playerState = -1;
+            try { playerState = ytPlayer.getPlayerState(); } catch { }
+            if (!force && playerState !== window.YT.PlayerState.PLAYING) return;
             const playbackOwnerId = track.playbackOwnerId || track.addedById || "";
             const checkpointWriterId = playbackOwnerId && onlinePresenceClientIds.has(playbackOwnerId)
                 ? playbackOwnerId
                 : [...onlinePresenceClientIds].sort()[0];
             if (!checkpointWriterId || checkpointWriterId !== termqClientId) return;
             const nowPerf = performance.now();
-            if (nowPerf - lastCheckpointAt < 15000) return;
+            if (!force && nowPerf - lastCheckpointAt < 15000) return;
             lastCheckpointAt = nowPerf;
-            const pos = Math.max(0, (Number(ytPlayer.getCurrentTime()) || 0) - getSharedAudioLatencySec());
+            const rawPosition = Number(ytPlayer.getCurrentTime());
+            if (!Number.isFinite(rawPosition) || rawPosition < 0) return;
+            const pos = Math.max(0, rawPosition - getSharedAudioLatencySec());
             const nowServer = getServerNow();
             const instanceId = track.instanceId;
             runTransaction(ref(db, "room/playbackCheckpoint"), (cur) => {
@@ -3435,31 +3492,35 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                         || (onlinePresenceCount === 1 && previousPresenceCount === 0 && (now - curLastAt) > 45000);
                     const checkpointPosition = checkpoint && checkpoint.instanceId === cur.instanceId
                         ? Number(checkpoint.position) : NaN;
-                    const checkpointUpdatedAt = Number(checkpoint?.updatedAt || 0);
-                    const checkpointIsFresh = checkpointUpdatedAt > 0
-                        && now >= checkpointUpdatedAt && now - checkpointUpdatedAt <= 60000;
-                    const duration = Number(cur.durationSec || 0);
+                    const duration = getKnownTrackDurationSec(cur) || Number(cur.durationSec || 0);
                     const hasValidCheckpoint = Number.isFinite(checkpointPosition)
                         && checkpointPosition >= 0 && (!duration || checkpointPosition <= duration + 2);
-                    const lastKnownPosition = hasValidCheckpoint
+                    const safeRestorePos = hasValidCheckpoint
                         ? checkpointPosition
                         : Math.max(0, Number(cur.lastActivePos ?? cur.basePosition ?? 0));
-                    // When Android was killed in the background, the room timeline keeps
-                    // advancing even though no player is alive. Prefer its recent durable
-                    // checkpoint once that extrapolated timeline has clearly run ahead.
-                    const abandonedPastCheckpoint = curAbandoned && trulyEmpty
-                        && hasValidCheckpoint && checkpointIsFresh
-                        && (calculatedPosition > checkpointPosition + 25
-                            || (duration > 0 && calculatedPosition >= duration));
-                    const resumePos = curPausedEmpty
-                        ? curBase
-                        : (abandonedPastCheckpoint ? lastKnownPosition : calculatedPosition);
+                    let resumePos;
+                    if (curAbandoned && trulyEmpty) {
+                        // Never extrapolate a room timeline while every client was away.
+                        resumePos = duration > 10
+                            ? (safeRestorePos >= duration - 4 ? 0 : Math.max(0, Math.min(safeRestorePos, duration - 3)))
+                            : safeRestorePos;
+                        if (duration > 10 && calculatedPosition >= duration) {
+                            resumePos = safeRestorePos < duration - 4 ? safeRestorePos : 0;
+                        }
+                    } else {
+                        resumePos = curPausedEmpty ? curBase : calculatedPosition;
+                    }
+                    if (duration > 10 && resumePos >= duration - 2) {
+                        resumePos = Math.max(0, Math.min(safeRestorePos, duration - 5));
+                        if (resumePos >= duration - 2) resumePos = 0;
+                    }
                     return {
                         ...cur,
                         isPlaying: true,
                         basePosition: resumePos,
                         lastActivePos: resumePos,
                         lastActiveAt: now,
+                        durationSec: duration > 10 ? Math.round(duration) : cur.durationSec,
                         updatedAt: now,
                         pausedAt: null,
                         pausedReason: null,
@@ -3540,10 +3601,15 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     || typeof ytPlayer.getPlayerState !== "function"
                     || typeof ytPlayer.getDuration !== "function"
                     || typeof ytPlayer.getCurrentTime !== "function") return;
+                const duration = getKnownTrackDurationSec(track) || Number(ytPlayer.getDuration());
+                const roomPosition = getRoomTimelineSec(track);
+                if (duration > 10 && roomPosition >= duration + 2.5) {
+                    recoverOverrunTrackTimeline(track, roomPosition, duration);
+                    return;
+                }
                 let playerState = -1;
                 try { playerState = ytPlayer.getPlayerState(); } catch { return; }
                 if (playerState !== window.YT.PlayerState.PLAYING) return;
-                const duration = Number(ytPlayer.getDuration());
                 const position = Number(ytPlayer.getCurrentTime());
                 if (Number.isFinite(duration) && duration > 0 && Number.isFinite(position)
                     && position >= duration - 1.5) advanceTrack(track.instanceId, { naturalEnd: true });
@@ -4156,6 +4222,11 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             if (isCurrentTrackOwner(track)) return;
 
             const targetSec = getTargetPlaybackSec(track);
+            const knownDuration = getKnownTrackDurationSec(track);
+            if (track.isPlaying && knownDuration > 10 && targetSec >= knownDuration - 1.5) {
+                recoverOverrunTrackTimeline(track, targetSec, knownDuration);
+                return;
+            }
             const isFreshIntro = targetSec < 10.0;
             const playerState = typeof ytPlayer.getPlayerState === "function" ? ytPlayer.getPlayerState() : -1;
             // Every newly joined device follows the room timeline silently by default.
@@ -4416,6 +4487,15 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 const trackInstance = state.nowPlaying.instanceId;
                 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
                 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+                const abortForOverrun = (targetSec) => {
+                    const currentTrack = state.nowPlaying;
+                    const duration = getKnownTrackDurationSec(currentTrack);
+                    if (currentTrack && duration > 10 && targetSec >= duration - 1.5) {
+                        recoverOverrunTrackTimeline(currentTrack, targetSec, duration);
+                        return true;
+                    }
+                    return false;
+                };
                 lastHardSeekAt = 0;
                 lockedStreakCount = 0;
                 driftSamples = [];
@@ -4431,12 +4511,14 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
 
                 if (!listenerPlaybackEnabled) {
                     const target = Math.max(0, getTargetPlaybackSec(state.nowPlaying));
+                    if (abortForOverrun(target)) return false;
                     try { seekPlayerTo(target, true); } catch { }
                     updateSyncIndicator(0);
                     return true;
                 }
                 if (!state.nowPlaying.isPlaying) {
                     const target = Math.max(0, getTargetPlaybackSec(state.nowPlaying));
+                    if (abortForOverrun(target)) return false;
                     try { seekPlayerTo(target, true); ytPlayer.pauseVideo(); } catch { }
                     updateSyncIndicator(0);
                     return true;
@@ -4456,6 +4538,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     if (runId !== activeConvergeRunId) return false;
                     if (!state.nowPlaying || state.nowPlaying.instanceId !== trackInstance) return false;
                     const before = Math.max(0, getTargetPlaybackSec(state.nowPlaying));
+                    if (abortForOverrun(before)) return false;
                     const playerTimeBeforeSeek = getInterpolatedPlayerTime();
                     const coldSeekBoost = isAndroidDevice && attempt === 0
                         && Math.abs(before - playerTimeBeforeSeek) > 2.0 ? 0.08 : 0;
@@ -4550,7 +4633,9 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                             // Retune the local seek lead from measured decoder drift before correction.
                             lead = clamp(lead - settledDrift * 0.70, minLead, maxLead);
                             adaptiveSeekLeadSec = lead;
-                            seekPlayerTo(Math.max(0, getTargetPlaybackSec(state.nowPlaying) + lead), true);
+                            const verifyTarget = Math.max(0, getTargetPlaybackSec(state.nowPlaying));
+                            if (abortForOverrun(verifyTarget)) return false;
+                            seekPlayerTo(Math.max(0, verifyTarget + lead), true);
 
                             let currentState = -1;
                             try { currentState = ytPlayer.getPlayerState(); } catch { }
@@ -4564,7 +4649,9 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                             if (!tickingReady) return false;
                             await wait(350);
                         } else {
-                            const correctionTarget = Math.max(0, getTargetPlaybackSec(state.nowPlaying) + lead);
+                            const verifyTarget = Math.max(0, getTargetPlaybackSec(state.nowPlaying));
+                            if (abortForOverrun(verifyTarget)) return false;
+                            const correctionTarget = Math.max(0, verifyTarget + lead);
                             seekPlayerTo(correctionTarget, true);
                             let currentState = -1;
                             try { currentState = ytPlayer.getPlayerState(); } catch { }
@@ -4765,6 +4852,10 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             const ownerMode = isCurrentTrackOwner(track);
             if (currentLoadedInstanceId !== track.instanceId) resetInterpolatedPlayerClock();
             const startSec = Math.max(0, getTargetPlaybackSec(track));
+            const knownDuration = getKnownTrackDurationSec(track);
+            const startOverrun = knownDuration > 10 && startSec >= knownDuration - 2;
+            if (startOverrun) recoverOverrunTrackTimeline(track, startSec, knownDuration);
+            const safeStartSec = startOverrun ? 0 : startSec;
             const basePositionSec = Math.max(0, Number(track.basePosition) || 0);
             const isFreshTrackStart = basePositionSec < 1.5 && startSec < 3.0;
             const initialStart = isFreshTrackStart || startSec < 3.0
@@ -4796,7 +4887,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 }
                 const loadOpts = {
                     videoId: track.videoId,
-                    startSeconds: isFreshTrackStart || startSec < 3.0 ? 0 : startSec
+                    startSeconds: startOverrun || isFreshTrackStart || startSec < 3.0 ? 0 : safeStartSec
                 };
                 if (state.videoQuality && state.videoQuality !== "default") {
                     loadOpts.suggestedQuality = state.videoQuality;
@@ -4845,7 +4936,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 autoplay: track.isPlaying ? 1 : 0,
                 controls: 0, // ซ่อน YouTube controls ใช้แถบควบคุมของ TermQ เท่านั้น
                 disablekb: 1, // ปิดคีย์ลัดใน iframe เพื่อไม่ให้ชนกับคีย์ลัดไร้เมาส์ของเว็บ
-                start: isFreshTrackStart ? 0 : initialStart,
+                start: startOverrun || isFreshTrackStart ? 0 : initialStart,
                 rel: 0,
                 modestbranding: 1,
                 playsinline: 1,
@@ -4911,6 +5002,14 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                             if (IS_IOS_DEVICE) applyVolumeToPlayer();
                             markCurrentTrackStarted();
                             if (activeTrack && activeTrack.isPlaying) scheduleIntroDriftCheck(activeTrack);
+                            const playingDuration = Number(ytPlayer?.getDuration?.()) || 0;
+                            if (playingDuration > 10 && activeTrack
+                                && (!activeTrack.durationSec || Math.abs(Number(activeTrack.durationSec) - playingDuration) > 5)) {
+                                runTransaction(ref(db, "room/nowPlaying"), cur => {
+                                    if (!cur || cur.instanceId !== activeTrack.instanceId || cur.durationSec) return;
+                                    return { ...cur, durationSec: Math.round(playingDuration) };
+                                }).catch(error => console.warn("[TermQ] Track duration persistence failed:", error));
+                            }
                             if (state.nowPlaying && initialPrecisionSeekInstanceId === state.nowPlaying.instanceId) {
                                 initialPrecisionSeekInstanceId = null;
                                 if (isCurrentTrackOwner(state.nowPlaying)) {
@@ -6311,6 +6410,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             lastResumeResyncAtPerf = nowPerf;
             updateStatusUI();
             if (db && getTodayDateKey() !== currentChatDateKey) subscribeTodayChat();
+            if (db) resumeRoomForListener().catch(error => console.warn("[TermQ] Foreground room resume failed:", error));
             const track = state.nowPlaying;
             if (track && (!ytPlayer || !ytPlayerReady)) {
                 // A suspended tab may return with the iframe/player lost. Recreate it
@@ -6358,7 +6458,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     if (!isCurrentTrackOwner(track) && track.isPlaying) {
                         const resumeInstanceId = track.instanceId;
                         setTimeout(() => {
-                            if (document.hidden || !state.nowPlaying
+                            if (document.hidden || resumeRoomForListenerInProgress || !state.nowPlaying
                                 || state.nowPlaying.instanceId !== resumeInstanceId
                                 || !state.nowPlaying.isPlaying || isCurrentTrackOwner(state.nowPlaying)
                                 || !ytPlayer || !ytPlayerReady) return;
@@ -6366,6 +6466,11 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                             const resumedState = typeof ytPlayer.getPlayerState === "function"
                                 ? ytPlayer.getPlayerState() : -1;
                             const resumedTarget = getTargetPlaybackSec(resumedTrack);
+                            const resumedDuration = getKnownTrackDurationSec(resumedTrack);
+                            if (resumedDuration > 10 && resumedTarget >= resumedDuration - 1.5) {
+                                recoverOverrunTrackTimeline(resumedTrack, resumedTarget, resumedDuration);
+                                return;
+                            }
                             const resumedCurrent = Number(ytPlayer.getCurrentTime()) || 0;
                             const resumedDrift = Math.abs(resumedCurrent - resumedTarget);
                             const trackAgeMs = getServerNow() - Number(resumedTrack.startedAt || 0);
@@ -6389,6 +6494,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         }
         document.addEventListener("visibilitychange", () => {
             if (document.hidden) {
+                savePlaybackCheckpointIfPlaying(true);
+                if (presenceInitialized && onlinePresenceCount <= 1) pauseRoomForNoListeners();
                 if (state.perfMode === "battery") stopSyncLoop();
                 return;
             }
@@ -6491,14 +6598,27 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     return;
                 }
                 registerRoomPresence();
+                resumeRoomForListener().catch(error => console.warn("[TermQ] Reconnect room resume failed:", error));
                 if (!autoDjPoolPrewarmed) {
                     autoDjPoolPrewarmed = true;
                     loadPopularAutoDjSongPool().catch(() => { autoDjPoolPrewarmed = false; });
                 }
                 if (state.nowPlaying && ytPlayer && ytPlayerReady) {
-                    lockedStreakCount = 0;
-                    if (!isCurrentTrackOwner(state.nowPlaying)) applyViewerSync(true);
+                    if (resumeRoomForListenerInProgress) {
+                        setTimeout(() => {
+                            if (!resumeRoomForListenerInProgress && state.nowPlaying && ytPlayer && ytPlayerReady
+                                && !isCurrentTrackOwner(state.nowPlaying)) applyViewerSync(true);
+                        }, 500);
+                    } else {
+                        lockedStreakCount = 0;
+                        const reconnectTarget = getTargetPlaybackSec(state.nowPlaying);
+                        const reconnectDuration = getKnownTrackDurationSec(state.nowPlaying);
+                        if (reconnectDuration > 10 && reconnectTarget >= reconnectDuration - 1.5) {
+                            recoverOverrunTrackTimeline(state.nowPlaying, reconnectTarget, reconnectDuration);
+                        } else if (!isCurrentTrackOwner(state.nowPlaying)) applyViewerSync(true);
+                    }
                     scheduleNextSyncTick();
+                    }
                 }
             }, handleFirebaseListenerError(".info/connected"));
 
