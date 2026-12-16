@@ -3520,7 +3520,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                         basePosition: resumePos,
                         lastActivePos: resumePos,
                         lastActiveAt: now,
-                        durationSec: duration > 10 ? Math.round(duration) : cur.durationSec,
+                        ...(duration > 10 ? { durationSec: Math.round(duration) } : {}),
                         updatedAt: now,
                         pausedAt: null,
                         pausedReason: null,
