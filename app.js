@@ -1959,6 +1959,49 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             networkConnection.addEventListener("change", refreshAdaptiveImages);
         }
         window.addEventListener("online", refreshAdaptiveImages);
+        const AUTODJ_MIN_VIEW_COUNT = 10000000;
+        const AUTODJ_VIEW_VERIFIED_FIELD = "viewCountVerified";
+
+        async function verifyAutoDjViewCounts(tracks) {
+            const unique = [...new Map((Array.isArray(tracks) ? tracks : [])
+                .filter(item => item?.videoId)
+                .map(item => [String(item.videoId), { ...item, videoId: String(item.videoId) }])).values()];
+            const verified = unique.filter(item => item[AUTODJ_VIEW_VERIFIED_FIELD] === true
+                && Number(item.viewCount) >= AUTODJ_MIN_VIEW_COUNT);
+            const idsToCheck = unique.filter(item => !(item[AUTODJ_VIEW_VERIFIED_FIELD] === true
+                && Number(item.viewCount) >= AUTODJ_MIN_VIEW_COUNT)).map(item => item.videoId);
+            const ytKey = (window.TERMQ_YOUTUBE_API_KEY || "").trim();
+            if (!ytKey || ytKey.includes("ใส่_YOUTUBE_API_KEY")) return verified;
+
+            for (let i = 0; i < idsToCheck.length; i += 50) {
+                const batch = idsToCheck.slice(i, i + 50);
+                try {
+                    const url = new URL("https://www.googleapis.com/youtube/v3/videos");
+                    url.searchParams.set("part", "statistics,status");
+                    url.searchParams.set("id", batch.join(","));
+                    url.searchParams.set("key", ytKey);
+                    const response = await fetch(url.toString());
+                    if (!response.ok) {
+                        console.warn("[TermQ] Auto-DJ view verification failed:", response.status);
+                        continue;
+                    }
+                    const data = await response.json();
+                    const byId = new Map((data.items || []).map(video => [
+                        String(video.id), Number(video.statistics?.viewCount || 0)
+                    ]));
+                    for (const id of batch) {
+                        const viewCount = byId.get(id);
+                        if (!Number.isFinite(viewCount) || viewCount < AUTODJ_MIN_VIEW_COUNT) continue;
+                        const original = unique.find(item => item.videoId === id);
+                        if (original) verified.push({ ...original, viewCount, [AUTODJ_VIEW_VERIFIED_FIELD]: true });
+                    }
+                } catch (error) {
+                    console.warn("[TermQ] Auto-DJ view verification request failed:", error);
+                }
+            }
+            return [...new Map(verified.map(item => [item.videoId, item])).values()];
+        }
+
         function parseIsoDurationToSec(iso) {
             if (!iso || typeof iso !== "string") return null;
             const m = iso.match(/^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/);
@@ -1998,7 +2041,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             return /\bofficial\s*(?:music\s*)?(?:mv|video|audio)\b|\blyric\s*video\b|\bvevo\b|\s-\s*topic\b/i.test(String(item?.title || "") + " " + String(item?.channel || ""));
         }
         async function absorbTracksIntoAutoDjPool(tracks, { fromUserQueue = false } = {}) {
-            const accepted = [];
+            const candidates = [];
             for (const item of (Array.isArray(tracks) ? tracks : [])) {
                 if (!item?.videoId || autoDjExcludedSongs.has(String(item.videoId)) || !isAllowedAutoDjTrack(item)) continue;
                 const searchable = [item.title, item.channel, item.description, Array.isArray(item.tags) ? item.tags.join(" ") : item.tags]
@@ -2008,33 +2051,40 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     const duration = Number(item.durationSec);
                     if (!Number.isFinite(duration) || duration < MIN_AUTODJ_DURATION_SEC || duration > MAX_AUTODJ_DURATION_SEC) continue;
                 }
-                if (!fromUserQueue && !(Number(item.viewCount || 0) >= 10000 || isOfficialAutoDjSource(item))) continue;
-                accepted.push({
+                candidates.push({
                     videoId: String(item.videoId), title: String(item.title || "").slice(0, 240),
                     channel: String(item.channel || "YouTube").slice(0, 160),
                     ...(Number(item.durationSec) > 0 ? { durationSec: Number(item.durationSec) } : {}),
                     ...(Number(item.viewCount) > 0 ? { viewCount: Number(item.viewCount) } : {}),
+                    ...(item[AUTODJ_VIEW_VERIFIED_FIELD] === true ? { [AUTODJ_VIEW_VERIFIED_FIELD]: true } : {}),
                     discoveredAt: getServerNow()
                 });
-                if (!fromUserQueue && accepted.length >= 5) break;
             }
+            const accepted = await verifyAutoDjViewCounts(candidates);
             if (!accepted.length) return autoDjDiscoveredTracks;
             try {
                 if (db) {
                     const tx = await runTransaction(ref(db, "room/autoDjDiscoveredPool"), current => {
                         const existing = Array.isArray(current) ? current : Object.values(current || {});
-                        const byId = new Map(existing.filter(x => x?.videoId).map(x => [String(x.videoId), x]));
+                        const byId = new Map(existing.filter(x => x?.videoId
+                            && x[AUTODJ_VIEW_VERIFIED_FIELD] === true
+                            && Number(x.viewCount) >= AUTODJ_MIN_VIEW_COUNT)
+                            .map(x => [String(x.videoId), x]));
                         for (const item of accepted) if (!byId.has(item.videoId)) byId.set(item.videoId, item);
                         return [...byId.values()].slice(-300);
                     });
-                    if (tx.committed && tx.snapshot?.exists()) autoDjDiscoveredTracks = Object.values(tx.snapshot.val() || {}).filter(isAllowedAutoDjTrack);
+                    if (tx.committed && tx.snapshot?.exists()) autoDjDiscoveredTracks = Object.values(tx.snapshot.val() || {}).filter(x => isAllowedAutoDjTrack(x)
+                        && x[AUTODJ_VIEW_VERIFIED_FIELD] === true
+                        && Number(x.viewCount) >= AUTODJ_MIN_VIEW_COUNT);
                     else {
-                        const fallback = new Map(autoDjDiscoveredTracks.map(x => [String(x.videoId), x]));
+                        const fallback = new Map(autoDjDiscoveredTracks.filter(x => x[AUTODJ_VIEW_VERIFIED_FIELD] === true
+                            && Number(x.viewCount) >= AUTODJ_MIN_VIEW_COUNT).map(x => [String(x.videoId), x]));
                         for (const item of accepted) if (!fallback.has(item.videoId)) fallback.set(item.videoId, item);
                         autoDjDiscoveredTracks = [...fallback.values()].slice(-300);
                     }
                 } else {
-                    const byId = new Map(autoDjDiscoveredTracks.map(x => [String(x.videoId), x]));
+                    const byId = new Map(autoDjDiscoveredTracks.filter(x => x[AUTODJ_VIEW_VERIFIED_FIELD] === true
+                        && Number(x.viewCount) >= AUTODJ_MIN_VIEW_COUNT).map(x => [String(x.videoId), x]));
                     for (const item of accepted) if (!byId.has(item.videoId)) byId.set(item.videoId, item);
                     autoDjDiscoveredTracks = [...byId.values()].slice(-300);
                 }
@@ -2044,7 +2094,9 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 for (const item of accepted) if (!byId.has(item.videoId)) byId.set(item.videoId, item);
                 autoDjDiscoveredTracks = [...byId.values()].slice(-300);
             }
-            autoDjDiscoveredTracks = autoDjDiscoveredTracks.filter(isAllowedAutoDjTrack).slice(-300);
+            autoDjDiscoveredTracks = autoDjDiscoveredTracks.filter(x => isAllowedAutoDjTrack(x)
+                && x[AUTODJ_VIEW_VERIFIED_FIELD] === true
+                && Number(x.viewCount) >= AUTODJ_MIN_VIEW_COUNT).slice(-300);
             safeSetStorage(AUTODJ_DISCOVERED_LOCAL_KEY, JSON.stringify(autoDjDiscoveredTracks));
             autoDjPoolItems = mergeAutoDjDiscoveredTracks(autoDjPoolItems);
             renderAutoDjPoolList();
@@ -2962,7 +3014,10 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         } catch { }
         function mergeAutoDjDiscoveredTracks(items) {
             return filterAutoDjExcludedSongs([...new Map([...autoDjDiscoveredTracks].reverse().concat(items || [])
-                .filter(isAllowedAutoDjTrack).map(item => [String(item.videoId), item])).values()]);
+                .filter(item => isAllowedAutoDjTrack(item)
+                    && item[AUTODJ_VIEW_VERIFIED_FIELD] === true
+                    && Number(item.viewCount) >= AUTODJ_MIN_VIEW_COUNT)
+                .map(item => [String(item.videoId), item])).values()]);
         }
         function filterAutoDjExcludedSongs(items) {
             return (items || []).filter(item => item && item.videoId && !autoDjExcludedSongs.has(String(item.videoId)));
@@ -2988,113 +3043,91 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         let popularAutoDjPoolPromise = null;
 
         async function loadPopularAutoDjSongPool(forceRefresh = false) {
-            const now = Date.now();
-            let localPool = [];
-            const hasHealthyPool = (items) => {
-                const valid = (items || []).filter(isAllowedAutoDjTrack);
-                const thaiCount = valid.filter((it) => /[\u0E00-\u0E7F]/.test(`${it.title || ""} ${it.channel || ""}`)).length;
-                // Static playlist set มีเพลงไทยเพียงบาง Playlist; ใช้เกณฑ์ที่สมจริง
-                // เพื่อไม่ให้โหลด Playlist ซ้ำทุกครั้งเมื่อคลังมีเพลงไทยเพียงพอแล้ว
-                return valid.length >= 40 && thaiCount >= 10;
-            };
-            try {
-                const raw = safeGetStorage(POPULAR_AUTODJ_POOL_KEY);
-                const saved = raw ? JSON.parse(raw) : null;
-                if (saved && Array.isArray(saved.items)) {
-                    localPool = saved.items;
-                    if (!forceRefresh && now - Number(saved.ts || 0) < POPULAR_AUTODJ_POOL_TTL_MS && hasHealthyPool(localPool)) {
-                        return mergeAutoDjDiscoveredTracks(localPool.filter(isAllowedAutoDjTrack));
-                    }
-                }
-            } catch { }
-
-            if (db) {
-                try {
-                    const snap = await get(ref(db, "room/autoDjPopularPool"));
-                    const saved = snap.val();
-                    if (saved && saved.version === 12 && Array.isArray(saved.items)) {
-                        localPool = saved.items;
-                        if (!forceRefresh && getServerNow() - Number(saved.ts || 0) < POPULAR_AUTODJ_POOL_TTL_MS && hasHealthyPool(localPool)) {
-                            safeSetStorage(POPULAR_AUTODJ_POOL_KEY, JSON.stringify({ ts: now, items: localPool }));
-                            return mergeAutoDjDiscoveredTracks(localPool.filter(isAllowedAutoDjTrack));
-                        }
-                    }
-                } catch { }
-            }
-            // Keep stale songs available, but rebuild undersized/Thai-poor pools in the background.
             if (popularAutoDjPoolPromise) return popularAutoDjPoolPromise;
-
-            const canServeStalePool = !forceRefresh && localPool.some(isAllowedAutoDjTrack);
             popularAutoDjPoolPromise = (async () => {
-                const ytKey = (window.TERMQ_YOUTUBE_API_KEY || "").trim();
-                if (!ytKey || ytKey.includes("ใส่_YOUTUBE_API_KEY")) {
-                    return mergeAutoDjDiscoveredTracks(localPool.filter(isAllowedAutoDjTrack));
+                const now = Date.now();
+                const candidates = [];
+                const addMany = value => {
+                    const list = Array.isArray(value) ? value : Object.values(value || {});
+                    for (const item of list) if (item?.videoId && isAllowedAutoDjTrack(item)) candidates.push(item);
+                };
+                const readLocalArray = key => {
+                    try {
+                        const raw = safeGetStorage(key);
+                        if (!raw) return [];
+                        const parsed = JSON.parse(raw);
+                        return Array.isArray(parsed) ? parsed : (Array.isArray(parsed.items) ? parsed.items : []);
+                    } catch { return []; }
+                };
+
+                addMany(readLocalArray(POPULAR_AUTODJ_POOL_KEY));
+                addMany(readLocalArray(AUTODJ_DISCOVERED_LOCAL_KEY));
+                addMany(autoDjDiscoveredTracks);
+                addMany(CURATED_ENGLISH_HITS);
+
+                if (db) {
+                    try {
+                        const [popularSnap, discoveredSnap] = await Promise.all([
+                            get(ref(db, "room/autoDjPopularPool")),
+                            get(ref(db, "room/autoDjDiscoveredPool"))
+                        ]);
+                        const popularData = popularSnap.val();
+                        addMany(popularData?.items || []);
+                        addMany(discoveredSnap.val());
+                    } catch (error) {
+                        console.warn("[TermQ] Existing shared Auto-DJ pools could not be read:", error);
+                    }
                 }
-                const merged = new Map();
+
+                const ytKey = (window.TERMQ_YOUTUBE_API_KEY || "").trim();
                 const playlistIds = [...new Set([...autoDjCustomPlaylists.map(item => item.id), ...POPULAR_AUTODJ_PLAYLISTS])];
-                // Auto-DJ ใช้เฉพาะ Playlist ID ที่กำหนดไว้ด้านบน
-                // ห้ามเรียก search.list ในเส้นทาง Auto-DJ เพื่อประหยัดโควตา YouTube API
-                // ดึงแต่ละ Playlist พร้อมกัน เพื่อลดเวลารอเพลงแรก; จำกัด 2 หน้า/Playlist
-                const playlistCountById = new Map();
-                const playlistResults = await Promise.all(playlistIds.map(async (playlistId) => {
-                    const collected = [];
-                    let pageToken = "";
-                    while (true) {
-                        const url = new URL("https://www.googleapis.com/youtube/v3/playlistItems");
-                        url.searchParams.set("part", "snippet");
-                        url.searchParams.set("playlistId", playlistId);
-                        url.searchParams.set("maxResults", "50");
-                        url.searchParams.set("key", ytKey);
-                        if (pageToken) url.searchParams.set("pageToken", pageToken);
-                        try {
-                            const response = await fetch(url.toString());
-                            if (!response.ok) {
-                                const detail = await response.json().catch(() => ({}));
-                                console.warn("[TermQ] Popular playlist fetch failed:", response.status, detail?.error?.errors?.[0]?.reason || "");
+                if (ytKey && !ytKey.includes("ใส่_YOUTUBE_API_KEY")) {
+                    const playlistResults = await Promise.all(playlistIds.map(async playlistId => {
+                        const collected = [];
+                        let pageToken = "";
+                        for (let page = 0; page < 2; page++) {
+                            const url = new URL("https://www.googleapis.com/youtube/v3/playlistItems");
+                            url.searchParams.set("part", "snippet");
+                            url.searchParams.set("playlistId", playlistId);
+                            url.searchParams.set("maxResults", "50");
+                            url.searchParams.set("key", ytKey);
+                            if (pageToken) url.searchParams.set("pageToken", pageToken);
+                            try {
+                                const response = await fetch(url.toString());
+                                if (!response.ok) break;
+                                const data = await response.json();
+                                for (const entry of data.items || []) {
+                                    const snippet = entry.snippet || {};
+                                    const videoId = snippet.resourceId?.videoId;
+                                    if (!videoId) continue;
+                                    const item = {
+                                        videoId,
+                                        title: decodeHtmlEntities(snippet.title || ""),
+                                        channel: decodeHtmlEntities(snippet.videoOwnerChannelTitle || snippet.channelTitle || "YouTube")
+                                    };
+                                    if (isAllowedAutoDjTrack(item)) collected.push(item);
+                                }
+                                pageToken = data.nextPageToken || "";
+                                if (!pageToken) break;
+                            } catch (error) {
+                                console.warn("[TermQ] Auto-DJ playlist fetch failed:", error);
                                 break;
                             }
-                            const data = await response.json();
-                            if (!pageToken && Number.isFinite(Number(data.pageInfo?.totalResults))) playlistCountById.set(playlistId, Number(data.pageInfo.totalResults));
-                            for (const entry of (data.items || [])) {
-                                const snippet = entry.snippet || {};
-                                const videoId = snippet.resourceId?.videoId;
-                                if (!videoId) continue;
-                                const item = {
-                                    videoId,
-                                    title: decodeHtmlEntities(snippet.title || ""),
-                                    channel: decodeHtmlEntities(snippet.videoOwnerChannelTitle || snippet.channelTitle || "YouTube")
-                                };
-                                if (isAllowedAutoDjTrack(item)) collected.push(item);
-                            }
-                            pageToken = data.nextPageToken || "";
-                            if (!pageToken) break;
-                        } catch (error) {
-                            console.warn("[TermQ] Popular playlist network error:", error);
-                            break;
                         }
-                    }
-                    return collected;
-                }));
-                if (autoDjCustomPlaylists.length) {
-                    autoDjCustomPlaylists = autoDjCustomPlaylists.map(item => ({ ...item, songCount: playlistCountById.get(item.id) ?? item.songCount ?? 0 }));
-                    safeSetStorage(AUTODJ_CUSTOM_PLAYLISTS_KEY, JSON.stringify(autoDjCustomPlaylists));
+                        return collected;
+                    }));
+                    playlistResults.forEach(addMany);
                 }
-                for (const playlistItems of playlistResults) {
-                    for (const item of playlistItems) {
-                        if (!merged.has(item.videoId)) merged.set(item.videoId, item);
-                    }
-                }
-                let items = Array.from(merged.values());
-                if (items.length) {
-                    // กรองจาก metadata ของวิดีโอจริง: ช่อง, channel ID, description, tags, AI disclosure และความยาว
-                    const aiDisclosureMap = await fetchVideoAiDisclosureMap(items.map((item) => item.videoId));
-                    items = items.filter((item) => {
-                        const meta = aiDisclosureMap[item.videoId];
-                        // หาก API ยืนยันข้อมูลวิดีโอไม่ได้ ให้ตัดออก (fail closed)
+
+                let eligible = [...new Map(candidates.map(item => [String(item.videoId), item])).values()];
+                if (eligible.length && ytKey && !ytKey.includes("ใส่_YOUTUBE_API_KEY")) {
+                    const metadata = await fetchVideoAiDisclosureMap(eligible.map(item => item.videoId));
+                    eligible = eligible.filter(item => {
+                        const meta = metadata[item.videoId];
                         if (!meta?.channelTitle) return false;
                         const enriched = {
                             ...item,
-                            title: meta.title || item.title || "",
+                            title: meta.title || item.title,
                             channel: meta.channelTitle,
                             channelId: meta.channelId || "",
                             description: meta.description || "",
@@ -3102,38 +3135,42 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                             containsSyntheticMedia: meta.containsSyntheticMedia,
                             durationSec: meta.durationSec ?? item.durationSec ?? null
                         };
-                        // เช็กทั้งชื่อช่องจริงและชื่อช่องที่ติดมากับ Playlist
-                        if (AUTO_DJ_AI_CHANNEL_BLOCK_RE.test(item.channel || "")) return false;
-                        return isAllowedAutoDjTrack(enriched);
-                    }).map((item) => {
-                        const meta = aiDisclosureMap[item.videoId];
+                        return isAllowedAutoDjTrack(enriched)
+                            && !(item.channel && AUTO_DJ_AI_CHANNEL_BLOCK_RE.test(item.channel));
+                    }).map(item => {
+                        const meta = metadata[item.videoId];
                         return {
-                            videoId: item.videoId,
-                            title: meta?.title || item.title,
-                            channel: meta?.channelTitle || item.channel,
-                            channelId: meta?.channelId || "",
-                            ...(typeof meta?.durationSec === "number" ? { durationSec: meta.durationSec } : {})
+                            ...item,
+                            title: meta.title || item.title,
+                            channel: meta.channelTitle || item.channel,
+                            channelId: meta.channelId || "",
+                            ...(typeof meta.durationSec === "number" ? { durationSec: meta.durationSec } : {})
                         };
                     });
-                    for (const hit of CURATED_ENGLISH_HITS) {
-                        if (!items.some((x) => x.videoId === hit.videoId)) items.push(hit);
-                    }
-                    const payload = { version: 12, ts: getServerNow(), items };
-                    safeSetStorage(POPULAR_AUTODJ_POOL_KEY, JSON.stringify({ version: 12, ts: Date.now(), items }));
-                    if (db) set(ref(db, "room/autoDjPopularPool"), payload).catch((err) => console.warn("[TermQ] Shared song pool save failed:", err));
-                    return mergeAutoDjDiscoveredTracks(items);
+                } else {
+                    eligible = eligible.filter(item => item[AUTODJ_VIEW_VERIFIED_FIELD] === true
+                        && Number(item.viewCount) >= AUTODJ_MIN_VIEW_COUNT);
                 }
-                return mergeAutoDjDiscoveredTracks(localPool.filter(isAllowedAutoDjTrack));
+
+                const verified = await verifyAutoDjViewCounts(eligible);
+                const finalPool = filterAutoDjExcludedSongs(verified).filter(item =>
+                    Number(item.viewCount) >= AUTODJ_MIN_VIEW_COUNT
+                    && item[AUTODJ_VIEW_VERIFIED_FIELD] === true);
+                const uniquePool = [...new Map(finalPool.map(item => [String(item.videoId), item])).values()];
+
+                autoDjDiscoveredTracks = uniquePool;
+                autoDjPoolItems = uniquePool;
+                safeSetStorage(POPULAR_AUTODJ_POOL_KEY, JSON.stringify({ version: 13, ts: now, items: uniquePool }));
+                safeSetStorage(AUTODJ_DISCOVERED_LOCAL_KEY, JSON.stringify(uniquePool));
+                if (db) {
+                    const payload = { version: 13, ts: getServerNow(), items: uniquePool };
+                    await Promise.all([
+                        set(ref(db, "room/autoDjPopularPool"), payload),
+                        set(ref(db, "room/autoDjDiscoveredPool"), uniquePool)
+                    ]).catch(error => console.warn("[TermQ] Filtered Auto-DJ pools could not be fully saved:", error));
+                }
+                return uniquePool;
             })();
-            if (canServeStalePool) {
-                const refreshPromise = popularAutoDjPoolPromise;
-                const clearRefreshPromise = () => {
-                    if (popularAutoDjPoolPromise === refreshPromise) popularAutoDjPoolPromise = null;
-                };
-                refreshPromise.then(clearRefreshPromise, clearRefreshPromise);
-                // เริ่มสุ่มจากคลังเดิมทันที แล้วอัปเดตคลังใหม่เบื้องหลัง
-                return mergeAutoDjDiscoveredTracks(localPool.filter(isAllowedAutoDjTrack));
-            }
             try {
                 return await popularAutoDjPoolPromise;
             } finally {
@@ -5311,7 +5348,9 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     const raw = safeGetStorage(POPULAR_AUTODJ_POOL_KEY);
                     const cached = raw ? JSON.parse(raw) : null;
                     if (Array.isArray(cached?.items)) {
-                        autoDjPoolItems = mergeAutoDjDiscoveredTracks(cached.items.filter(isAllowedAutoDjTrack));
+                        autoDjPoolItems = mergeAutoDjDiscoveredTracks(cached.items.filter(item => isAllowedAutoDjTrack(item)
+                            && item[AUTODJ_VIEW_VERIFIED_FIELD] === true
+                            && Number(item.viewCount) >= AUTODJ_MIN_VIEW_COUNT));
                         if (autoDjPoolItems.length) renderAutoDjPoolList();
                     }
                 } catch { }
@@ -6562,7 +6601,9 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     return;
                 }
                 const entries = Array.isArray(raw) ? raw : Object.values(raw || {});
-                autoDjDiscoveredTracks = entries.filter(item => item && item.videoId && isAllowedAutoDjTrack(item)).slice(-300);
+                autoDjDiscoveredTracks = entries.filter(item => item && item.videoId && isAllowedAutoDjTrack(item)
+                        && item[AUTODJ_VIEW_VERIFIED_FIELD] === true
+                        && Number(item.viewCount) >= AUTODJ_MIN_VIEW_COUNT).slice(-300);
                 safeSetStorage(AUTODJ_DISCOVERED_LOCAL_KEY, JSON.stringify(autoDjDiscoveredTracks));
                 autoDjPoolItems = mergeAutoDjDiscoveredTracks(autoDjPoolItems);
                 refreshAutoDjShuffleBagsForPool(autoDjPoolItems).catch(error => console.warn("[TermQ] Discovered pool refresh failed:", error));
