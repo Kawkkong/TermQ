@@ -3433,8 +3433,6 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                         : curBase;
                     const trulyEmpty = curPausedEmpty
                         || (onlinePresenceCount === 1 && previousPresenceCount === 0 && (now - curLastAt) > 45000);
-                    const mayUseLastActive = onlinePresenceCount < 2 && trulyEmpty
-                        && calculatedPosition >= Number(cur.durationSec || Infinity);
                     const checkpointPosition = checkpoint && checkpoint.instanceId === cur.instanceId
                         ? Number(checkpoint.position) : NaN;
                     const checkpointUpdatedAt = Number(checkpoint?.updatedAt || 0);
