@@ -2101,54 +2101,41 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         }
 
         async function absorbUserQueuedTrackIntoAutoDjPool(track) {
-            if (db && !autoDjPoolResetReady) await ensureAutoDjPoolReset();
             if (!track?.videoId || !track?.title) return false;
             const videoId = String(track.videoId);
             if (autoDjExcludedSongs.has(videoId)) return false;
-            let existing = collectAutoDjDuplicateSources();
-            if (existing.some(item => String(item.videoId) === videoId)) return false;
+            if (collectAutoDjDuplicateSources().some(item => String(item.videoId) === videoId)) return false;
             if (db) {
                 const [popularSnap, discovered] = await Promise.all([
-                    get(ref(db, "room/autoDjPopularPool")),
-                    ensureAutoDjDiscoveredPoolMap()
+                    get(ref(db, "room/autoDjPopularPool")), ensureAutoDjDiscoveredPoolMap()
                 ]);
                 const popularValue = popularSnap.val();
                 const popularItems = Array.isArray(popularValue) ? popularValue : (popularValue?.items || []);
-                existing = [...existing, ...popularItems, ...Object.values(discovered || {})];
+                if ([...popularItems, ...Object.values(discovered || {})].some(item => String(item?.videoId || "") === videoId)) return false;
             }
-            if (existing.some(item => String(item?.videoId || "") === videoId)) return false;
-
-            const metadataMap = await fetchVideoAiDisclosureMap([videoId]);
-            const metadata = metadataMap[videoId] || {};
+            let metadata = {};
+            try {
+                const metadataMap = await fetchVideoAiDisclosureMap([videoId]);
+                metadata = metadataMap?.[videoId] || {};
+            } catch (error) {
+                console.warn("[TermQ] Optional metadata lookup failed for user-selected song:", videoId, error);
+            }
+            const title = decodeHtmlEntities(metadata.title || track.title);
+            const channel = decodeHtmlEntities(metadata.channelTitle || track.channel || "YouTube");
+            const description = String(metadata.description || track.description || "");
+            if (/#shorts\b/i.test(title + " " + description)) return false;
             const durationSec = Number(metadata.durationSec ?? track.durationSec);
-            if (!Number.isFinite(durationSec) || durationSec < MIN_AUTODJ_DURATION_SEC
-                || durationSec > MAX_AUTODJ_DURATION_SEC) return false;
-            const candidateForFilter = {
-                ...track, videoId, title: metadata.title || track.title,
-                channel: metadata.channelTitle || track.channel || "YouTube",
-                channelId: metadata.channelId || track.channelId || "",
-                description: metadata.description || track.description || "",
-                tags: metadata.tags || track.tags || [],
-                containsSyntheticMedia: metadata.containsSyntheticMedia ?? track.containsSyntheticMedia,
-                durationSec
-            };
-            if (!isAllowedAutoDjTrack(candidateForFilter)) return false;
-            const searchable = [candidateForFilter.title, candidateForFilter.channel, candidateForFilter.description,
-                Array.isArray(candidateForFilter.tags) ? candidateForFilter.tags.join(" ") : candidateForFilter.tags]
-                .filter(Boolean).join(" ");
-            if (AUTODJ_DISCOVERY_GARBAGE_RE.test(searchable)) return false;
-            const normalizedTitle = normalizeAutoDjSongTitle(candidateForFilter.title);
-            if (!normalizedTitle || existing.some(item => normalizeAutoDjSongTitle(item?.title) === normalizedTitle)) return false;
-
+            if (durationSec > 0 && (durationSec < MIN_AUTODJ_DURATION_SEC || durationSec > MAX_AUTODJ_DURATION_SEC)) return false;
             const candidate = compactAutoDjTrack({
-                videoId, title: candidateForFilter.title, channel: candidateForFilter.channel,
-                durationSec, [AUTODJ_USER_QUEUED_FIELD]: true, metaChecked: true
+                videoId, title, channel, ...(durationSec > 0 ? { durationSec } : {}),
+                [AUTODJ_USER_QUEUED_FIELD]: true,
+                metaChecked: Number.isFinite(durationSec) && durationSec > 0
             });
+            if (!candidate) return false;
             if (db) {
-                const shared = await ensureAutoDjDiscoveredPoolMap();
-                if (Object.values(shared || {}).some(item => String(item?.videoId || "") === videoId
-                    || normalizeAutoDjSongTitle(item?.title) === normalizedTitle)) return false;
-                await update(ref(db, "room/autoDjDiscoveredPool"), { [videoId]: candidate });
+                const songRef = ref(db, `room/autoDjDiscoveredPool/${videoId}`);
+                if ((await get(songRef)).exists()) return false;
+                await set(songRef, candidate);
             }
             autoDjDiscoveredTracks = mergeAutoDjDiscoveredTracks([...autoDjDiscoveredTracks, candidate]);
             autoDjPoolItems = mergeAutoDjDiscoveredTracks([...autoDjPoolItems, candidate]);
@@ -2158,7 +2145,6 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             renderAutoDjPoolList();
             return true;
         }
-
 
         function updateChatDateBadge(dateKey) {
             if (!elChatDateBadge || !dateKey) return;
@@ -3021,31 +3007,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         const POPULAR_AUTODJ_POOL_KEY = "termq_popular_autodj_pool_v13";
         const POPULAR_AUTODJ_POOL_TTL_MS = 24 * 60 * 60 * 1000;
         const AUTODJ_CUSTOM_PLAYLISTS_KEY = "termq_autodj_custom_playlists_v1";
-        const AUTODJ_POOL_RESET_VERSION = 1;
-        const AUTODJ_POOL_RESET_LOCAL_KEY = "termq_autodj_pool_reset_version";
-        let autoDjPoolResetReady = false;
-        let autoDjPoolResetPromise = null;
-        function clearLocalAutoDjPoolCaches() {
-            if (Number(safeGetStorage(AUTODJ_POOL_RESET_LOCAL_KEY) || 0) >= AUTODJ_POOL_RESET_VERSION) return;
-            try {
-                const keys = [];
-                for (let i = 0; i < localStorage.length; i++) {
-                    const key = localStorage.key(i);
-                    if (key && (
-                        key === POPULAR_AUTODJ_POOL_KEY ||
-                        key === "termq_popular_autodj_pool_v12" ||
-                        key === "termq_autodj_discovered_v1" ||
-                        key === "termq_autodj_played_v1" ||
-                        key.startsWith("termq_autodj_shuffle_v1_")
-                    )) keys.push(key);
-                }
-                keys.forEach(key => localStorage.removeItem(key));
-            } catch (error) {
-                console.warn("[TermQ] Local Auto-DJ cache reset was incomplete:", error);
-            }
-            safeSetStorage(AUTODJ_POOL_RESET_LOCAL_KEY, String(AUTODJ_POOL_RESET_VERSION));
-        }
-        clearLocalAutoDjPoolCaches();
+        let autoDjCustomPlaylists = [];
         let autoDjCustomPlaylists = [];
         let autoDjExcludedSongs = new Set();
         let autoDjDiscoveredTracks = [];
@@ -3136,83 +3098,37 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         function parseYouTubePlaylistId(input) {
             const value = String(input || "").trim();
             if (/^[A-Za-z0-9_-]{10,}$/.test(value)) return value;
-            try { const url = new URL(value); if (!/(^|\.)youtube\.com$/i.test(url.hostname) && !/(^|\.)youtube-nocookie\.com$/i.test(url.hostname)) return ""; const id = url.searchParams.get("list") || ""; return /^[A-Za-z0-9_-]{10,}$/.test(id) ? id : ""; } catch { return ""; }
+            try {
+                const url = new URL(value);
+                const host = url.hostname.toLowerCase();
+                if (!/(^|\.)youtube\.com$/.test(host)
+                    && !/(^|\.)youtube-nocookie\.com$/.test(host)
+                    && host !== "youtu.be") return "";
+                const id = url.searchParams.get("list") || "";
+                return /^[A-Za-z0-9_-]{10,}$/.test(id) ? id : "";
+            } catch { return ""; }
         }
         try { autoDjCustomPlaylists = normalizeAutoDjCustomPlaylists(JSON.parse(safeGetStorage(AUTODJ_CUSTOM_PLAYLISTS_KEY) || "[]")); } catch { autoDjCustomPlaylists = []; }
         // ไม่จำกัดจำนวนเพลงรวมในคลัง; จำกัดเพียง 2 หน้า/Playlist เพื่อควบคุมจำนวน API calls
         let popularAutoDjPoolPromise = null;
 
-        async function ensureAutoDjPoolReset() {
-            if (!db) return false;
-            if (autoDjPoolResetPromise) return autoDjPoolResetPromise;
-            autoDjPoolResetPromise = (async () => {
-                const markerRef = ref(db, "room/autoDjPoolReset");
-                const tx = await runTransaction(markerRef, current => {
-                    if (Number(current?.version || 0) >= AUTODJ_POOL_RESET_VERSION
-                        && (current?.status === "complete" || current?.status === "clearing")) return;
-                    return { version: AUTODJ_POOL_RESET_VERSION, status: "clearing", startedAt: Date.now() };
-                });
-                const marker = tx.snapshot?.val() || {};
-                if (tx.committed) {
-                    await Promise.all([
-                        set(ref(db, "room/autoDjPopularPool"), null),
-                        set(ref(db, "room/autoDjDiscoveredPool"), null),
-                        set(ref(db, "room/autoDjShuffleState"), null)
-                    ]);
-                    await set(markerRef, {
-                        version: AUTODJ_POOL_RESET_VERSION,
-                        status: "complete",
-                        clearedAt: serverTimestamp()
-                    });
-                } else if (marker.status === "clearing") {
-                    await new Promise((resolve, reject) => {
-                        let stop = () => {};
-                        stop = onValue(markerRef, snap => {
-                            const value = snap.val() || {};
-                            if (value.status === "complete" && Number(value.version || 0) >= AUTODJ_POOL_RESET_VERSION) {
-                                stop();
-                                resolve();
-                            }
-                        }, error => { stop(); reject(error); });
-                    });
-                } else if (!(marker.status === "complete" && Number(marker.version || 0) >= AUTODJ_POOL_RESET_VERSION)) {
-                    throw new Error("Auto-DJ shared pool reset could not be confirmed");
-                }
-                clearLocalAutoDjPoolCaches();
-                autoDjDiscoveredTracks = [];
-                autoDjPoolItems = [];
-                writeAutoDjPoolCache([]);
-                try {
-                    localStorage.setItem(AUTODJ_POOL_RESET_LOCAL_KEY, String(AUTODJ_POOL_RESET_VERSION));
-                    localStorage.removeItem("termq_autodj_played_v1");
-                    for (const key of Object.keys(autoDjShuffleStates || {})) delete autoDjShuffleStates[key];
-                } catch { }
-                autoDjPoolResetReady = true;
-                renderAutoDjPoolList();
-                return true;
-            })();
-            try { return await autoDjPoolResetPromise; }
-            catch (error) { autoDjPoolResetPromise = null; throw error; }
-        }
-
         async function fetchUserPlaylistTracks(playlist) {
             const ytKey = (window.TERMQ_YOUTUBE_API_KEY || "").trim();
             if (!ytKey || ytKey.includes("ใส่_YOUTUBE_API_KEY")) throw new Error("ไม่พบ YouTube API Key");
             const playlistId = String(playlist?.id || "").trim();
-            if (!/^[A-Za-z0-9_-]{10,}$/.test(playlistId)) return [];
+            if (!/^[A-Za-z0-9_-]{10,}$/.test(playlistId)) throw new Error("Playlist ID ไม่ถูกต้อง");
+            if (playlistId.startsWith("RD")) throw new Error("YouTube Mix/Radio (RD...) อ่านผ่าน YouTube API ไม่ได้ กรุณาใช้ลิงก์ Playlist ปกติ");
             const rawTracks = [];
             let pageToken = "";
             for (let page = 0; page < 3 && rawTracks.length < 150; page++) {
-                const params = new URLSearchParams({
-                    part: "snippet", playlistId, maxResults: "50", key: ytKey
-                });
+                const params = new URLSearchParams({ part: "snippet", playlistId, maxResults: "50", key: ytKey });
                 if (pageToken) params.set("pageToken", pageToken);
                 const response = await fetch("https://www.googleapis.com/youtube/v3/playlistItems?" + params.toString());
                 const data = await response.json().catch(() => ({}));
                 if (!response.ok) {
                     const reason = data?.error?.errors?.[0]?.reason || data?.error?.status || "";
                     if (/quota|dailyLimit/i.test(reason + " " + (data?.error?.message || ""))) state.apiQuotaExhausted = true;
-                    throw new Error(data?.error?.message || `อ่าน Playlist ไม่สำเร็จ (HTTP ${response.status})`);
+                    throw new Error(`อ่าน Playlist ไม่สำเร็จ: ${data?.error?.message || reason || "HTTP " + response.status} (HTTP ${response.status})`);
                 }
                 for (const entry of data.items || []) {
                     const snippet = entry?.snippet || {};
@@ -3220,10 +3136,9 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     const title = decodeHtmlEntities(snippet.title || "");
                     if (!videoId || !/^[A-Za-z0-9_-]{11}$/.test(videoId)
                         || /^(deleted video|private video)$/i.test(title.trim())
+                        || /#shorts\b/i.test(title + " " + (snippet.description || ""))
                         || autoDjExcludedSongs.has(videoId)) continue;
-                    rawTracks.push({
-                        videoId, title, channel: decodeHtmlEntities(snippet.videoOwnerChannelTitle || snippet.channelTitle || "YouTube")
-                    });
+                    rawTracks.push({ videoId, title, channel: decodeHtmlEntities(snippet.videoOwnerChannelTitle || snippet.channelTitle || "YouTube") });
                     if (rawTracks.length >= 150) break;
                 }
                 pageToken = data.nextPageToken || "";
@@ -3234,27 +3149,27 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             const accepted = [];
             for (let offset = 0; offset < unique.length; offset += 50) {
                 const batch = unique.slice(offset, offset + 50);
-                const metadata = await fetchVideoAiDisclosureMap(batch.map(item => item.videoId));
+                let metadata = {};
+                try { metadata = await fetchVideoAiDisclosureMap(batch.map(item => item.videoId)) || {}; }
+                catch (error) { console.warn("[TermQ] Playlist metadata unavailable; using playlistItems snippet:", error); }
                 for (const item of batch) {
                     const meta = metadata[item.videoId] || {};
-                    const enriched = {
-                        ...item, title: meta.title || item.title, channel: meta.channelTitle || item.channel,
-                        channelId: meta.channelId || "", description: meta.description || "",
-                        tags: meta.tags || [], containsSyntheticMedia: meta.containsSyntheticMedia,
-                        durationSec: meta.durationSec ?? null
-                    };
-                    if (!enriched.durationSec || enriched.durationSec < MIN_AUTODJ_DURATION_SEC
-                        || enriched.durationSec > MAX_AUTODJ_DURATION_SEC
-                        || !isAllowedAutoDjTrack(enriched)
-                        || autoDjExcludedSongs.has(item.videoId)) continue;
-                    accepted.push(compactAutoDjTrack({ ...enriched, metaChecked: true }));
+                    const title = decodeHtmlEntities(meta.title || item.title);
+                    if (/^(deleted video|private video)$/i.test(title.trim()) || /#shorts\b/i.test(title)) continue;
+                    const durationSec = Number(meta.durationSec || 0);
+                    if (durationSec > 0 && (durationSec < MIN_AUTODJ_DURATION_SEC || durationSec > MAX_AUTODJ_DURATION_SEC)) continue;
+                    const candidate = compactAutoDjTrack({
+                        videoId: item.videoId, title,
+                        channel: decodeHtmlEntities(meta.channelTitle || item.channel),
+                        ...(durationSec > 0 ? { durationSec } : {}), metaChecked: durationSec > 0
+                    });
+                    if (candidate && !autoDjExcludedSongs.has(item.videoId)) accepted.push(candidate);
                 }
             }
-            return accepted.filter(Boolean);
+            return accepted;
         }
 
         async function loadPopularAutoDjSongPool(forceRefresh = false) {
-            if (db && !autoDjPoolResetReady) await ensureAutoDjPoolReset();
             if (popularAutoDjPoolPromise) return popularAutoDjPoolPromise;
             popularAutoDjPoolPromise = (async () => {
                 const byId = new Map();
@@ -3267,8 +3182,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     const list = Array.isArray(value) ? value : Object.values(value || {});
                     for (const raw of list) {
                         if (!raw?.videoId || autoDjExcludedSongs.has(String(raw.videoId))) continue;
-                        const item = compactAutoDjTrack({ ...raw, metaChecked: true });
-                        if (item && isAllowedAutoDjTrack(item) && !byId.has(item.videoId)) byId.set(item.videoId, item);
+                        const item = compactAutoDjTrack({ ...raw, metaChecked: raw.metaChecked === true });
+                        if (item && (isUserQueuedAutoDjTrack(item) || isAllowedAutoDjTrack(item)) && !byId.has(item.videoId)) byId.set(item.videoId, item);
                     }
                 };
                 addMany(autoDjDiscoveredTracks);
@@ -3279,16 +3194,12 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 }
                 let playlistAdded = 0;
                 for (const playlist of autoDjCustomPlaylists) {
-                    try {
-                        const tracks = await fetchUserPlaylistTracks(playlist);
-                        for (const item of tracks) {
-                            if (!byId.has(item.videoId) && !autoDjExcludedSongs.has(item.videoId)) {
-                                byId.set(item.videoId, item);
-                                playlistAdded++;
-                            }
+                    const tracks = await fetchUserPlaylistTracks(playlist);
+                    for (const item of tracks) {
+                        if (!byId.has(item.videoId) && !autoDjExcludedSongs.has(item.videoId)) {
+                            byId.set(item.videoId, item);
+                            playlistAdded++;
                         }
-                    } catch (error) {
-                        console.warn("[TermQ] Playlist import failed:", playlist.id, error);
                     }
                 }
                 const uniquePool = filterAutoDjExcludedSongs([...byId.values()]);
@@ -5357,11 +5268,16 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             });
         }
         async function refreshAutoDjPoolAfterPlaylistChange() {
-            popularAutoDjPoolPromise = null; safeSetStorage(POPULAR_AUTODJ_POOL_KEY, JSON.stringify({ version: 12, ts: 0, items: [] }));
-            if (db) await set(ref(db, "room/autoDjPopularPool"), { version: 12, ts: 0, items: [] }).catch(() => { });
-            autoDjPoolItems = await loadPopularAutoDjSongPool(true);
+            popularAutoDjPoolPromise = null;
+            const previous = mergeAutoDjDiscoveredTracks([...autoDjDiscoveredTracks, ...autoDjPoolItems]);
+            autoDjDiscoveredTracks = previous;
+            autoDjPoolItems = previous;
+            const imported = await loadPopularAutoDjSongPool(true);
+            autoDjPoolItems = mergeAutoDjDiscoveredTracks([...previous, ...imported]);
+            autoDjDiscoveredTracks = mergeAutoDjDiscoveredTracks([...autoDjDiscoveredTracks, ...imported]);
+            writeAutoDjPoolCache(autoDjPoolItems);
             await refreshAutoDjShuffleBagsForPool(autoDjPoolItems);
-             renderAutoDjPoolList();
+            renderAutoDjPoolList();
         }
         async function persistAutoDjCustomPlaylists() {
             safeSetStorage(AUTODJ_CUSTOM_PLAYLISTS_KEY, JSON.stringify(autoDjCustomPlaylists));
@@ -5371,6 +5287,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         async function addAutoDjCustomPlaylist(input) {
             const id = parseYouTubePlaylistId(input);
             if (!id) { showKbToast("ลิงก์หรือ Playlist ID ไม่ถูกต้อง"); return false; }
+            if (id.startsWith("RD")) { showKbToast("YouTube Mix/Radio อ่านผ่าน API ไม่ได้ กรุณาใช้ลิงก์ Playlist ปกติ"); return false; }
             if (autoDjCustomPlaylists.some(x => x.id === id)) { showKbToast("เพิ่มเพลย์ลิสต์นี้ไว้แล้ว"); return false; }
             autoDjCustomPlaylists.push({ id, title: id });
             try {
@@ -5380,7 +5297,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             } catch (error) {
                 autoDjCustomPlaylists = autoDjCustomPlaylists.filter(x => x.id !== id);
                 safeSetStorage(AUTODJ_CUSTOM_PLAYLISTS_KEY, JSON.stringify(autoDjCustomPlaylists));
-                
+                showKbToast(`เพิ่ม Playlist ไม่สำเร็จ: ${error?.message || error}`);
                 throw error;
             }
         }
@@ -6723,7 +6640,6 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
 
             // Shared discovered songs: keep the Auto-DJ library in sync across devices.
             onValue(ref(db, "room/autoDjDiscoveredPool"), snap => {
-                if (!autoDjPoolResetReady) return;
                 const raw = snap.val();
                 if (Array.isArray(raw)) {
                     const migrated = {};
@@ -6736,7 +6652,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     autoDjDiscoveredTracks = Object.values(migrated);
                 } else {
                     autoDjDiscoveredTracks = Object.values(raw || {})
-                        .filter(item => item && item.videoId && isAllowedAutoDjTrack(item))
+                        .filter(item => item && item.videoId && (isUserQueuedAutoDjTrack(item) || isAllowedAutoDjTrack(item)))
                         .map(compactAutoDjTrack).filter(Boolean);
                 }
                 autoDjPoolItems = mergeAutoDjDiscoveredTracks([...autoDjPoolItems, ...autoDjDiscoveredTracks]);
