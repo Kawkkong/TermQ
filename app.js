@@ -6618,7 +6618,6 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                         } else if (!isCurrentTrackOwner(state.nowPlaying)) applyViewerSync(true);
                     }
                     scheduleNextSyncTick();
-                    }
                 }
             }, handleFirebaseListenerError(".info/connected"));
 
