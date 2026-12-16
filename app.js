@@ -3437,13 +3437,25 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                         && calculatedPosition >= Number(cur.durationSec || Infinity);
                     const checkpointPosition = checkpoint && checkpoint.instanceId === cur.instanceId
                         ? Number(checkpoint.position) : NaN;
+                    const checkpointUpdatedAt = Number(checkpoint?.updatedAt || 0);
+                    const checkpointIsFresh = checkpointUpdatedAt > 0
+                        && now >= checkpointUpdatedAt && now - checkpointUpdatedAt <= 60000;
                     const duration = Number(cur.durationSec || 0);
                     const hasValidCheckpoint = Number.isFinite(checkpointPosition)
                         && checkpointPosition >= 0 && (!duration || checkpointPosition <= duration + 2);
                     const lastKnownPosition = hasValidCheckpoint
                         ? checkpointPosition
                         : Math.max(0, Number(cur.lastActivePos ?? cur.basePosition ?? 0));
-                    const resumePos = mayUseLastActive ? lastKnownPosition : calculatedPosition;
+                    // When Android was killed in the background, the room timeline keeps
+                    // advancing even though no player is alive. Prefer its recent durable
+                    // checkpoint once that extrapolated timeline has clearly run ahead.
+                    const abandonedPastCheckpoint = curAbandoned && trulyEmpty
+                        && hasValidCheckpoint && checkpointIsFresh
+                        && (calculatedPosition > checkpointPosition + 25
+                            || (duration > 0 && calculatedPosition >= duration));
+                    const resumePos = curPausedEmpty
+                        ? curBase
+                        : (abandonedPastCheckpoint ? lastKnownPosition : calculatedPosition);
                     return {
                         ...cur,
                         isPlaying: true,
@@ -6324,6 +6336,10 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     ytPlayerReady = false;
                     currentLoadedInstanceId = null;
                     syncYouTubePlayer(false);
+                    // syncYouTubePlayer has recreated the iframe; do not continue this
+                    // recovery pass with the old, destroyed player reference.
+                    scheduleNextSyncTick();
+                    return;
                 }
                 lockedStreakCount = 0;
                 playerPlaybackRecoveryAttempts = 0;
