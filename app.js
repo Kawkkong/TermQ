@@ -3038,6 +3038,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 channel: String(item.channel || "YouTube").slice(0, 160),
                 ...(Number(item.durationSec) > 0 ? { durationSec: Number(item.durationSec) } : {}),
                 ...(isUserQueuedAutoDjTrack(item) ? { [AUTODJ_USER_QUEUED_FIELD]: true } : {}),
+                ...(item.playlistImported === true ? { playlistImported: true } : {}),
                 ...(item.metaChecked === true ? { metaChecked: true } : {})
             };
         }
@@ -3078,7 +3079,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         }
         function mergeAutoDjDiscoveredTracks(items) {
             return filterAutoDjExcludedSongs([...new Map([...autoDjDiscoveredTracks].reverse().concat(items || [])
-                .filter(isAllowedAutoDjTrack).map(item => [String(item.videoId), compactAutoDjTrack(item)]))
+                .filter(item => isUserQueuedAutoDjTrack(item) || item?.playlistImported === true || isAllowedAutoDjTrack(item))
+                .map(item => [String(item.videoId), compactAutoDjTrack(item)]))
                 .values()].filter(Boolean));
         }
         function filterAutoDjExcludedSongs(items) {
@@ -3161,7 +3163,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     const candidate = compactAutoDjTrack({
                         videoId: item.videoId, title,
                         channel: decodeHtmlEntities(meta.channelTitle || item.channel),
-                        ...(durationSec > 0 ? { durationSec } : {}), metaChecked: durationSec > 0
+                        ...(durationSec > 0 ? { durationSec } : {}),
+                        playlistImported: true, metaChecked: durationSec > 0
                     });
                     if (candidate && !autoDjExcludedSongs.has(item.videoId)) accepted.push(candidate);
                 }
@@ -3183,7 +3186,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     for (const raw of list) {
                         if (!raw?.videoId || autoDjExcludedSongs.has(String(raw.videoId))) continue;
                         const item = compactAutoDjTrack({ ...raw, metaChecked: raw.metaChecked === true });
-                        if (item && (isUserQueuedAutoDjTrack(item) || isAllowedAutoDjTrack(item)) && !byId.has(item.videoId)) byId.set(item.videoId, item);
+                        if (item && (isUserQueuedAutoDjTrack(item) || item.playlistImported === true || isAllowedAutoDjTrack(item))
+                            && !byId.has(item.videoId)) byId.set(item.videoId, item);
                     }
                 };
                 addMany(autoDjDiscoveredTracks);
@@ -5297,6 +5301,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             } catch (error) {
                 autoDjCustomPlaylists = autoDjCustomPlaylists.filter(x => x.id !== id);
                 safeSetStorage(AUTODJ_CUSTOM_PLAYLISTS_KEY, JSON.stringify(autoDjCustomPlaylists));
+                if (db) await set(ref(db, "room/autoDjCustomPlaylists"), autoDjCustomPlaylists).catch(rollbackError =>
+                    console.warn("[TermQ] Playlist rollback failed:", rollbackError));
                 showKbToast(`เพิ่ม Playlist ไม่สำเร็จ: ${error?.message || error}`);
                 throw error;
             }
@@ -6465,7 +6471,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     elAutoDjPlaylistInput.value = "";
                     elAutoDjPlaylistInput.blur();
                 }
-            } catch (error) { showKbToast("เพิ่มเพลย์ลิสต์ไม่สำเร็จ"); console.warn(error); }
+            } catch (error) { console.warn("[TermQ] Playlist add failed:", error); }
             finally { elAutoDjPlaylistAddBtn.disabled = false; elAutoDjPlaylistAddBtn.textContent = "+ เพิ่มเพลย์ลิสต์"; }
         });
         elAutoDjPoolModal?.addEventListener("click", (event) => {
@@ -6652,7 +6658,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     autoDjDiscoveredTracks = Object.values(migrated);
                 } else {
                     autoDjDiscoveredTracks = Object.values(raw || {})
-                        .filter(item => item && item.videoId && (isUserQueuedAutoDjTrack(item) || isAllowedAutoDjTrack(item)))
+                        .filter(item => item && item.videoId
+                            && (isUserQueuedAutoDjTrack(item) || item.playlistImported === true || isAllowedAutoDjTrack(item)))
                         .map(compactAutoDjTrack).filter(Boolean);
                 }
                 autoDjPoolItems = mergeAutoDjDiscoveredTracks([...autoDjPoolItems, ...autoDjDiscoveredTracks]);
