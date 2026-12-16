@@ -3023,8 +3023,9 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 ...(Array.isArray(legacyPopular?.items) ? legacyPopular.items : []),
                 ...(Array.isArray(legacyDiscovered) ? legacyDiscovered : [])
             ];
-            autoDjDiscoveredTracks = [...new Map(initialItems.filter(isAllowedAutoDjTrack)
-                .map(item => [String(item.videoId), compactAutoDjTrack({ ...item, metaChecked: true })])).values()];
+            autoDjDiscoveredTracks = [...new Map(initialItems
+                .filter(item => isUserQueuedAutoDjTrack(item) || item?.playlistImported === true || isAllowedAutoDjTrack(item))
+                .map(item => [String(item.videoId), compactAutoDjTrack({ ...item, metaChecked: item.metaChecked === true })])).values()];
             if (initialItems.length) writeAutoDjPoolCache(autoDjDiscoveredTracks, currentCache?.ts || legacyPopular?.ts || Date.now());
             try {
                 localStorage.removeItem("termq_autodj_discovered_v1");
@@ -3427,7 +3428,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 loadPopularAutoDjSongPool(),
                 new Promise(resolve => setTimeout(() => resolve([]), 7000))
             ]);
-            const languagePool = filterAutoDjExcludedSongs(popularPool).filter(isAllowedAutoDjTrack)
+            const languagePool = filterAutoDjExcludedSongs(popularPool)
+                .filter(item => isUserQueuedAutoDjTrack(item) || item?.playlistImported === true || isAllowedAutoDjTrack(item))
                 .filter((item) => detectTrackProfile(item.title, item.channel, item.description, item.tags).lang === lockedLanguage);
             return reserveAutoDjShufflePick(languagePool, lockedLanguage, profile.genre, recentIds, { mood: profile.mood });
         }
@@ -5406,7 +5408,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     const raw = safeGetStorage(POPULAR_AUTODJ_POOL_KEY);
                     const cached = raw ? JSON.parse(raw) : null;
                     if (Array.isArray(cached?.items)) {
-                        autoDjPoolItems = mergeAutoDjDiscoveredTracks(cached.items.filter(isAllowedAutoDjTrack));
+                        autoDjPoolItems = mergeAutoDjDiscoveredTracks(cached.items.filter(item =>
+                            isUserQueuedAutoDjTrack(item) || item?.playlistImported === true || isAllowedAutoDjTrack(item)));
                         if (autoDjPoolItems.length) renderAutoDjPoolList();
                     }
                 } catch { }
