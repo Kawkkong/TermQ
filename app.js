@@ -3068,7 +3068,6 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 addMany(readLocalArray(AUTODJ_DISCOVERED_LOCAL_KEY));
                 addMany(autoDjPoolItems);
                 addMany(autoDjDiscoveredTracks);
-                for (const entry of Object.values(readAllLocalCacheMap())) addMany(entry?.items || []);
                 addMany(CURATED_ENGLISH_HITS);
 
                 if (db) {
