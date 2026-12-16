@@ -2100,6 +2100,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         }
 
         async function absorbUserQueuedTrackIntoAutoDjPool(track) {
+            if (db && !autoDjPoolResetReady) await ensureAutoDjPoolReset();
             if (!track?.videoId || !track?.title) return false;
             const videoId = String(track.videoId);
             if (autoDjExcludedSongs.has(videoId)) return false;
