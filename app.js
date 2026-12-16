@@ -341,7 +341,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             document.addEventListener("keydown", event => {
                 if (event.key === "Escape" && actions.classList.contains("is-offset-open")) {
                     closePanel();
-                    event.stopPropagation();
+                    event.stopImmediatePropagation();
                 }
             });
             bindDeviceAudioOffsetControls();
@@ -5710,7 +5710,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
 
             const lyricsToggle = document.getElementById("lyrics-toggle");
             lyricsToggle?.addEventListener("click", () => setLyricsOpen(!lyricsOpen, state.nowPlaying));
-            bindDeviceAudioOffsetControls();
+            bindManualSyncInteractions();
             ensureLyricsTrack(track);
             setLyricsOpen(lyricsOpen, track);
             updateFullscreenButton();
