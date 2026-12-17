@@ -564,8 +564,8 @@
 
         bindPcCursorParallax();
 
-        let canvasCssWidth = window.innerWidth;
-        let canvasCssHeight = window.innerHeight;
+        let canvasCssWidth = 0;
+        let canvasCssHeight = 0;
         const resize = () => {
             const rect = canvas.getBoundingClientRect();
             const nextWidth = Math.max(1, Math.round(rect.width > 0 ? rect.width : window.innerWidth));
