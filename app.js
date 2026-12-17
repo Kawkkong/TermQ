@@ -3007,30 +3007,38 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         const POPULAR_AUTODJ_POOL_KEY = "termq_popular_autodj_pool_v13";
         const POPULAR_AUTODJ_POOL_TTL_MS = 24 * 60 * 60 * 1000;
         const AUTODJ_CUSTOM_PLAYLISTS_KEY = "termq_autodj_custom_playlists_v1";
+        function purgeStaleAutoDjLocalCaches() {
+            try {
+                const prefixes = ["termq_popular_autodj_pool_", "termq_autodj_custom_playlists_"];
+                for (let i = localStorage.length - 1; i >= 0; i--) {
+                    const key = localStorage.key(i);
+                    if (key && prefixes.some(prefix => key.startsWith(prefix))) localStorage.removeItem(key);
+                }
+                localStorage.removeItem("termq_autodj_discovered_v1");
+            } catch (error) {
+                console.warn("[TermQ] Auto-DJ stale cache purge failed:", error);
+            }
+        }
+        purgeStaleAutoDjLocalCaches();
         let autoDjCustomPlaylists = [];
         let autoDjExcludedSongs = new Set();
         let autoDjDiscoveredTracks = [];
-        try {
-            const currentRaw = safeGetStorage(POPULAR_AUTODJ_POOL_KEY);
-            const currentCache = currentRaw ? JSON.parse(currentRaw) : {};
-            const legacyPopularRaw = safeGetStorage("termq_popular_autodj_pool_v12");
-            const legacyPopular = legacyPopularRaw ? JSON.parse(legacyPopularRaw) : {};
-            const legacyDiscoveredRaw = safeGetStorage("termq_autodj_discovered_v1");
-            const legacyDiscovered = legacyDiscoveredRaw ? JSON.parse(legacyDiscoveredRaw) : [];
-            const initialItems = [
-                ...(Array.isArray(currentCache?.items) ? currentCache.items : []),
-                ...(Array.isArray(legacyPopular?.items) ? legacyPopular.items : []),
-                ...(Array.isArray(legacyDiscovered) ? legacyDiscovered : [])
-            ];
-            autoDjDiscoveredTracks = [...new Map(initialItems
-                .filter(item => isUserQueuedAutoDjTrack(item) || item?.playlistImported === true || isAllowedAutoDjTrack(item))
-                .map(item => [String(item.videoId), compactAutoDjTrack({ ...item, metaChecked: item.metaChecked === true })])).values()];
-            if (initialItems.length) writeAutoDjPoolCache(autoDjDiscoveredTracks, currentCache?.ts || legacyPopular?.ts || Date.now());
+        // Local cache is an offline fallback only when no Firebase configuration exists.
+        if (!window.TERMQ_FIREBASE_CONFIG) {
             try {
-                localStorage.removeItem("termq_autodj_discovered_v1");
-                localStorage.removeItem("termq_popular_autodj_pool_v12");
+                const currentRaw = safeGetStorage(POPULAR_AUTODJ_POOL_KEY);
+                const currentCache = currentRaw ? JSON.parse(currentRaw) : {};
+                const legacyDiscoveredRaw = safeGetStorage("termq_autodj_discovered_v1");
+                const legacyDiscovered = legacyDiscoveredRaw ? JSON.parse(legacyDiscoveredRaw) : [];
+                const initialItems = [
+                    ...(Array.isArray(currentCache?.items) ? currentCache.items : []),
+                    ...(Array.isArray(legacyDiscovered) ? legacyDiscovered : [])
+                ];
+                autoDjDiscoveredTracks = [...new Map(initialItems
+                    .filter(item => isUserQueuedAutoDjTrack(item) || item?.playlistImported === true || isAllowedAutoDjTrack(item))
+                    .map(item => [String(item.videoId), compactAutoDjTrack({ ...item, metaChecked: item.metaChecked === true })])).values()];
             } catch { }
-        } catch { }
+        }
         function compactAutoDjTrack(item) {
             if (!item?.videoId) return null;
             return {
@@ -3110,7 +3118,10 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 return /^[A-Za-z0-9_-]{10,}$/.test(id) ? id : "";
             } catch { return ""; }
         }
-        try { autoDjCustomPlaylists = normalizeAutoDjCustomPlaylists(JSON.parse(safeGetStorage(AUTODJ_CUSTOM_PLAYLISTS_KEY) || "[]")); } catch { autoDjCustomPlaylists = []; }
+        if (!window.TERMQ_FIREBASE_CONFIG) {
+            try { autoDjCustomPlaylists = normalizeAutoDjCustomPlaylists(JSON.parse(safeGetStorage(AUTODJ_CUSTOM_PLAYLISTS_KEY) || "[]")); }
+            catch { autoDjCustomPlaylists = []; }
+        }
         // ไม่จำกัดจำนวนเพลงรวมในคลัง; จำกัดเพียง 2 หน้า/Playlist เพื่อควบคุมจำนวน API calls
         let popularAutoDjPoolPromise = null;
 
@@ -3190,11 +3201,17 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                             && !byId.has(item.videoId)) byId.set(item.videoId, item);
                     }
                 };
-                addMany(autoDjDiscoveredTracks);
-                addMany(autoDjPoolItems);
                 if (db) {
+                    // Firebase is authoritative: never merge browser-local pool state into the shared pool.
                     const discoveredSnap = await get(ref(db, "room/autoDjDiscoveredPool"));
                     addMany(discoveredSnap.val());
+                } else {
+                    addMany(autoDjDiscoveredTracks);
+                    addMany(autoDjPoolItems);
+                    try {
+                        const cached = JSON.parse(safeGetStorage(POPULAR_AUTODJ_POOL_KEY) || "null");
+                        addMany(cached?.items);
+                    } catch { }
                 }
                 let playlistAdded = 0;
                 for (const playlist of autoDjCustomPlaylists) {
@@ -5274,12 +5291,18 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         }
         async function refreshAutoDjPoolAfterPlaylistChange() {
             popularAutoDjPoolPromise = null;
-            const previous = mergeAutoDjDiscoveredTracks([...autoDjDiscoveredTracks, ...autoDjPoolItems]);
+            const previous = db
+                ? mergeAutoDjDiscoveredTracks(autoDjDiscoveredTracks)
+                : mergeAutoDjDiscoveredTracks([...autoDjDiscoveredTracks, ...autoDjPoolItems]);
             autoDjDiscoveredTracks = previous;
             autoDjPoolItems = previous;
             const imported = await loadPopularAutoDjSongPool(true);
-            autoDjPoolItems = mergeAutoDjDiscoveredTracks([...previous, ...imported]);
-            autoDjDiscoveredTracks = mergeAutoDjDiscoveredTracks([...autoDjDiscoveredTracks, ...imported]);
+            autoDjPoolItems = db
+                ? mergeAutoDjDiscoveredTracks(imported)
+                : mergeAutoDjDiscoveredTracks([...previous, ...imported]);
+            autoDjDiscoveredTracks = db
+                ? mergeAutoDjDiscoveredTracks([...autoDjDiscoveredTracks, ...imported])
+                : mergeAutoDjDiscoveredTracks([...autoDjDiscoveredTracks, ...imported]);
             writeAutoDjPoolCache(autoDjPoolItems);
             await refreshAutoDjShuffleBagsForPool(autoDjPoolItems);
             renderAutoDjPoolList();
@@ -5402,7 +5425,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             if (!elAutoDjPoolModal) return;
             elAutoDjPoolModal.hidden = false;
             if (elAutoDjPoolCount) elAutoDjPoolCount.textContent = "กำลังโหลด…";
-            if (!autoDjPoolItems.length) {
+            if (!db && !autoDjPoolItems.length) {
                 try {
                     const raw = safeGetStorage(POPULAR_AUTODJ_POOL_KEY);
                     const cached = raw ? JSON.parse(raw) : null;
@@ -6693,11 +6716,24 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                             && (isUserQueuedAutoDjTrack(item) || item.playlistImported === true || isAllowedAutoDjTrack(item)))
                         .map(compactAutoDjTrack).filter(Boolean);
                 }
-                autoDjPoolItems = mergeAutoDjDiscoveredTracks([...autoDjPoolItems, ...autoDjDiscoveredTracks]);
-                writeAutoDjPoolCache(autoDjPoolItems);
+                autoDjPoolItems = mergeAutoDjDiscoveredTracks(autoDjDiscoveredTracks);
+                if (!autoDjDiscoveredTracks.length && !autoDjCustomPlaylists.length) {
+                    autoDjPoolItems = [];
+                    try { localStorage.removeItem(POPULAR_AUTODJ_POOL_KEY); } catch { }
+                } else {
+                    writeAutoDjPoolCache(autoDjPoolItems);
+                }
                 refreshAutoDjShuffleBagsForPool(autoDjPoolItems)
                     .catch(error => console.warn("[TermQ] Discovered pool refresh failed:", error));
                 renderAutoDjPoolList();
+                if (autoDjCustomPlaylists.length) {
+                    popularAutoDjPoolPromise = null;
+                    loadPopularAutoDjSongPool(true).then(async items => {
+                        autoDjPoolItems = items;
+                        await refreshAutoDjShuffleBagsForPool(items);
+                        renderAutoDjPoolList();
+                    }).catch(error => console.warn("[TermQ] Firebase playlist pool refresh failed:", error));
+                }
             }, handleFirebaseListenerError("room/autoDjDiscoveredPool"));
 
             // Shared song exclusions: one person's removal updates the Auto-DJ pool for everyone.
@@ -6712,18 +6748,35 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             // Recover immediately after Firebase reconnects (mobile network changes / sleep-wake).
             onValue(ref(db, "room/autoDjCustomPlaylists"), snap => {
                 const remote = snap.val();
-                if (remote == null) {
-                    if (autoDjCustomPlaylists.length) {
-                        set(ref(db, "room/autoDjCustomPlaylists"), autoDjCustomPlaylists).catch(() => { });
-                        popularAutoDjPoolPromise = null;
-                        loadPopularAutoDjSongPool(true).then(async items => { autoDjPoolItems = items; await refreshAutoDjShuffleBagsForPool(items); renderAutoDjPoolList(); }).catch(err => console.warn("[TermQ] Local custom playlist sync failed:", err));
-                    }
-                     return;
-                }
                 const next = normalizeAutoDjCustomPlaylists(remote);
                 const changed = JSON.stringify(next.map(x => x.id)) !== JSON.stringify(autoDjCustomPlaylists.map(x => x.id));
-                autoDjCustomPlaylists = next; safeSetStorage(AUTODJ_CUSTOM_PLAYLISTS_KEY, JSON.stringify(next)); 
-                if (changed) { popularAutoDjPoolPromise = null; loadPopularAutoDjSongPool(true).then(async items => { autoDjPoolItems = items; await refreshAutoDjShuffleBagsForPool(items); renderAutoDjPoolList(); }).catch(err => console.warn("[TermQ] Shared custom playlist refresh failed:", err)); }
+                autoDjCustomPlaylists = next;
+                if (!next.length) {
+                    try { localStorage.removeItem(AUTODJ_CUSTOM_PLAYLISTS_KEY); } catch { }
+                } else {
+                    safeSetStorage(AUTODJ_CUSTOM_PLAYLISTS_KEY, JSON.stringify(next));
+                }
+                if (changed) {
+                    popularAutoDjPoolPromise = null;
+                    if (!next.length) {
+                        autoDjPoolItems = mergeAutoDjDiscoveredTracks(autoDjDiscoveredTracks);
+                        if (!autoDjPoolItems.length) {
+                            autoDjDiscoveredTracks = [];
+                            try { localStorage.removeItem(POPULAR_AUTODJ_POOL_KEY); } catch { }
+                        }
+                        refreshAutoDjShuffleBagsForPool(autoDjPoolItems)
+                            .catch(error => console.warn("[TermQ] Empty Firebase playlist shuffle refresh failed:", error));
+                        renderAutoDjPoolList();
+                    } else {
+                        loadPopularAutoDjSongPool(true).then(async items => {
+                            autoDjPoolItems = items;
+                            await refreshAutoDjShuffleBagsForPool(items);
+                            renderAutoDjPoolList();
+                        }).catch(error => console.warn("[TermQ] Shared custom playlist refresh failed:", error));
+                    }
+                } else {
+                    renderAutoDjPoolList();
+                }
             }, handleFirebaseListenerError("room/autoDjCustomPlaylists"));
 
             onValue(ref(db, ".info/connected"), async (snap) => {
