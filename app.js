@@ -3110,14 +3110,23 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
             return value && typeof value === "object" ? value : {};
         }
         async function appendAutoDjDiscoveredTracks(items) {
-            if (!db || !Array.isArray(items) || !items.length) return;
+            if (!db || !Array.isArray(items) || !items.length) return 0;
             const existing = await ensureAutoDjDiscoveredPoolMap();
             const updates = {};
             for (const item of items) {
                 const compact = compactAutoDjTrack(item);
                 if (compact?.videoId && !existing[compact.videoId]) updates[compact.videoId] = compact;
             }
-            if (Object.keys(updates).length) await update(ref(db, "room/autoDjDiscoveredPool"), updates);
+            const entries = Object.entries(updates);
+            const WRITE_BATCH_SIZE = 200;
+            const writes = [];
+            for (let offset = 0; offset < entries.length; offset += WRITE_BATCH_SIZE) {
+                const batch = entries.slice(offset, offset + WRITE_BATCH_SIZE);
+                const batchUpdates = Object.fromEntries(batch);
+                writes.push(update(ref(db, "room/autoDjDiscoveredPool"), batchUpdates));
+            }
+            if (writes.length) await Promise.all(writes);
+            return entries.length;
         }
         function mergeAutoDjDiscoveredTracks(items) {
             return filterAutoDjExcludedSongs([...new Map([...autoDjDiscoveredTracks].reverse().concat(items || [])
@@ -3165,9 +3174,11 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
             const playlistId = String(playlist?.id || "").trim();
             if (!/^[A-Za-z0-9_-]{10,}$/.test(playlistId)) throw new Error("Playlist ID ไม่ถูกต้อง");
             if (playlistId.startsWith("RD")) throw new Error("YouTube Mix/Radio (RD...) อ่านผ่าน YouTube API ไม่ได้ กรุณาใช้ลิงก์ Playlist ปกติ");
+            const MAX_PLAYLIST_ITEMS = 1500;
             const rawTracks = [];
             let pageToken = "";
-            for (let page = 0; page < 3 && rawTracks.length < 150; page++) {
+            let page = 0;
+            while (rawTracks.length < MAX_PLAYLIST_ITEMS) {
                 const params = new URLSearchParams({ part: "snippet", playlistId, maxResults: "50", key: ytKey });
                 if (pageToken) params.set("pageToken", pageToken);
                 const response = await fetch("https://www.googleapis.com/youtube/v3/playlistItems?" + params.toString());
@@ -3186,16 +3197,19 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                         || /#shorts\b/i.test(title + " " + (snippet.description || ""))
                         || autoDjExcludedSongs.has(videoId)) continue;
                     rawTracks.push({ videoId, title, channel: decodeHtmlEntities(snippet.videoOwnerChannelTitle || snippet.channelTitle || "YouTube") });
-                    if (rawTracks.length >= 150) break;
+                    if (rawTracks.length >= MAX_PLAYLIST_ITEMS) break;
                 }
+                page++;
+                showKbToast(`กำลังดึง Playlist... (${rawTracks.length.toLocaleString("th-TH")} เพลง)`);
                 pageToken = data.nextPageToken || "";
-                if (!pageToken) break;
+                if (!pageToken || rawTracks.length >= MAX_PLAYLIST_ITEMS) break;
             }
             const unique = [...new Map(rawTracks.map(item => [item.videoId, item])).values()]
                 .filter(item => !autoDjExcludedSongs.has(item.videoId));
             const accepted = [];
             for (let offset = 0; offset < unique.length; offset += 50) {
                 const batch = unique.slice(offset, offset + 50);
+                showKbToast(`กำลังตรวจสอบข้อมูลเพลง... (${Math.min(offset + batch.length, unique.length).toLocaleString("th-TH")}/${unique.length.toLocaleString("th-TH")})`);
                 let metadata = {};
                 try { metadata = await fetchVideoAiDisclosureMap(batch.map(item => item.videoId)) || {}; }
                 catch (error) { console.warn("[TermQ] Playlist metadata unavailable; using playlistItems snippet:", error); }
@@ -5347,13 +5361,14 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
             try {
                 // Fetch only in response to this explicit user action.
                 const tracks = await fetchUserPlaylistTracks({ id, title: id });
+                showKbToast(`กำลังบันทึกเพลง ${tracks.length.toLocaleString("th-TH")} เพลงลงคลัง...`);
+                const savedCount = db && tracks.length ? await appendAutoDjDiscoveredTracks(tracks) : tracks.length;
                 autoDjCustomPlaylists.push({ id, title: id, songCount: tracks.length });
-                if (db && tracks.length) await appendAutoDjDiscoveredTracks(tracks);
                 autoDjDiscoveredTracks = mergeAutoDjDiscoveredTracks([...autoDjDiscoveredTracks, ...tracks]);
                 autoDjPoolItems = mergeAutoDjDiscoveredTracks([...autoDjPoolItems, ...tracks]);
                 lastPlaylistImportCount = tracks.length;
                 await persistAutoDjCustomPlaylists();
-                showKbToast(`✓ เพิ่ม Playlist แล้ว — ดึงเข้าใหม่ ${lastPlaylistImportCount} เพลง`);
+                showKbToast(`✓ เพิ่ม Playlist แล้ว ${tracks.length.toLocaleString("th-TH")} เพลง (เพิ่มใหม่เข้าคลัง ${savedCount.toLocaleString("th-TH")} เพลง)`);
                 return true;
             } catch (error) {
                 autoDjCustomPlaylists = autoDjCustomPlaylists.filter(x => x.id !== id);
