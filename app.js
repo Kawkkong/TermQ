@@ -128,7 +128,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             : (isDesktopDevice ? "normal" : "battery");
         const savedQuality = safeGetStorage("termq_quality") || "default";
         const AUDIO_OFFSET_STORAGE_KEY = "termq_audio_offset_ms_v2";
-        const DEFAULT_AUDIO_OFFSET_MS = isAndroidDevice ? 250 : 0;
+        const DEFAULT_AUDIO_OFFSET_MS = 0;
         const savedAudioOffsetRaw = safeGetStorage(AUDIO_OFFSET_STORAGE_KEY);
         let deviceAudioOffsetMs = savedAudioOffsetRaw !== "" && Number.isFinite(Number(savedAudioOffsetRaw))
             ? Math.max(-300, Math.min(300, Math.round(Number(savedAudioOffsetRaw))))
