@@ -38,9 +38,9 @@
 
     function brightenForLightMode(color) {
         return [
-            Math.min(255, Math.round(color[0] + (255 - color[0]) * 0.30)),
-            Math.min(255, Math.round(color[1] + (255 - color[1]) * 0.30)),
-            Math.min(255, Math.round(color[2] + (255 - color[2]) * 0.30))
+            Math.min(255, Math.round(color[0] + (255 - color[0]) * 0.08)),
+            Math.min(255, Math.round(color[1] + (255 - color[1]) * 0.08)),
+            Math.min(255, Math.round(color[2] + (255 - color[2]) * 0.08))
         ];
     }
 
@@ -171,7 +171,7 @@
             const c0 = isDarkTheme ? liquidBlobColorTargets[0] : brightenForLightMode(liquidBlobColorTargets[0]);
             const c1 = isDarkTheme ? liquidBlobColorTargets[1] : brightenForLightMode(liquidBlobColorTargets[1]);
             const c2 = isDarkTheme ? liquidBlobColorTargets[2] : brightenForLightMode(liquidBlobColorTargets[2]);
-            const underlayAlpha = isDarkTheme ? 0.14 : 0.16;
+            const underlayAlpha = isDarkTheme ? 0.14 : 0.30;
             const underlay = liquidBlobContext.createLinearGradient(0, 0, liquidCanvasWidth, liquidCanvasHeight);
             underlay.addColorStop(0, liquidColorCss(c0, underlayAlpha));
             underlay.addColorStop(0.5, liquidColorCss(c1, underlayAlpha));
@@ -195,17 +195,13 @@
             const y = item.y * liquidCanvasHeight;
             const radius = item.radius * 135;
             const gradient = liquidBlobContext.createRadialGradient(x, y, 0, x, y, radius);
-            gradient.addColorStop(0, liquidColorCss(drawColor, isDarkTheme ? 0.86 : 0.62));
-            gradient.addColorStop(0.55, liquidColorCss(drawColor, isDarkTheme ? 0.44 : 0.28));
+            gradient.addColorStop(0, liquidColorCss(drawColor, isDarkTheme ? 0.86 : 0.84));
+            gradient.addColorStop(0.55, liquidColorCss(drawColor, isDarkTheme ? 0.44 : 0.48));
             gradient.addColorStop(1, liquidColorCss(drawColor, 0));
             liquidBlobContext.fillStyle = gradient;
             liquidBlobContext.fillRect(0, 0, liquidCanvasWidth, liquidCanvasHeight);
         });
 
-        if (!isDarkTheme) {
-            liquidBlobContext.fillStyle = "rgba(255,255,255,0.22)";
-            liquidBlobContext.fillRect(0, 0, liquidCanvasWidth, liquidCanvasHeight);
-        }
 
         liquidBlobFrame = requestAnimationFrame(liquidBlobAnimationFrame);
     }
