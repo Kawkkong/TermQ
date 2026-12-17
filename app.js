@@ -55,7 +55,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         const SYNC_LOCKED_BATTERY_MS = 1800;
         const SYNC_LOCKED_NORMAL_MS = 1500;
         const SYNC_OWNER_MS = 850;
-        const SYNC_DEADBAND_SEC = isSmartTv ? 0.22 : ((IS_IOS_DEVICE || isAndroidDevice) ? 0.10 : 0.18);
+        const SYNC_DEADBAND_SEC = isSmartTv ? 0.22 : 0.06;
         const SYNC_SOFT_SEEK_SEC = isSmartTv ? 0.90 : (isAndroidDevice ? 0.34 : (IS_IOS_DEVICE ? 0.42 : 0.35));
         const SYNC_HARD_SEEK_SEC = isSmartTv ? 1.50 : ((IS_IOS_DEVICE || isAndroidDevice) ? 0.90 : 0.75);
         const HARD_SEEK_COOLDOWN_MS = isSmartTv ? 8000 : (isAndroidDevice ? 2600 : (IS_IOS_DEVICE ? 3500 : 3800));
@@ -127,8 +127,9 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             ? savedPerf
             : (isDesktopDevice ? "normal" : "battery");
         const savedQuality = safeGetStorage("termq_quality") || "default";
-        const DEFAULT_AUDIO_OFFSET_MS = isAndroidDevice ? 100 : 0;
-        const savedAudioOffsetRaw = safeGetStorage("termq_audio_offset_ms");
+        const AUDIO_OFFSET_STORAGE_KEY = "termq_audio_offset_ms_v2";
+        const DEFAULT_AUDIO_OFFSET_MS = isAndroidDevice ? 250 : 0;
+        const savedAudioOffsetRaw = safeGetStorage(AUDIO_OFFSET_STORAGE_KEY);
         let deviceAudioOffsetMs = savedAudioOffsetRaw !== "" && Number.isFinite(Number(savedAudioOffsetRaw))
             ? Math.max(-300, Math.min(300, Math.round(Number(savedAudioOffsetRaw))))
             : DEFAULT_AUDIO_OFFSET_MS;
@@ -237,6 +238,29 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             }
         }
 
+        async function calibratePreciseServerClock() {
+            if (!db || !termqPresenceId) return false;
+            const ownRef = ref(db, "room/presence/" + termqPresenceId);
+            let bestSample = null;
+            for (let i = 0; i < 4; i++) {
+                const t0 = performance.now();
+                await update(ownRef, { lastSeen: serverTimestamp() });
+                const snap = await get(ownRef);
+                const t1 = performance.now();
+                const rtt = t1 - t0;
+                const serverTs = Number(snap.val()?.lastSeen || 0);
+                if (serverTs > 0 && rtt < 1500 && (!bestSample || rtt < bestSample.rtt)) {
+                    bestSample = { rtt, serverTs };
+                }
+            }
+            if (!bestSample) return false;
+            const bestOffset = (bestSample.serverTs + bestSample.rtt / 2) - Date.now();
+            clockAnchorServerMs = Date.now() + bestOffset;
+            clockAnchorPerfMs = performance.now();
+            serverClockReady = true;
+            return true;
+        }
+
         function getServerNow() {
             return clockAnchorServerMs + (performance.now() - clockAnchorPerfMs);
         }
@@ -246,8 +270,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         }
 
         function getSharedAudioLatencySec() {
-            // Keep shared room timeline/checkpoint writes independent from this device's private calibration.
-            return isAndroidDevice ? 0.05 : 0;
+            return 0;
         }
 
         function updateDeviceAudioOffsetUI() {
@@ -258,7 +281,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         function adjustDeviceAudioOffset(deltaMs) {
             const direction = Number(deltaMs) < 0 ? -1 : 1;
             deviceAudioOffsetMs = Math.max(-300, Math.min(300, deviceAudioOffsetMs + (direction * 25)));
-            safeSetStorage("termq_audio_offset_ms", String(deviceAudioOffsetMs));
+            safeSetStorage(AUDIO_OFFSET_STORAGE_KEY, String(deviceAudioOffsetMs));
             updateDeviceAudioOffsetUI();
             resetInterpolatedPlayerClock();
             // The offset is device-local; align this player without publishing to Firebase.
@@ -981,10 +1004,10 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 <div class="np-heading-actions">
                     <div class="audio-offset-ctrl" id="audio-offset-ctrl" title="จูนดีเลย์เสียงเฉพาะเครื่องนี้ (+ เร่งให้เร็วขึ้น / − ชะลอให้ช้าลง)">
                         <button type="button" class="audio-offset-btn" id="audio-offset-minus" aria-label="ชะลอเสียง 25 มิลลิวินาที">−</button>
-                        <span class="audio-offset-val" id="audio-offset-val">${deviceAudioOffsetMs > 0 ? "+" : ""}${deviceAudioOffsetMs}ms</span>
+                        <span class="audio-offset-val" id="audio-offset-val">${deviceAudioOffsetMs > 0 ? "+" : ""}${(deviceAudioOffsetMs / 1000).toFixed(2)} วิ</span>
                         <button type="button" class="audio-offset-btn" id="audio-offset-plus" aria-label="เร่งเสียง 25 มิลลิวินาที">+</button>
                     </div>
-                    <button type="button" class="sync-indicator-btn" id="manual-sync-btn" title="แตะเพื่อซิงก์ทันที · กดค้างเพื่อปรับค่า ms" aria-label="ซิงก์ทันที กดค้างเพื่อปรับค่า ms">
+                    <button type="button" class="sync-indicator-btn" id="manual-sync-btn" title="แตะเพื่อซิงก์ทันที · กดค้างเพื่อปรับค่าดีเลย์ (วิ)" aria-label="ซิงก์ทันที กดค้างเพื่อปรับค่าดีเลย์ (วิ)">
                         <span class="sync-dot checking" id="sync-dot" aria-hidden="true"></span><span class="sr-only" id="sync-status">กำลังตรวจสอบ</span>
                     </button>
                 </div>
@@ -2021,6 +2044,9 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             networkConnection.addEventListener("change", refreshAdaptiveImages);
         }
         window.addEventListener("online", refreshAdaptiveImages);
+        window.addEventListener("online", () => {
+            calibratePreciseServerClock().catch(() => {});
+        });
         function parseIsoDurationToSec(iso) {
             if (!iso || typeof iso !== "string") return null;
             const m = iso.match(/^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/);
@@ -3666,6 +3692,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                     });
                 };
                 await writePresence();
+                calibratePreciseServerClock().catch(() => {});
                 if (presenceHeartbeatId !== null) clearInterval(presenceHeartbeatId);
                 presenceHeartbeatId = setInterval(() => {
                     if (db) writePresence().catch((err) => console.warn("[TermQ] Presence heartbeat failed:", err));
@@ -4209,12 +4236,12 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
             return true;
         }
 
-        function triggerCalculatedMicroBurst(signedDriftSec, maxAllowedDriftSec = 0.30) {
-            if (IS_IOS_DEVICE || isAndroidDevice || isSmartTv || !ytPlayer || !ytPlayerReady
+        function triggerCalculatedMicroBurst(signedDriftSec, maxAllowedDriftSec = 0.35) {
+            if (isSmartTv || !ytPlayer || !ytPlayerReady
                 || typeof ytPlayer.setPlaybackRate !== "function"
                 || typeof ytPlayer.getAvailablePlaybackRates !== "function") return false;
             const absDrift = Math.abs(signedDriftSec);
-            const driftLimit = Math.min(0.45, Math.max(0.30, Number(maxAllowedDriftSec) || 0.30));
+            const driftLimit = Math.min(0.35, Math.max(0.05, Number(maxAllowedDriftSec) || 0.35));
             if (absDrift < 0.05 || absDrift > driftLimit) return false;
             let availableRates = [];
             try { availableRates = ytPlayer.getAvailablePlaybackRates() || []; } catch { return false; }
@@ -4224,7 +4251,8 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                 availableRates.some(value => Math.abs(Number(value) - candidate) < 0.001));
             if (!Number.isFinite(rate)) return false;
             const nowPerf = performance.now();
-            if (nowPerf - lastMicroBurstAt < 1700 || burstActiveUntil > nowPerf) return false;
+            const mobileCooldown = isAndroidDevice || isIpadDevice || IS_IOS_DEVICE;
+            if (nowPerf - lastMicroBurstAt < (mobileCooldown ? 3500 : 2200) || burstActiveUntil > nowPerf) return false;
             const maxBurstMs = driftLimit > 0.30 ? 4500 : 3200;
             const burstMs = Math.min(maxBurstMs, Math.max(180,
                 Math.round((absDrift / Math.abs(rate - 1)) * 1000)));
@@ -4448,8 +4476,8 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
 
             if (hasStableSeekDrift && absSeekDrift > SYNC_HARD_SEEK_SEC) {
                 if (nowPerf - lastHardSeekAt > HARD_SEEK_COOLDOWN_MS) performAdaptiveHardSeek(targetSec);
-            } else if (absRawDrift >= 0.10 && absRawDrift <= 0.32
-                && triggerCalculatedMicroBurst(rawDrift)) {
+            } else if (absRawDrift >= 0.06 && absRawDrift <= 0.35
+                && triggerCalculatedMicroBurst(rawDrift, 0.35)) {
                 // PC only: briefly adjust speed when the IFrame API supports it.
             } else if (hasStableSeekDrift && absSeekDrift >= SYNC_SOFT_SEEK_SEC
                 && nowPerf - lastHardSeekAt > HARD_SEEK_COOLDOWN_MS) {
@@ -4643,7 +4671,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                 let lead = clamp(Number(adaptiveSeekLeadSec) || (isAndroidDevice ? 0.16 : 0.18), minLead, maxLead);
                 let greenStreak = 0;
                 let finalDrift = Infinity;
-                const syncTargetSec = manual ? (isAndroidDevice ? 0.10 : 0.05) : ((isAndroidDevice || IS_IOS_DEVICE) ? 0.12 : 0.18);
+                const syncTargetSec = manual ? 0.04 : (isSmartTv ? 0.18 : 0.07);
                 let converged = false;
                 let initialPlayerState = -1;
                 try { initialPlayerState = ytPlayer.getPlayerState(); } catch { }
@@ -4660,7 +4688,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                         return true;
                     }
                 }
-                const effectiveAttempts = manual && isAndroidDevice ? Math.min(3, maxAttempts) : Math.max(1, maxAttempts);
+                const effectiveAttempts = Math.max(1, maxAttempts);
 
                 for (let attempt = 0; attempt < effectiveAttempts; attempt++) {
                     if (runId !== activeConvergeRunId) return false;
@@ -4696,11 +4724,6 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                     driftSamples.push(drift);
                     if (driftSamples.length > 5) driftSamples.shift();
 
-                    if (isAndroidDevice && manual && finalDrift <= 0.10) {
-                        converged = true;
-                        lockedStreakCount = Math.max(lockedStreakCount, 2);
-                        break;
-                    }
 
                     if (finalDrift <= syncTargetSec) {
                         greenStreak++;
@@ -4745,24 +4768,23 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                 if (manual && listenerPlaybackEnabled && state.nowPlaying
                     && state.nowPlaying.instanceId === trackInstance && state.nowPlaying.isPlaying) {
                     await wait(850);
-                    for (let verifyRound = 0; verifyRound < (isAndroidDevice ? 2 : 3); verifyRound++) {
+                    for (let verifyRound = 0; verifyRound < 3; verifyRound++) {
                         if (runId !== activeConvergeRunId) return false;
                         if (!state.nowPlaying || state.nowPlaying.instanceId !== trackInstance) return false;
                         const settledDrift = await measureStableDrift(trackInstance);
                         if (settledDrift === null || !Number.isFinite(settledDrift)) return false;
                         finalDrift = Math.abs(settledDrift);
                         updateSyncIndicator(finalDrift);
-                        if (finalDrift <= syncTargetSec + 0.04 || verifyRound >= (isAndroidDevice ? 1 : 2)) break;
+                        if (finalDrift <= syncTargetSec + 0.04 || verifyRound >= 2) break;
 
-                        if (isDesktopDevice && finalDrift >= 0.05 && finalDrift <= 0.30) {
-                            // Prefer a short rate correction to a discontinuous seek on desktop.
-                            if (triggerCalculatedMicroBurst(settledDrift)) {
-                                const burstRemaining = Math.max(0, burstActiveUntil - performance.now());
-                                await wait(Math.max(850, burstRemaining + BURST_SETTLE_MS));
-                            } else {
-                                await wait(850);
-                            }
-                        } else if (isAndroidDevice || IS_IOS_DEVICE) {
+                        if (finalDrift >= 0.05 && finalDrift <= 0.35
+                            && triggerCalculatedMicroBurst(settledDrift, 0.35)) {
+                            const burstRemaining = Math.max(0, burstActiveUntil - performance.now());
+                            await wait(Math.max(700, burstRemaining + BURST_SETTLE_MS));
+                            continue;
+                        }
+
+                        if (isAndroidDevice || IS_IOS_DEVICE) {
                             // Retune the local seek lead from measured decoder drift before correction.
                             lead = clamp(lead - settledDrift * 0.70, minLead, maxLead);
                             adaptiveSeekLeadSec = lead;
