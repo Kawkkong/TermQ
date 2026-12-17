@@ -5358,7 +5358,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
             if (elAutoDjPoolList) elAutoDjPoolList.querySelectorAll(".autodj-pool-add").forEach(btn => {
                 const duplicate = isTrackAlreadyInRoom(btn.dataset.videoId); btn.dataset.duplicate = String(duplicate); btn.disabled = duplicate || !check.ok;
                 const label = duplicate ? "เพลงนี้อยู่ในคิวหรือกำลังเล่นอยู่แล้ว" : cooling ? `ติดคูลดาวน์ รออีก ${remaining} วินาที` : full ? "โควตาเต็ม" : check.ok ? "เพิ่มเพลงเข้าคิว" : check.reason || "ยังไม่พร้อมเพิ่มเพลง";
-                setQueueActionIcon(btn, duplicate ? "added" : cooling ? "clock" : check.ok ? "add" : "locked", label);
+                setQueueActionIcon(btn, duplicate ? "added" : cooling ? "clock" : check.ok ? "add" : "locked", label, { showText: true });
             });
         }
         async function refreshAutoDjPoolAfterPlaylistChange() {
@@ -5484,15 +5484,15 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                 const initialCheck = canUserAddSong();
                 add.disabled = initiallyDuplicate || !initialCheck.ok;
                 setQueueActionIcon(add, initiallyDuplicate ? "added" : initialCheck.ok ? "add" : "locked",
-                    initiallyDuplicate ? "เพลงนี้อยู่ในคิวหรือกำลังเล่นอยู่แล้ว" : initialCheck.ok ? "เพิ่มเพลงเข้าคิว" : initialCheck.reason);
+                    initiallyDuplicate ? "เพลงนี้อยู่ในคิวหรือกำลังเล่นอยู่แล้ว" : initialCheck.ok ? "เพิ่มเพลงเข้าคิว" : initialCheck.reason, { showText: true });
                 add.addEventListener("click", async () => {
                     add.disabled = true;
-                    setQueueActionIcon(add, "loading", "กำลังเพิ่มเพลง");
+                    setQueueActionIcon(add, "loading", "กำลังเพิ่มเพลง", { showText: true });
                     const ok = await enqueueTrack(item);
                     const duplicateAfter = isTrackAlreadyInRoom(item.videoId);
                     const checkAfter = canUserAddSong();
                     setQueueActionIcon(add, ok || duplicateAfter ? "added" : checkAfter.ok ? "add" : "locked",
-                        ok ? "เพิ่มเพลงแล้ว" : duplicateAfter ? "เพลงนี้อยู่ในคิวหรือกำลังเล่นอยู่แล้ว" : checkAfter.ok ? "เพิ่มเพลงเข้าคิว" : checkAfter.reason);
+                        ok ? "เพิ่มเพลงแล้ว" : duplicateAfter ? "เพลงนี้อยู่ในคิวหรือกำลังเล่นอยู่แล้ว" : checkAfter.ok ? "เพิ่มเพลงเข้าคิว" : checkAfter.reason, { showText: true });
                     if (!ok) { add.dataset.duplicate = String(isTrackAlreadyInRoom(item.videoId)); add.disabled = isTrackAlreadyInRoom(item.videoId) || !canUserAddSong().ok; }
                     if (ok) showKbToast("✓ เพิ่มเพลงลงคิวแล้ว");
                     refreshAutoDjPoolQuotaControls();
@@ -6166,16 +6166,19 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
             }
         }
 
-        function setQueueActionIcon(button, status, label) {
+        function setQueueActionIcon(button, status, label, options = {}) {
             if (!button) return;
             const icons = {
-                add: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14"></path><path d="M5 12h14"></path></svg>',
-                added: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4 4L19 6"></path></svg>',
-                locked: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2"></rect><path d="M8 10V7a4 4 0 1 1 8 0v3"></path></svg>',
+                add: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h12"/><path d="M4 11h12"/><path d="M4 16h7"/><path d="M18 13v6"/><path d="M15 16h6"/></svg>',
+                added: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h12"/><path d="M4 11h10"/><path d="M4 16h6"/><path d="m14 16 2.5 2.5L21 14"/></svg>',
+                locked: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m5.6 5.6 12.8 12.8"/></svg>',
                 clock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg>',
                 loading: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9"></path></svg>'
             };
-            button.innerHTML = icons[status] || icons.locked;
+            const textByStatus = { add: "+เข้าคิว", added: "อยู่ในคิว", locked: "เต็มโควตา", clock: "คูลดาวน์", loading: "กำลังเพิ่ม..." };
+            const icon = icons[status] || icons.locked;
+            button.innerHTML = options.showText ? icon + "<span>" + (textByStatus[status] || label) + "</span>" : icon;
+            button.dataset.queueStatus = status;
             button.setAttribute("aria-label", label);
             button.title = label;
         }
