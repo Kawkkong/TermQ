@@ -17,8 +17,6 @@
     let liquidBlobLastVideoId = "";
     let liquidBlobColorTargets = [];
     let liquidBgColor = "#ffffff";
-    let liquidScrollPausedUntil = 0;
-    let liquidScrollResumeTimer = 0;
     const liquidColorProbe = document.createElement("canvas");
     liquidColorProbe.width = liquidColorProbe.height = 1;
     const liquidColorProbeContext = liquidColorProbe.getContext("2d", { willReadFrequently: true });
@@ -175,11 +173,6 @@
         liquidBlobLastFrame = now;
         liquidBlobLastRender = now;
         const ease = 1 - Math.exp(-dt * 0.48);
-        if (isTouchScrollDevice && now < liquidScrollPausedUntil) {
-            liquidBlobFrame = requestAnimationFrame(liquidBlobAnimationFrame);
-            return;
-        }
-
         const isDarkTheme = document.documentElement.dataset.theme === "dark";
         const bg = isDarkTheme ? liquidBgColor : "#FFFFFF";
         liquidBlobContext.clearRect(0, 0, liquidCanvasWidth, liquidCanvasHeight);
@@ -268,19 +261,6 @@
         updateLiquidBgColor();
         syncLiquidBlobMotion();
         document.addEventListener("visibilitychange", syncLiquidBlobMotion);
-        if (isTouchScrollDevice) {
-            const pauseForScroll = () => {
-                liquidScrollPausedUntil = performance.now() + 110;
-                if (liquidScrollResumeTimer) clearTimeout(liquidScrollResumeTimer);
-                liquidScrollResumeTimer = window.setTimeout(() => {
-                    liquidScrollPausedUntil = 0;
-                    liquidBlobLastFrame = 0;
-                    if (!liquidBlobFrame) syncLiquidBlobMotion();
-                }, 115);
-            };
-            document.addEventListener("touchmove", pauseForScroll, { passive: true });
-            window.addEventListener("scroll", pauseForScroll, { passive: true });
-        }
         const themeObserver = new MutationObserver(records => {
             if (records.some(record => record.attributeName === "data-theme")) updateLiquidBgColor();
         });
@@ -655,10 +635,6 @@
         const draw = (time) => {
             if (!ambientCanvasMode || document.hidden || isFullscreenActive() || state.perfMode !== "normal" || !state.nowPlaying || !state.nowPlaying.isPlaying) {
                 ambientCanvasFrame = 0;
-                return;
-            }
-            if (isTouchScrollDevice && time < liquidScrollPausedUntil) {
-                ambientCanvasFrame = requestAnimationFrame(draw);
                 return;
             }
             if (isIpadDevice && ambientCanvasLastTime && time - ambientCanvasLastTime < 32) {
