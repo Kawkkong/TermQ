@@ -220,8 +220,8 @@ html {
     -webkit-text-size-adjust: 100%;
 }
 
-:root[data-perf="battery"] html,
-:root.is-smart-tv html {
+html[data-perf="battery"],
+html.is-smart-tv {
     background-color: var(--bg-mid);
 }
 
@@ -423,6 +423,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 
 /* Closed modals stay in the DOM at opacity 0 — don't pay for their blur. */
 .modal-backdrop:not(.open) .modal-sheet {
+    visibility: hidden;
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
 }
@@ -2014,10 +2015,16 @@ button.status-pill:active { transform: scale(0.97); }
     justify-content: center;
     background: rgba(24, 18, 40, 0.36);
     opacity: 0;
+    visibility: hidden;
     pointer-events: none;
-    transition: opacity 180ms ease;
+    transition: opacity 180ms ease, visibility 0s linear 180ms;
 }
-.modal-backdrop.open { opacity: 1; pointer-events: auto; }
+.modal-backdrop.open {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    transition: opacity 180ms ease, visibility 0s linear 0s;
+}
 
 .modal-sheet {
     width: 100%;
