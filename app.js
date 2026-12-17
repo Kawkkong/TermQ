@@ -5357,7 +5357,8 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
             elAutoDjPoolQuota.textContent = cooling ? `ติดคูลดาวน์ รออีก ${remaining.toLocaleString("th-TH")} วินาที` : full ? `โควตาเต็มแล้ว (${Number(rec.usedInCycle || 0)}/${getUserQuotaLimit()} เพลง) — รอให้คิวไม่มีเพลงจากคนอื่น` : check.ok ? "" : check.reason;
             if (elAutoDjPoolList) elAutoDjPoolList.querySelectorAll(".autodj-pool-add").forEach(btn => {
                 const duplicate = isTrackAlreadyInRoom(btn.dataset.videoId); btn.dataset.duplicate = String(duplicate); btn.disabled = duplicate || !check.ok;
-                btn.textContent = duplicate ? "อยู่ในห้องแล้ว" : cooling ? `รอ ${remaining} วิ` : full ? "โควตาเต็ม" : check.ok ? "+ ต่อคิว" : "ไม่พร้อม";
+                const label = duplicate ? "เพลงนี้อยู่ในคิวหรือกำลังเล่นอยู่แล้ว" : cooling ? `ติดคูลดาวน์ รออีก ${remaining} วินาที` : full ? "โควตาเต็ม" : check.ok ? "เพิ่มเพลงเข้าคิว" : check.reason || "ยังไม่พร้อมเพิ่มเพลง";
+                setQueueActionIcon(btn, duplicate ? "added" : cooling ? "clock" : check.ok ? "add" : "locked", label);
             });
         }
         async function refreshAutoDjPoolAfterPlaylistChange() {
@@ -5479,13 +5480,19 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                 add.className = "btn btn-queue-sm autodj-pool-add";
                 add.dataset.duplicate = String(isTrackAlreadyInRoom(item.videoId));
                 add.dataset.videoId = String(item.videoId);
-                add.textContent = isTrackAlreadyInRoom(item.videoId) ? "อยู่ในห้องแล้ว" : "+ ต่อคิว";
-                add.disabled = isTrackAlreadyInRoom(item.videoId) || !canUserAddSong().ok;
+                const initiallyDuplicate = isTrackAlreadyInRoom(item.videoId);
+                const initialCheck = canUserAddSong();
+                add.disabled = initiallyDuplicate || !initialCheck.ok;
+                setQueueActionIcon(add, initiallyDuplicate ? "added" : initialCheck.ok ? "add" : "locked",
+                    initiallyDuplicate ? "เพลงนี้อยู่ในคิวหรือกำลังเล่นอยู่แล้ว" : initialCheck.ok ? "เพิ่มเพลงเข้าคิว" : initialCheck.reason);
                 add.addEventListener("click", async () => {
                     add.disabled = true;
-                    add.textContent = "กำลังเพิ่ม…";
+                    setQueueActionIcon(add, "loading", "กำลังเพิ่มเพลง");
                     const ok = await enqueueTrack(item);
-                    add.textContent = ok ? "เพิ่มแล้ว" : (isTrackAlreadyInRoom(item.videoId) ? "อยู่ในห้องแล้ว" : "+ ต่อคิว");
+                    const duplicateAfter = isTrackAlreadyInRoom(item.videoId);
+                    const checkAfter = canUserAddSong();
+                    setQueueActionIcon(add, ok || duplicateAfter ? "added" : checkAfter.ok ? "add" : "locked",
+                        ok ? "เพิ่มเพลงแล้ว" : duplicateAfter ? "เพลงนี้อยู่ในคิวหรือกำลังเล่นอยู่แล้ว" : checkAfter.ok ? "เพิ่มเพลงเข้าคิว" : checkAfter.reason);
                     if (!ok) { add.dataset.duplicate = String(isTrackAlreadyInRoom(item.videoId)); add.disabled = isTrackAlreadyInRoom(item.videoId) || !canUserAddSong().ok; }
                     if (ok) showKbToast("✓ เพิ่มเพลงลงคิวแล้ว");
                     refreshAutoDjPoolQuotaControls();
@@ -5601,8 +5608,8 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                 btn.disabled = Boolean(locked);
                 btn.classList.toggle("is-quota-locked", !check.ok && !duplicate);
                 btn.classList.toggle("is-duplicate", Boolean(duplicate));
-                btn.textContent = duplicate ? "อยู่ในคิวแล้ว" : (check.ok ? "+ ต่อคิว" : "เต็มโควตา");
-                btn.title = duplicate ? "เพลงนี้อยู่ในคิวหรือกำลังเล่นอยู่แล้ว" : (check.ok ? "เพิ่มเพลงเข้าคิว" : check.reason);
+                const label = duplicate ? "เพลงนี้อยู่ในคิวหรือกำลังเล่นอยู่แล้ว" : (check.ok ? "เพิ่มเพลงเข้าคิว" : check.reason);
+                setQueueActionIcon(btn, duplicate ? "added" : check.ok ? "add" : "locked", label);
                 row.classList.toggle("search-row-locked", Boolean(locked));
             });
             elSearchQuotaError.hidden = check.ok || !elSearchInput.value.trim();
@@ -6159,6 +6166,20 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
             }
         }
 
+        function setQueueActionIcon(button, status, label) {
+            if (!button) return;
+            const icons = {
+                add: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14"></path><path d="M5 12h14"></path></svg>',
+                added: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4 4L19 6"></path></svg>',
+                locked: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2"></rect><path d="M8 10V7a4 4 0 1 1 8 0v3"></path></svg>',
+                clock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg>',
+                loading: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9"></path></svg>'
+            };
+            button.innerHTML = icons[status] || icons.locked;
+            button.setAttribute("aria-label", label);
+            button.title = label;
+        }
+
         async function selectAndEnqueueSearchItem(item, button) {
             if (!item || !item.videoId) {
                 showKbToast("⚠️ ไม่พบข้อมูลเพลง กรุณาลองค้นหาใหม่");
@@ -6169,7 +6190,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
             const row = button && button.closest(".search-row");
             if (button) {
                 button.disabled = true;
-                button.textContent = "กำลังเพิ่ม…";
+                setQueueActionIcon(button, "loading", "กำลังเพิ่มเพลง");
             }
 
             try {
@@ -6177,7 +6198,9 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                 if (button) {
                     const duplicate = isTrackAlreadyInRoom(item.videoId);
                     const check = canUserAddSong();
-                    button.textContent = added ? "เพิ่มแล้ว" : (duplicate ? "อยู่ในคิวแล้ว" : (check.ok ? "+ ต่อคิว" : "เต็มโควตา"));
+                    const status = added ? "added" : duplicate ? "added" : check.ok ? "add" : "locked";
+                    const label = added ? "เพิ่มเพลงแล้ว" : duplicate ? "เพลงนี้อยู่ในคิวหรือกำลังเล่นอยู่แล้ว" : check.ok ? "เพิ่มเพลงเข้าคิว" : check.reason;
+                    setQueueActionIcon(button, status, label);
                     button.disabled = duplicate || !check.ok;
                     button.classList.toggle("is-duplicate", Boolean(duplicate));
                     button.classList.toggle("is-quota-locked", !check.ok && !duplicate);
@@ -6189,7 +6212,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                 console.error("[TermQ] Search result enqueue failed:", error);
                 if (button) {
                     button.disabled = false;
-                    button.textContent = "+ ต่อคิว";
+                    setQueueActionIcon(button, "add", "เพิ่มเพลงเข้าคิว");
                 }
                 showKbToast("⚠️ เพิ่มเพลงไม่สำเร็จ กรุณาลองอีกครั้ง");
                 return false;
@@ -6229,7 +6252,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
             <p class="search-title">${escapeHtml(item.title)}</p>
             <p class="search-meta">${escapeHtml(meta)}</p>
           </div>
-          <button type="button" class="btn btn-primary btn-queue-sm" title="${canAdd ? "เพิ่มเพลงเข้าคิว" : "ตรวจสอบโควตาเมื่อกด"}">+ ต่อคิว</button>
+          <button type="button" class="btn btn-primary btn-queue-sm" aria-label="เพิ่มเพลงเข้าคิว" title="${canAdd ? "เพิ่มเพลงเข้าคิว" : "ตรวจสอบโควตาเมื่อกด"}"></button>
         `;
                 li.addEventListener("mouseenter", () => {
                     searchKeyboardNavActive = false;
