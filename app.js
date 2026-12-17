@@ -5604,12 +5604,14 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                 const idx = Array.from(elSearchResults.children).indexOf(row);
                 const item = currentSearchItems[idx];
                 const duplicate = item && isTrackAlreadyInRoom(item.videoId);
+                const rec = getMyRecord();
+                const isCooldown = Boolean(rec && rec.cooldownUntil && getServerNow() < rec.cooldownUntil);
                 const locked = !check.ok || duplicate;
                 btn.disabled = Boolean(locked);
                 btn.classList.toggle("is-quota-locked", !check.ok && !duplicate);
                 btn.classList.toggle("is-duplicate", Boolean(duplicate));
                 const label = duplicate ? "เพลงนี้อยู่ในคิวหรือกำลังเล่นอยู่แล้ว" : (check.ok ? "เพิ่มเพลงเข้าคิว" : check.reason);
-                setQueueActionIcon(btn, duplicate ? "added" : check.ok ? "add" : "locked", label);
+                setQueueActionIcon(btn, duplicate ? "added" : isCooldown ? "clock" : check.ok ? "add" : "locked", label);
                 row.classList.toggle("search-row-locked", Boolean(locked));
             });
             elSearchQuotaError.hidden = check.ok || !elSearchInput.value.trim();
@@ -6169,13 +6171,13 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
         function setQueueActionIcon(button, status, label, options = {}) {
             if (!button) return;
             const icons = {
-                add: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h12"/><path d="M4 11h12"/><path d="M4 16h7"/><path d="M18 13v6"/><path d="M15 16h6"/></svg>',
-                added: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h12"/><path d="M4 11h10"/><path d="M4 16h6"/><path d="m14 16 2.5 2.5L21 14"/></svg>',
-                locked: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m5.6 5.6 12.8 12.8"/></svg>',
-                clock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg>',
-                loading: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9"></path></svg>'
+                add: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h12"/><path d="M4 11h12"/><path d="M4 16h7"/><path d="M18 13v6"/><path d="M15 16h6"/></svg>',
+                added: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h12"/><path d="M4 11h10"/><path d="M4 16h6"/><path d="m14 16 2.5 2.5L21 14"/></svg>',
+                locked: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m5.6 5.6 12.8 12.8"/></svg>',
+                clock: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg>',
+                loading: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9"></path></svg>'
             };
-            const textByStatus = { add: "+เข้าคิว", added: "อยู่ในคิว", locked: "เต็มโควตา", clock: "คูลดาวน์", loading: "กำลังเพิ่ม..." };
+            const textByStatus = { add: "เพิ่มคิว", added: "อยู่ในคิว", locked: "เต็มโควตา", clock: "คูลดาวน์", loading: "กำลังเพิ่ม..." };
             const icon = icons[status] || icons.locked;
             button.innerHTML = options.showText ? icon + "<span>" + (textByStatus[status] || label) + "</span>" : icon;
             button.dataset.queueStatus = status;
