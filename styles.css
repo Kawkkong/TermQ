@@ -43,8 +43,8 @@
     --tq-blur: blur(8px) saturate(135%);
 
     /* inner surfaces (never blurred) */
-    --surface-input: rgba(255, 255, 255, 0.30);
-    --surface-soft: rgba(255, 255, 255, 0.20);
+    --surface-input: rgba(255, 255, 255, 0.58);
+    --surface-soft: rgba(255, 255, 255, 0.44);
     --surface-hover: rgba(255, 255, 255, 0.78);
     --surface-tint: rgba(255, 255, 255, 0.26);
     --border-input: rgba(60, 40, 120, 0.14);
@@ -53,7 +53,7 @@
     --card-bg: var(--glass-bg);
     --card-bg-strong: var(--glass-bg-strong);
     --card-border: var(--glass-edge);
-    --card-stroke: rgba(60, 40, 120, 0.10);
+    --card-stroke: rgba(60, 40, 120, 0.18);
     --card-shadow: var(--glass-shadow);
     --header-bg: var(--glass-bg-soft);
     --kb-bg: var(--glass-bg-soft);
@@ -2778,3 +2778,16 @@ button.status-pill:active { transform: scale(0.97); }
     box-shadow: none;
     cursor: not-allowed;
 }
+/* Requested search readability, quota explanation, and lyrics emphasis */
+:root:not([data-theme="dark"]) .yt-search-box { background-color: rgba(255, 255, 255, 0.68); }
+:root:not([data-theme="dark"]) .search-popover { background-color: rgba(255, 255, 255, 0.86); }
+:root[data-theme="dark"] .yt-search-box { background-color: rgba(18, 15, 32, 0.70); }
+:root[data-theme="dark"] .search-popover { background-color: rgba(18, 15, 32, 0.88); }
+#search-quota-error { display: flex; align-items: center; gap: 7px; background-color: var(--amber-soft); color: var(--amber); border: 1px solid rgba(245, 158, 11, 0.34); }
+#search-quota-error[hidden] { display: none; }
+#search-quota-error svg { flex: 0 0 15px; width: 15px; height: 15px; }
+.lyrics-lines { height: 144px; max-height: 144px; padding: 0 22px; }
+.lyrics-line { font-weight: 700; opacity: 0.44; transform: scale(0.92); will-change: transform, opacity; }
+.lyrics-line.is-active { font-weight: 800; opacity: 1; transform: scale(1.16); color: #FFFFFF; text-shadow: 0 0 8px rgba(255, 255, 255, 0.72), 0 0 18px color-mix(in srgb, var(--artwork-color-a) 78%, #FF85B3); }
+:root:not([data-theme="dark"]) .lyrics-line.is-active { color: #1A1230; text-shadow: 0 0 10px rgba(255, 255, 255, 0.95), 0 0 16px color-mix(in srgb, var(--artwork-color-a) 55%, #FF6B9D); }
+:root[data-perf="battery"] .lyrics-line.is-active, :root.is-smart-tv .lyrics-line.is-active { text-shadow: none; }
