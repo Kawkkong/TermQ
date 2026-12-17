@@ -3255,7 +3255,6 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                 autoDjDiscoveredTracks = uniquePool;
                 autoDjPoolItems = uniquePool;
                 writeAutoDjPoolCache(uniquePool);
-                if (playlistAdded) showKbToast(`เพิ่มเพลงจาก Playlist ได้ ${playlistAdded} เพลง`);
                 return uniquePool;
             })();
             try { return await popularAutoDjPoolPromise; }
