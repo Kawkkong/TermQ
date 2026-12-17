@@ -500,7 +500,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     triggerCalculatedMicroBurst(drift, 0.45);
                 }
                 updateSyncIndicator(absDrift);
-                if (!isDesktopDevice && absDrift >= SYNC_SOFT_SEEK_SEC) applyViewerSync(false);
+                if (!isDesktopDevice && absDrift >= 0.22) performAdaptiveHardSeek(getTargetPlaybackSec(state.nowPlaying), true);
             }, 3000);
         }
 
@@ -4635,12 +4635,12 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                     return true;
                 }
 
-                const minLead = isAndroidDevice ? 0.06 : 0.04;
-                const maxLead = isAndroidDevice ? 0.28 : 0.65;
+                const minLead = isAndroidDevice ? 0.08 : 0.04;
+                const maxLead = isAndroidDevice ? 0.45 : 0.65;
                 let lead = clamp(Number(adaptiveSeekLeadSec) || (isAndroidDevice ? 0.16 : 0.18), minLead, maxLead);
                 let greenStreak = 0;
                 let finalDrift = Infinity;
-                const syncTargetSec = (isAndroidDevice || IS_IOS_DEVICE) ? 0.12 : (manual ? 0.05 : 0.18);
+                const syncTargetSec = manual ? (isAndroidDevice ? 0.08 : 0.05) : ((isAndroidDevice || IS_IOS_DEVICE) ? 0.12 : 0.18);
                 let converged = false;
                 let initialPlayerState = -1;
                 try { initialPlayerState = ytPlayer.getPlayerState(); } catch { }
@@ -4657,9 +4657,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                         return true;
                     }
                 }
-                const effectiveAttempts = manual && (isAndroidDevice || IS_IOS_DEVICE)
-                    ? Math.min(2, maxAttempts)
-                    : Math.max(1, maxAttempts);
+                const effectiveAttempts = manual && isAndroidDevice ? Math.min(3, maxAttempts) : Math.max(1, maxAttempts);
 
                 for (let attempt = 0; attempt < effectiveAttempts; attempt++) {
                     if (runId !== activeConvergeRunId) return false;
@@ -4695,7 +4693,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                     driftSamples.push(drift);
                     if (driftSamples.length > 5) driftSamples.shift();
 
-                    if ((isAndroidDevice || IS_IOS_DEVICE) && manual && finalDrift <= 0.15) {
+                    if (isAndroidDevice && finalDrift <= 0.10) {
                         converged = true;
                         lockedStreakCount = Math.max(lockedStreakCount, 2);
                         break;
@@ -4724,8 +4722,8 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                         greenStreak = 0;
                     } else {
                         greenStreak = 0;
-                        if (finalDrift <= 0.8) {
-                            lead = clamp(lead - drift * 0.45, minLead, maxLead);
+                        if (finalDrift <= 1.5) {
+                            lead = clamp(lead - drift * 0.55, minLead, maxLead);
                             adaptiveSeekLeadSec = lead;
                         }
                         if (isDesktopDevice && finalDrift <= 0.55 && attempt < maxAttempts - 1) {
@@ -4744,15 +4742,15 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                 if (manual && listenerPlaybackEnabled && state.nowPlaying
                     && state.nowPlaying.instanceId === trackInstance && state.nowPlaying.isPlaying) {
                     await wait(850);
-                    for (let verifyRound = 0; verifyRound < ((isAndroidDevice || IS_IOS_DEVICE) ? 1 : 3); verifyRound++) {
+                    for (let verifyRound = 0; verifyRound < (isAndroidDevice ? 1 : 2); verifyRound++) {
                         if (runId !== activeConvergeRunId) return false;
                         if (!state.nowPlaying || state.nowPlaying.instanceId !== trackInstance) return false;
                         const settledDrift = await measureStableDrift(trackInstance);
                         if (settledDrift === null || !Number.isFinite(settledDrift)) return false;
                         finalDrift = Math.abs(settledDrift);
                         updateSyncIndicator(finalDrift);
-                        if (finalDrift <= syncTargetSec + 0.03 || verifyRound >= 2) break;
-                        if (isAndroidDevice || IS_IOS_DEVICE) break;
+                        if (finalDrift <= syncTargetSec + 0.03 || verifyRound >= 1) break;
+                        if (isAndroidDevice && finalDrift <= 0.16) break;
 
                         if (isDesktopDevice && finalDrift >= 0.05 && finalDrift <= 0.30) {
                             // Prefer a short rate correction to a discontinuous seek on desktop.
@@ -5042,7 +5040,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                 if (state.isMuted || state.volume <= 0 || !audioUnlocked) {
                     try { ytPlayer.mute(); } catch { }
                 }
-                const scheduledStart = track.isPlaying && Number(track.startedAt || 0) > getServerNow();
+                const scheduledStart = isDesktopDevice && track.isPlaying && Number(track.startedAt || 0) > getServerNow();
                 const loadOpts = {
                     videoId: track.videoId,
                     startSeconds: scheduledStart || startOverrun || isFreshTrackStart || startSec < 3.0 ? 0 : safeStartSec
@@ -5204,7 +5202,12 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                                     return;
                                 }
                                 if (absDrift > 0.18) {
-                                    try { seekPlayerTo(Math.max(0, tgtPos + (isAndroidDevice ? adaptiveSeekLeadSec : 0)), true); } catch { }
+                                    const joinLead = (isAndroidDevice || IS_IOS_DEVICE) ? adaptiveSeekLeadSec : 0;
+                                    if (absDrift > 0.25) {
+                                        convergeSyncToGreen({ silent: true, maxAttempts: 3 }).catch(() => {});
+                                    } else {
+                                        try { seekPlayerTo(Math.max(0, tgtPos + joinLead), true); } catch { }
+                                    }
                                 } else {
                                     updateSyncIndicator(absDrift);
                                 }
