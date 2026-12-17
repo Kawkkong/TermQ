@@ -58,7 +58,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         const SYNC_DEADBAND_SEC = isSmartTv ? 0.22 : ((IS_IOS_DEVICE || isAndroidDevice) ? 0.10 : 0.18);
         const SYNC_SOFT_SEEK_SEC = isSmartTv ? 0.90 : (isAndroidDevice ? 0.34 : (IS_IOS_DEVICE ? 0.42 : 0.35));
         const SYNC_HARD_SEEK_SEC = isSmartTv ? 1.50 : ((IS_IOS_DEVICE || isAndroidDevice) ? 0.90 : 0.75);
-        const HARD_SEEK_COOLDOWN_MS = isSmartTv ? 8000 : ((IS_IOS_DEVICE || isAndroidDevice) ? 3500 : 3800);
+        const HARD_SEEK_COOLDOWN_MS = isSmartTv ? 8000 : (isAndroidDevice ? 2600 : (IS_IOS_DEVICE ? 3500 : 3800));
         const BURST_SETTLE_MS = 260;
         const OWNER_DRIFT_BROADCAST_SEC = 0.35;
 
@@ -252,7 +252,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
 
         function updateDeviceAudioOffsetUI() {
             const value = document.getElementById("audio-offset-val");
-            if (value) value.textContent = `${deviceAudioOffsetMs > 0 ? "+" : ""}${deviceAudioOffsetMs}ms`;
+            if (value) value.textContent = `${deviceAudioOffsetMs > 0 ? "+" : ""}${(deviceAudioOffsetMs / 1000).toFixed(2)} วิ`;
         }
 
         function adjustDeviceAudioOffset(deltaMs) {
@@ -305,14 +305,16 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             button.addEventListener("pointerup", event => {
                 if (activePointerId !== null && event.pointerId !== activePointerId) return;
                 const elapsed = performance.now() - pressStartedAt;
+                const wasLongPressHandled = longPressHandled;
                 activePointerId = null;
+                pressStartedAt = 0;
+                longPressHandled = false;
                 if (elapsed >= 420) {
-                    longPressHandled = true;
                     actions.classList.toggle("is-offset-open");
                     event.preventDefault();
                     return;
                 }
-                if (elapsed < 400 && !longPressHandled) {
+                if (elapsed < 400 && !wasLongPressHandled) {
                     event.preventDefault();
                     handleManualSync();
                 }
@@ -321,6 +323,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 if (activePointerId !== null && event.pointerId !== activePointerId) return;
                 activePointerId = null;
                 pressStartedAt = 0;
+                longPressHandled = false;
             };
             button.addEventListener("pointercancel", cancelPress);
             button.addEventListener("pointerleave", cancelPress);
@@ -4099,11 +4102,11 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
             } else if (playerState !== window.YT.PlayerState.PLAYING) {
                 mode = "checking"; label = "กำลังตรวจสอบ"; detail = "เครื่องเล่นยังไม่อยู่ในสถานะเล่น";
             } else if (absDriftSec > SYNC_HARD_SEEK_SEC) {
-                mode = "drifting"; label = "ไม่ตรง"; detail = `คลาดประมาณ ${absDriftSec.toFixed(2)} วินาที กำลังรอรอบแก้ไข`;
+                mode = "drifting"; label = "ไม่ตรง"; detail = `คลาดประมาณ ${absDriftSec.toFixed(2)} วิ กำลังรอรอบแก้ไข`;
             } else if (absDriftSec > SYNC_DEADBAND_SEC) {
-                mode = "nudging"; label = "คลาดเล็กน้อย"; detail = `คลาดประมาณ ${absDriftSec.toFixed(2)} วินาที`;
+                mode = "nudging"; label = "คลาดเล็กน้อย"; detail = `คลาดประมาณ ${absDriftSec.toFixed(2)} วิ`;
             } else {
-                mode = "ok"; label = "ตรงกัน"; detail = `คลาดประมาณ ${absDriftSec.toFixed(2)} วินาที (เกณฑ์ ${SYNC_DEADBAND_SEC.toFixed(2)} วินาที)`;
+                mode = "ok"; label = "ตรงกัน"; detail = `คลาดประมาณ ${absDriftSec.toFixed(2)} วิ (เกณฑ์ ${SYNC_DEADBAND_SEC.toFixed(2)} วิ)`;
             }
 
             if (mode !== lastSyncDotMode) {
@@ -4150,11 +4153,11 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                     const expectedSec = getTargetPlaybackSec(track);
                     const errorSec = observedSec - expectedSec;
                     if (Number.isFinite(errorSec) && Math.abs(errorSec) <= 2.5) {
-                        const minLead = isAndroidDevice ? 0.14 : 0.04;
-                        const maxLead = isAndroidDevice ? 0.36 : 0.75;
+                        const minLead = isAndroidDevice ? 0.10 : 0.04;
+                        const maxLead = isAndroidDevice ? 1.20 : 0.75;
                         const learnedLead = Math.min(maxLead, Math.max(minLead, pending.leadUsedSec - errorSec * 0.32));
                         adaptiveSeekLeadSec = isAndroidDevice
-                            ? Math.min(0.36, Math.max(0.14, adaptiveSeekLeadSec * 0.80 + learnedLead * 0.20))
+                            ? Math.min(1.20, Math.max(0.10, adaptiveSeekLeadSec * 0.55 + learnedLead * 0.45))
                             : Math.min(0.75, Math.max(0.04, adaptiveSeekLeadSec * 0.65 + learnedLead * 0.35));
                     }
                     pendingSeekCheck = null;
@@ -4185,7 +4188,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
             // a forced recovery makes the verification readout look permanently out of sync.
             const lead = compensateLead && track && track.isPlaying
                 ? (isAndroidDevice
-                    ? Math.min(0.36, Math.max(0.14, Number(adaptiveSeekLeadSec) || 0.22))
+                    ? Math.min(1.20, Math.max(0.10, Number(adaptiveSeekLeadSec) || 0.22))
                     : Math.min(0.65, Math.max(0.04, Number(adaptiveSeekLeadSec) || 0.18))) : 0;
             const seekPos = Math.max(0, Number(targetSec) + lead);
             const knownDuration = getKnownTrackDurationSec(track);
@@ -4635,12 +4638,12 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                     return true;
                 }
 
-                const minLead = isAndroidDevice ? 0.08 : 0.04;
-                const maxLead = isAndroidDevice ? 0.45 : 0.65;
+                const minLead = isAndroidDevice ? 0.10 : 0.04;
+                const maxLead = isAndroidDevice ? 1.20 : 0.65;
                 let lead = clamp(Number(adaptiveSeekLeadSec) || (isAndroidDevice ? 0.16 : 0.18), minLead, maxLead);
                 let greenStreak = 0;
                 let finalDrift = Infinity;
-                const syncTargetSec = manual ? (isAndroidDevice ? 0.08 : 0.05) : ((isAndroidDevice || IS_IOS_DEVICE) ? 0.12 : 0.18);
+                const syncTargetSec = manual ? (isAndroidDevice ? 0.10 : 0.05) : ((isAndroidDevice || IS_IOS_DEVICE) ? 0.12 : 0.18);
                 let converged = false;
                 let initialPlayerState = -1;
                 try { initialPlayerState = ytPlayer.getPlayerState(); } catch { }
@@ -4650,7 +4653,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                     if (initialDrift === null || !Number.isFinite(initialDrift)) return false;
                     finalDrift = Math.abs(initialDrift);
                     updateSyncIndicator(finalDrift);
-                    if (finalDrift <= syncTargetSec) {
+                    if (!manual && finalDrift <= syncTargetSec) {
                         converged = true;
                         lockedStreakCount = Math.max(lockedStreakCount, 2);
                         if (!silent) showKbToast("ซิงก์ตรงแล้ว");
@@ -4693,7 +4696,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                     driftSamples.push(drift);
                     if (driftSamples.length > 5) driftSamples.shift();
 
-                    if (isAndroidDevice && finalDrift <= 0.10) {
+                    if (isAndroidDevice && manual && finalDrift <= 0.10) {
                         converged = true;
                         lockedStreakCount = Math.max(lockedStreakCount, 2);
                         break;
@@ -4722,8 +4725,8 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                         greenStreak = 0;
                     } else {
                         greenStreak = 0;
-                        if (finalDrift <= 1.5) {
-                            lead = clamp(lead - drift * 0.55, minLead, maxLead);
+                        if (finalDrift <= 2.5) {
+                            lead = clamp(lead - drift * 0.65, minLead, maxLead);
                             adaptiveSeekLeadSec = lead;
                         }
                         if (isDesktopDevice && finalDrift <= 0.55 && attempt < maxAttempts - 1) {
@@ -4742,15 +4745,14 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                 if (manual && listenerPlaybackEnabled && state.nowPlaying
                     && state.nowPlaying.instanceId === trackInstance && state.nowPlaying.isPlaying) {
                     await wait(850);
-                    for (let verifyRound = 0; verifyRound < (isAndroidDevice ? 1 : 2); verifyRound++) {
+                    for (let verifyRound = 0; verifyRound < (isAndroidDevice ? 2 : 3); verifyRound++) {
                         if (runId !== activeConvergeRunId) return false;
                         if (!state.nowPlaying || state.nowPlaying.instanceId !== trackInstance) return false;
                         const settledDrift = await measureStableDrift(trackInstance);
                         if (settledDrift === null || !Number.isFinite(settledDrift)) return false;
                         finalDrift = Math.abs(settledDrift);
                         updateSyncIndicator(finalDrift);
-                        if (finalDrift <= syncTargetSec + 0.03 || verifyRound >= 1) break;
-                        if (isAndroidDevice && finalDrift <= 0.16) break;
+                        if (finalDrift <= syncTargetSec + 0.04 || verifyRound >= (isAndroidDevice ? 1 : 2)) break;
 
                         if (isDesktopDevice && finalDrift >= 0.05 && finalDrift <= 0.30) {
                             // Prefer a short rate correction to a discontinuous seek on desktop.
@@ -4825,8 +4827,8 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
             const drift = Number.isFinite(stableDrift) ? stableDrift : liveDrift;
             const absSec = Math.abs(Number.isFinite(drift) ? drift : 0);
             const driftMs = Math.round(absSec * 1000);
-            pill.textContent = driftMs <= 50 ? `ซิงค์ตรงแล้ว (±${driftMs}ms)`
-                : (drift < 0 ? `ตามหลัง ${driftMs}ms` : `นำหน้า ${driftMs}ms`);
+            pill.textContent = absSec <= 0.08 ? `ซิงค์ตรงแล้ว (±${absSec.toFixed(2)} วิ)`
+                : (drift < 0 ? `ตามหลัง ${absSec.toFixed(2)} วิ` : `นำหน้า ${absSec.toFixed(2)} วิ`);
             pill.classList.remove("is-visible");
             void pill.offsetWidth;
             pill.classList.add("is-visible");
@@ -4840,7 +4842,9 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                 return;
             }
             const syncBtn = document.getElementById("manual-sync-btn");
+            showKbToast("🔄 กำลังซิงก์เวลา...");
             if (syncBtn) syncBtn.disabled = true;
+            const safetyUnlockTimer = syncBtn ? setTimeout(() => { syncBtn.disabled = false; }, 6000) : null;
             const track = state.nowPlaying;
             const trackInstance = track.instanceId;
 
@@ -4863,6 +4867,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                 showKbToast("ซิงก์ไม่สำเร็จ ลองอีกครั้ง");
             } finally {
                 try { ytPlayer.setPlaybackRate?.(1); } catch { }
+                clearTimeout(safetyUnlockTimer);
                 if (syncBtn) syncBtn.disabled = false;
             }
         }
@@ -5040,7 +5045,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                 if (state.isMuted || state.volume <= 0 || !audioUnlocked) {
                     try { ytPlayer.mute(); } catch { }
                 }
-                const scheduledStart = isDesktopDevice && track.isPlaying && Number(track.startedAt || 0) > getServerNow();
+                const scheduledStart = !isAndroidDevice && track.isPlaying && Number(track.startedAt || 0) > getServerNow();
                 const loadOpts = {
                     videoId: track.videoId,
                     startSeconds: scheduledStart || startOverrun || isFreshTrackStart || startSec < 3.0 ? 0 : safeStartSec
