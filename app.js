@@ -5357,26 +5357,44 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
             const id = parseYouTubePlaylistId(input);
             if (!id) { showKbToast("ลิงก์หรือ Playlist ID ไม่ถูกต้อง"); return false; }
             if (id.startsWith("RD")) { showKbToast("YouTube Mix/Radio อ่านผ่าน API ไม่ได้ กรุณาใช้ลิงก์ Playlist ปกติ"); return false; }
-            if (autoDjCustomPlaylists.some(x => x.id === id)) { showKbToast("เพิ่มเพลย์ลิสต์นี้ไว้แล้ว"); return false; }
+            const existingIndex = autoDjCustomPlaylists.findIndex(x => x.id === id);
+            const isUpdate = existingIndex >= 0;
             try {
                 // Fetch only in response to this explicit user action.
                 const tracks = await fetchUserPlaylistTracks({ id, title: id });
                 showKbToast(`กำลังบันทึกเพลง ${tracks.length.toLocaleString("th-TH")} เพลงลงคลัง...`);
-                const savedCount = db && tracks.length ? await appendAutoDjDiscoveredTracks(tracks) : tracks.length;
-                autoDjCustomPlaylists.push({ id, title: id, songCount: tracks.length });
+                const savedCount = db && tracks.length
+                    ? await appendAutoDjDiscoveredTracks(tracks)
+                    : tracks.length;
+                if (isUpdate) {
+                    autoDjCustomPlaylists[existingIndex].songCount = tracks.length;
+                } else {
+                    autoDjCustomPlaylists.push({ id, title: id, songCount: tracks.length });
+                }
                 autoDjDiscoveredTracks = mergeAutoDjDiscoveredTracks([...autoDjDiscoveredTracks, ...tracks]);
                 autoDjPoolItems = mergeAutoDjDiscoveredTracks([...autoDjPoolItems, ...tracks]);
                 lastPlaylistImportCount = tracks.length;
                 await persistAutoDjCustomPlaylists();
-                showKbToast(`✓ เพิ่ม Playlist แล้ว ${tracks.length.toLocaleString("th-TH")} เพลง (เพิ่มใหม่เข้าคลัง ${savedCount.toLocaleString("th-TH")} เพลง)`);
+                renderAutoDjPoolList();
+                if (isUpdate) {
+                    if (savedCount > 0) {
+                        showKbToast(`✓ อัปเดต Playlist แล้ว — เพิ่มเพลงใหม่เข้าคลัง ${savedCount.toLocaleString("th-TH")} เพลง`);
+                    } else {
+                        showKbToast("✓ Playlist นี้เป็นปัจจุบันแล้ว (ไม่มีเพลงใหม่เพิ่ม)");
+                    }
+                } else {
+                    showKbToast(`✓ เพิ่ม Playlist แล้ว ${tracks.length.toLocaleString("th-TH")} เพลง (เพิ่มใหม่เข้าคลัง ${savedCount.toLocaleString("th-TH")} เพลง)`);
+                }
                 return true;
             } catch (error) {
-                autoDjCustomPlaylists = autoDjCustomPlaylists.filter(x => x.id !== id);
-                safeSetStorage(AUTODJ_CUSTOM_PLAYLISTS_KEY, JSON.stringify(autoDjCustomPlaylists));
-                if (db) await set(ref(db, "room/autoDjCustomPlaylists"), autoDjCustomPlaylists).catch(rollbackError =>
-                    console.warn("[TermQ] Playlist rollback failed:", rollbackError));
+                if (!isUpdate) {
+                    autoDjCustomPlaylists = autoDjCustomPlaylists.filter(x => x.id !== id);
+                    safeSetStorage(AUTODJ_CUSTOM_PLAYLISTS_KEY, JSON.stringify(autoDjCustomPlaylists));
+                    if (db) await set(ref(db, "room/autoDjCustomPlaylists"), autoDjCustomPlaylists).catch(rollbackError =>
+                        console.warn("[TermQ] Playlist rollback failed:", rollbackError));
+                }
                 showKbToast(`เพิ่ม Playlist ไม่สำเร็จ: ${error?.message || error}`);
-                throw error;
+                return false;
             }
         }
         async function excludeAutoDjSong(videoId) {
