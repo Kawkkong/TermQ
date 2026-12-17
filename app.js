@@ -4635,27 +4635,41 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                     return true;
                 }
 
-                const minLead = isAndroidDevice ? 0.08 : 0.04;
-                const maxLead = isAndroidDevice ? 0.55 : 0.65;
+                const minLead = isAndroidDevice ? 0.06 : 0.04;
+                const maxLead = isAndroidDevice ? 0.28 : 0.65;
                 let lead = clamp(Number(adaptiveSeekLeadSec) || (isAndroidDevice ? 0.16 : 0.18), minLead, maxLead);
                 let greenStreak = 0;
                 let finalDrift = Infinity;
-                const syncTargetSec = manual ? 0.04
-                    : (isDesktopDevice ? 0.18 : (isSmartTv ? 0.22 : 0.10));
+                const syncTargetSec = (isAndroidDevice || IS_IOS_DEVICE) ? 0.12 : (manual ? 0.05 : 0.18);
                 let converged = false;
+                let initialPlayerState = -1;
+                try { initialPlayerState = ytPlayer.getPlayerState(); } catch { }
+                if (initialPlayerState === window.YT.PlayerState.PLAYING) {
+                    const initialDrift = await measureStableDrift(trackInstance, 2);
+                    if (runId !== activeConvergeRunId) return false;
+                    if (initialDrift === null || !Number.isFinite(initialDrift)) return false;
+                    finalDrift = Math.abs(initialDrift);
+                    updateSyncIndicator(finalDrift);
+                    if (finalDrift <= syncTargetSec) {
+                        converged = true;
+                        lockedStreakCount = Math.max(lockedStreakCount, 2);
+                        if (!silent) showKbToast("ซิงก์ตรงแล้ว");
+                        return true;
+                    }
+                }
+                const effectiveAttempts = manual && (isAndroidDevice || IS_IOS_DEVICE)
+                    ? Math.min(2, maxAttempts)
+                    : Math.max(1, maxAttempts);
 
-                for (let attempt = 0; attempt < Math.max(1, maxAttempts); attempt++) {
+                for (let attempt = 0; attempt < effectiveAttempts; attempt++) {
                     if (runId !== activeConvergeRunId) return false;
                     if (!state.nowPlaying || state.nowPlaying.instanceId !== trackInstance) return false;
                     const before = Math.max(0, getTargetPlaybackSec(state.nowPlaying));
                     if (abortForOverrun(before)) return false;
-                    const playerTimeBeforeSeek = getInterpolatedPlayerTime();
-                    const coldSeekBoost = isAndroidDevice && attempt === 0
-                        && Math.abs(before - playerTimeBeforeSeek) > 2.0 ? 0.08 : 0;
                     let playerState = -1;
                     try { playerState = ytPlayer.getPlayerState(); } catch { }
                     try {
-                        seekPlayerTo(before + lead + coldSeekBoost, true);
+                        seekPlayerTo(before + lead, true);
                         if (playerState !== window.YT.PlayerState.PLAYING) ytPlayer.playVideo();
                     } catch { }
                     const tickingTimeout = IS_IOS_DEVICE ? 3200 : (isAndroidDevice ? 2800 : 1800);
@@ -4663,7 +4677,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                     if (runId !== activeConvergeRunId) return false;
                     if (!state.nowPlaying || state.nowPlaying.instanceId !== trackInstance) return false;
                     if (!tickingReady) {
-                        if (attempt < Math.max(1, maxAttempts) - 1) {
+                        if (attempt < effectiveAttempts - 1) {
                             try { ytPlayer.playVideo(); } catch { }
                             await wait(250);
                             if (runId !== activeConvergeRunId) return false;
@@ -4680,6 +4694,12 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                     updateSyncIndicator(finalDrift);
                     driftSamples.push(drift);
                     if (driftSamples.length > 5) driftSamples.shift();
+
+                    if ((isAndroidDevice || IS_IOS_DEVICE) && manual && finalDrift <= 0.15) {
+                        converged = true;
+                        lockedStreakCount = Math.max(lockedStreakCount, 2);
+                        break;
+                    }
 
                     if (finalDrift <= syncTargetSec) {
                         greenStreak++;
@@ -4704,8 +4724,10 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                         greenStreak = 0;
                     } else {
                         greenStreak = 0;
-                        lead = clamp(lead - drift * (isAndroidDevice ? (drift < 0 ? 0.80 : 0.65) : 0.80), minLead, maxLead);
-                        adaptiveSeekLeadSec = lead;
+                        if (finalDrift <= 0.8) {
+                            lead = clamp(lead - drift * 0.45, minLead, maxLead);
+                            adaptiveSeekLeadSec = lead;
+                        }
                         if (isDesktopDevice && finalDrift <= 0.55 && attempt < maxAttempts - 1) {
                             try { ytPlayer.setPlaybackRate?.(drift < 0 ? 1.05 : 0.95); } catch { }
                             await wait(180);
@@ -4722,7 +4744,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                 if (manual && listenerPlaybackEnabled && state.nowPlaying
                     && state.nowPlaying.instanceId === trackInstance && state.nowPlaying.isPlaying) {
                     await wait(850);
-                    for (let verifyRound = 0; verifyRound < 3; verifyRound++) {
+                    for (let verifyRound = 0; verifyRound < ((isAndroidDevice || IS_IOS_DEVICE) ? 1 : 3); verifyRound++) {
                         if (runId !== activeConvergeRunId) return false;
                         if (!state.nowPlaying || state.nowPlaying.instanceId !== trackInstance) return false;
                         const settledDrift = await measureStableDrift(trackInstance);
@@ -4730,6 +4752,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                         finalDrift = Math.abs(settledDrift);
                         updateSyncIndicator(finalDrift);
                         if (finalDrift <= syncTargetSec + 0.03 || verifyRound >= 2) break;
+                        if (isAndroidDevice || IS_IOS_DEVICE) break;
 
                         if (isDesktopDevice && finalDrift >= 0.05 && finalDrift <= 0.30) {
                             // Prefer a short rate correction to a discontinuous seek on desktop.
