@@ -925,6 +925,14 @@ button.status-pill:active { transform: scale(0.97); }
 .quality-select:focus,
 .autodj-pool-filters select:focus { border-color: var(--pink); box-shadow: var(--ring); }
 
+.quality-select {
+    width: auto;
+    min-width: 0;
+    padding: 0 20px 0 9px;
+    background-position: right 6px center;
+    background-size: 10px 10px;
+}
+
 
 /* ============ 09 · NOW PLAYING ============ */
 .section-header-row {
@@ -1220,9 +1228,22 @@ button.status-pill:active { transform: scale(0.97); }
 .np-actions-right #owner-skip-btn,
 .np-actions-right .skip-btn {
     flex: 0 0 auto;
-    padding: 5px 11px;
-    font-size: 11.5px;
-    white-space: nowrap;
+    width: 30px;
+    min-width: 30px;
+    height: 30px;
+    min-height: 30px;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: var(--radius-pill);
+}
+.np-actions-right #owner-skip-btn svg,
+.np-actions-right .skip-btn svg {
+    display: block;
+    width: 14px;
+    height: 14px;
+    flex: 0 0 auto;
 }
 
 .added-by-chip,
