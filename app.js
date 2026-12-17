@@ -6756,24 +6756,23 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 } else {
                     safeSetStorage(AUTODJ_CUSTOM_PLAYLISTS_KEY, JSON.stringify(next));
                 }
-                if (changed) {
+                if (!next.length) {
                     popularAutoDjPoolPromise = null;
-                    if (!next.length) {
-                        autoDjPoolItems = mergeAutoDjDiscoveredTracks(autoDjDiscoveredTracks);
-                        if (!autoDjPoolItems.length) {
-                            autoDjDiscoveredTracks = [];
-                            try { localStorage.removeItem(POPULAR_AUTODJ_POOL_KEY); } catch { }
-                        }
-                        refreshAutoDjShuffleBagsForPool(autoDjPoolItems)
-                            .catch(error => console.warn("[TermQ] Empty Firebase playlist shuffle refresh failed:", error));
-                        renderAutoDjPoolList();
-                    } else {
-                        loadPopularAutoDjSongPool(true).then(async items => {
-                            autoDjPoolItems = items;
-                            await refreshAutoDjShuffleBagsForPool(items);
-                            renderAutoDjPoolList();
-                        }).catch(error => console.warn("[TermQ] Shared custom playlist refresh failed:", error));
+                    autoDjPoolItems = mergeAutoDjDiscoveredTracks(autoDjDiscoveredTracks);
+                    if (!autoDjDiscoveredTracks.length) {
+                        autoDjPoolItems = [];
+                        try { localStorage.removeItem(POPULAR_AUTODJ_POOL_KEY); } catch { }
                     }
+                    refreshAutoDjShuffleBagsForPool(autoDjPoolItems)
+                        .catch(error => console.warn("[TermQ] Empty Firebase playlist shuffle refresh failed:", error));
+                    renderAutoDjPoolList();
+                } else if (changed) {
+                    popularAutoDjPoolPromise = null;
+                    loadPopularAutoDjSongPool(true).then(async items => {
+                        autoDjPoolItems = items;
+                        await refreshAutoDjShuffleBagsForPool(items);
+                        renderAutoDjPoolList();
+                    }).catch(error => console.warn("[TermQ] Shared custom playlist refresh failed:", error));
                 } else {
                     renderAutoDjPoolList();
                 }
