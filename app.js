@@ -5640,12 +5640,6 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                 if (meta && meta.dataset.videoId && meta.dataset.videoId !== String(track.videoId || "")) {
                     meta.classList.remove("is-track-morph"); void meta.offsetWidth; meta.classList.add("is-track-morph");
                     window.setTimeout(() => meta.classList.remove("is-track-morph"), 560);
-                    if (elNowPlaying) {
-                        elNowPlaying.classList.remove("is-light-sweep");
-                        void elNowPlaying.offsetWidth;
-                        elNowPlaying.classList.add("is-light-sweep");
-                        window.setTimeout(() => elNowPlaying.classList.remove("is-light-sweep"), 1100);
-                    }
                 }
             }
 
