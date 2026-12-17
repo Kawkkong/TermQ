@@ -2824,3 +2824,70 @@ button.status-pill:active { transform: scale(0.97); }
 :root[data-theme="dark"] :where(.np-channel, .queue-channel, .queue-owner, .chat-meta, .section-sub-badge, .status-pills, .owner-hint, .song-seek-times) {
     text-shadow: 0 1px 2px rgba(0, 0, 0, 0.48);
 }
+
+
+/* Inner scroll shell base */
+.app-scroll-shell {
+    position: relative;
+    z-index: 3;
+    min-height: 100%;
+}
+
+
+/* Inner scrolling on touch devices */
+@media (hover: none) and (pointer: coarse) {
+    html, body {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        min-height: 0;
+        overflow: hidden;
+    }
+    .bg-backdrop {
+        inset: 0;
+        height: 100%;
+    }
+    .app-scroll-shell {
+        position: relative;
+        z-index: 3;
+        width: 100%;
+        height: 100%;
+        overflow-y: auto;
+        overflow-x: clip;
+        -webkit-overflow-scrolling: touch;
+        overscroll-behavior-y: contain;
+    }
+    .app-scroll-shell:has(.player-stage.is-pseudo-fullscreen) {
+        z-index: 10000;
+        overflow: visible;
+    }
+}
+
+:root.is-ipad,
+:root.is-ipad body {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+}
+:root.is-ipad .bg-backdrop {
+    inset: 0;
+    height: 100%;
+}
+:root.is-ipad .app-scroll-shell {
+    position: relative;
+    z-index: 3;
+    width: 100%;
+    height: 100%;
+    overflow-y: auto;
+    overflow-x: clip;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-y: contain;
+}
+:root.is-ipad .app-scroll-shell:has(.player-stage.is-pseudo-fullscreen) {
+    z-index: 10000;
+    overflow: visible;
+}
