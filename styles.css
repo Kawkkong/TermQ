@@ -32,21 +32,21 @@
     --bg-bot: #EEF3FA;
 
     /* glass */
-    --glass-bg-soft: rgba(255, 255, 255, 0.44);
-    --glass-bg: rgba(255, 255, 255, 0.50);
-    --glass-bg-strong: rgba(255, 255, 255, 0.56);
+    --glass-bg-soft: rgba(255, 255, 255, 0.28);
+    --glass-bg: rgba(255, 255, 255, 0.34);
+    --glass-bg-strong: rgba(255, 255, 255, 0.44);
     --glass-fallback: rgba(250, 248, 253, 0.94);
-    --glass-edge: rgba(255, 255, 255, 0.62);
+    --glass-edge: rgba(255, 255, 255, 0.72);
     --glass-rim: inset 0 1px 0 rgba(255, 255, 255, 0.80);
     --glass-rim-soft: inset 0 1px 0 rgba(255, 255, 255, 0.55);
     --glass-shadow: 0 1px 2px rgba(40, 28, 80, 0.05), 0 14px 34px -14px rgba(40, 28, 80, 0.24);
     --tq-blur: blur(8px) saturate(135%);
 
     /* inner surfaces (never blurred) */
-    --surface-input: rgba(255, 255, 255, 0.62);
-    --surface-soft: rgba(255, 255, 255, 0.46);
+    --surface-input: rgba(255, 255, 255, 0.44);
+    --surface-soft: rgba(255, 255, 255, 0.30);
     --surface-hover: rgba(255, 255, 255, 0.78);
-    --surface-tint: rgba(255, 255, 255, 0.40);
+    --surface-tint: rgba(255, 255, 255, 0.26);
     --border-input: rgba(60, 40, 120, 0.14);
 
     /* legacy aliases kept for app.js / inline usage */
@@ -81,7 +81,7 @@
     --grad-primary: linear-gradient(135deg, #F45C93 0%, #C86CF0 100%);
 
     /* chat */
-    --chat-bubble-other: rgba(255, 255, 255, 0.66);
+    --chat-bubble-other: rgba(255, 255, 255, 0.48);
     --chat-bubble-other-edge: rgba(255, 255, 255, 0.72);
     --chat-bubble-mine: linear-gradient(135deg, rgba(255, 216, 231, 0.82), rgba(229, 223, 255, 0.82));
     --chat-bubble-mine-edge: rgba(240, 84, 138, 0.22);
@@ -120,12 +120,12 @@
     --bg-mid: #110E1D;
     --bg-bot: #0C1322;
 
-    --glass-bg-soft: rgba(16, 14, 28, 0.48);
-    --glass-bg: rgba(16, 14, 28, 0.52);
-    --glass-bg-strong: rgba(16, 14, 28, 0.58);
+    --glass-bg-soft: rgba(16, 14, 28, 0.30);
+    --glass-bg: rgba(16, 14, 28, 0.36);
+    --glass-bg-strong: rgba(16, 14, 28, 0.46);
     --glass-fallback: rgba(20, 17, 33, 0.95);
-    --glass-edge: rgba(255, 255, 255, 0.10);
-    --glass-rim: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+    --glass-edge: rgba(255, 255, 255, 0.15);
+    --glass-rim: inset 0 1px 0 rgba(255, 255, 255, 0.16);
     --glass-rim-soft: inset 0 1px 0 rgba(255, 255, 255, 0.07);
     --glass-shadow: 0 1px 2px rgba(0, 0, 0, 0.25), 0 18px 40px -16px rgba(0, 0, 0, 0.62);
 
@@ -928,9 +928,11 @@ button.status-pill:active { transform: scale(0.97); }
 .quality-select {
     width: auto;
     min-width: 0;
-    padding: 0 20px 0 9px;
-    background-position: right 6px center;
-    background-size: 10px 10px;
+    padding: 0 16px 0 8px;
+    background-position: right 5px center;
+    background-size: 9px 9px;
+    font-size: 11.5px;
+    letter-spacing: -0.01em;
 }
 
 
@@ -2420,6 +2422,8 @@ button.status-pill:active { transform: scale(0.97); }
     .np-actions-right #quality-select,
     .np-actions-right #owner-skip-btn,
     .np-actions-right .skip-btn { height: 32px; min-height: 32px; }
+    .np-actions-right #owner-skip-btn,
+    .np-actions-right .skip-btn { width: 32px; min-width: 32px; }
 }
 
 @media (max-width: 719px) {
@@ -2611,6 +2615,8 @@ button.status-pill:active { transform: scale(0.97); }
 :root.is-android .np-actions-right #quality-select,
 :root.is-android .np-actions-right #owner-skip-btn,
 :root.is-android .np-actions-right .skip-btn { height: 32px; min-height: 32px; }
+:root.is-android .np-actions-right #owner-skip-btn,
+:root.is-android .np-actions-right .skip-btn { width: 32px; min-width: 32px; }
 
 /* — Smart TV: zero blur, zero motion, zero canvas — */
 :root.is-smart-tv .bg-backdrop,
