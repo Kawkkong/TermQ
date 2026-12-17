@@ -5674,7 +5674,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
             const initial = (track.channel || "Y").trim().charAt(0).toUpperCase();
 
             const skipBtnHtml = canSkip
-                ? `<button type="button" class="btn btn-soft" id="owner-skip-btn" style="padding:5px 12px; font-size:12px;" title="กด → เพื่อข้าม">${isAutoDj ? "ข้ามเพลงสุ่ม ⏭" : "ข้ามเพลง ⏭"}</button>`
+                ? `<button type="button" class="btn btn-soft skip-btn" id="owner-skip-btn" aria-label="${isAutoDj ? "ข้ามเพลงสุ่ม" : "ข้ามเพลง"}" title="${isAutoDj ? "ข้ามเพลงสุ่ม (→)" : "ข้ามเพลง (→)"}"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M5.5 5.2v13.6a1 1 0 0 0 1.56.83l9.44-6.8a1 1 0 0 0 0-1.66l-9.44-6.8A1 1 0 0 0 5.5 5.2ZM17 5a1 1 0 0 1 1 1v12a1 1 0 1 1-2 0V6a1 1 0 0 1 1-1Z"/></svg></button>`
                 : `<span class="owner-hint">คุมโดย ${escapeHtml(track.addedBy)}</span>`;
 
             const addedChipText = isAutoDj
