@@ -7,6 +7,7 @@
     const liquidCanvasHeight = 160;
     const isLiquidBlobIpad = /iPad/i.test(navigator.userAgent || "")
         || ((/Macintosh|MacIntel/i.test(navigator.platform || navigator.userAgent || "")) && (navigator.maxTouchPoints || 0) > 1);
+    const isTouchScrollDevice = isLiquidBlobIpad || /Android|iPhone|iPod|Mobile/i.test(navigator.userAgent || "");
     const liquidBlobItems = [];
     let liquidBlobCanvas = null;
     let liquidBlobContext = null;
@@ -174,7 +175,7 @@
         liquidBlobLastFrame = now;
         liquidBlobLastRender = now;
         const ease = 1 - Math.exp(-dt * 0.48);
-        if (isLiquidBlobIpad && now < liquidScrollPausedUntil) {
+        if (isTouchScrollDevice && now < liquidScrollPausedUntil) {
             liquidBlobFrame = requestAnimationFrame(liquidBlobAnimationFrame);
             return;
         }
@@ -267,15 +268,15 @@
         updateLiquidBgColor();
         syncLiquidBlobMotion();
         document.addEventListener("visibilitychange", syncLiquidBlobMotion);
-        if (isLiquidBlobIpad) {
+        if (isTouchScrollDevice) {
             const pauseForScroll = () => {
-                liquidScrollPausedUntil = performance.now() + 140;
+                liquidScrollPausedUntil = performance.now() + 110;
                 if (liquidScrollResumeTimer) clearTimeout(liquidScrollResumeTimer);
                 liquidScrollResumeTimer = window.setTimeout(() => {
                     liquidScrollPausedUntil = 0;
                     liquidBlobLastFrame = 0;
                     if (!liquidBlobFrame) syncLiquidBlobMotion();
-                }, 145);
+                }, 115);
             };
             document.addEventListener("touchmove", pauseForScroll, { passive: true });
             window.addEventListener("scroll", pauseForScroll, { passive: true });
