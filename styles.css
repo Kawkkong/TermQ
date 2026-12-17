@@ -129,30 +129,30 @@
     --glass-rim-soft: inset 0 1px 0 rgba(255, 255, 255, 0.07);
     --glass-shadow: 0 1px 2px rgba(0, 0, 0, 0.25), 0 18px 40px -16px rgba(0, 0, 0, 0.62);
 
-    --surface-input: rgba(255, 255, 255, 0.06);
-    --surface-soft: rgba(255, 255, 255, 0.04);
-    --surface-hover: rgba(255, 255, 255, 0.11);
+    --surface-input: rgba(255, 255, 255, 0.11);
+    --surface-soft: rgba(255, 255, 255, 0.08);
+    --surface-hover: rgba(255, 255, 255, 0.17);
     --surface-tint: rgba(255, 255, 255, 0.05);
     --border-input: rgba(255, 255, 255, 0.12);
 
-    --card-stroke: rgba(255, 255, 255, 0.08);
+    --card-stroke: rgba(255, 255, 255, 0.16);
 
-    --ink: #F3F0FC;
-    --muted: #B3AACB;
-    --faint: #8C84A8;
+    --ink: #FFFFFF;
+    --muted: #DDD6F3;
+    --faint: #B9B0D6;
 
-    --pink: #FF79A8;
-    --pink-ink: #FF9CC0;
-    --pink-soft: rgba(255, 121, 168, 0.16);
-    --lavender: #A497FF;
-    --lavender-ink: #C4BBFF;
-    --lavender-soft: rgba(164, 151, 255, 0.16);
-    --mint: #34D399;
-    --mint-soft: rgba(52, 211, 153, 0.16);
-    --danger: #FB7185;
-    --danger-soft: rgba(251, 113, 133, 0.16);
-    --amber: #FCD34D;
-    --amber-soft: rgba(245, 158, 11, 0.18);
+    --pink: #FF9EC2;
+    --pink-ink: #FFD2E4;
+    --pink-soft: rgba(255, 121, 168, 0.24);
+    --lavender: #BFB5FF;
+    --lavender-ink: #E4DEFF;
+    --lavender-soft: rgba(164, 151, 255, 0.24);
+    --mint: #6EE7B7;
+    --mint-soft: rgba(52, 211, 153, 0.24);
+    --danger: #FF9EAA;
+    --danger-soft: rgba(244, 63, 94, 0.30);
+    --amber: #FDE68A;
+    --amber-soft: rgba(245, 158, 11, 0.26);
     --ring: 0 0 0 3px rgba(255, 121, 168, 0.22);
 
     --chat-bubble-other: rgba(255, 255, 255, 0.07);
@@ -2791,3 +2791,20 @@ button.status-pill:active { transform: scale(0.97); }
 .lyrics-line.is-active { font-weight: 800; opacity: 1; transform: scale(1.16); color: #FFFFFF; text-shadow: 0 0 8px rgba(255, 255, 255, 0.72), 0 0 18px color-mix(in srgb, var(--artwork-color-a) 78%, #FF85B3); }
 :root:not([data-theme="dark"]) .lyrics-line.is-active { color: #1A1230; text-shadow: 0 0 10px rgba(255, 255, 255, 0.95), 0 0 16px color-mix(in srgb, var(--artwork-color-a) 55%, #FF6B9D); }
 :root[data-perf="battery"] .lyrics-line.is-active, :root.is-smart-tv .lyrics-line.is-active { text-shadow: none; }
+
+
+:root[data-theme="dark"] .queue-remove,
+:root[data-theme="dark"] .autodj-pool-remove {
+    background-color: rgba(244, 63, 94, 0.28);
+    border: 1px solid rgba(255, 158, 170, 0.45);
+    color: #FFB3BE;
+}
+:root[data-theme="dark"] .queue-remove:hover:not(:disabled),
+:root[data-theme="dark"] .autodj-pool-remove:hover {
+    background-color: #E11D48;
+    border-color: #FF8FA3;
+    color: #FFFFFF;
+}
+:root[data-theme="dark"] :where(.np-channel, .queue-channel, .queue-owner, .chat-meta, .section-sub-badge, .status-pills, .owner-hint, .song-seek-times) {
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.48);
+}
