@@ -37,11 +37,30 @@
     }
 
     function brightenForLightMode(color) {
-        return [
-            Math.min(255, Math.round(color[0] + (255 - color[0]) * 0.08)),
-            Math.min(255, Math.round(color[1] + (255 - color[1]) * 0.08)),
-            Math.min(255, Math.round(color[2] + (255 - color[2]) * 0.08))
-        ];
+        const r = color[0] / 255, g = color[1] / 255, b = color[2] / 255;
+        const max = Math.max(r, g, b), min = Math.min(r, g, b), delta = max - min;
+        let h = 0, s = 0, l = (max + min) / 2;
+        if (delta !== 0) {
+            s = delta / (1 - Math.abs(2 * l - 1));
+            if (max === r) h = ((g - b) / delta) % 6;
+            else if (max === g) h = (b - r) / delta + 2;
+            else h = (r - g) / delta + 4;
+            h /= 6;
+            if (h < 0) h += 1;
+        }
+        s = s < 0.08 ? s : Math.min(0.92, Math.max(0.52, s * 1.25));
+        l = Math.max(0.66, Math.min(0.80, l * 0.45 + 0.50));
+        const c = (1 - Math.abs(2 * l - 1)) * s;
+        const x = c * (1 - Math.abs((h * 6) % 2 - 1));
+        const m = l - c / 2;
+        let rr = 0, gg = 0, bb = 0;
+        if (h < 1 / 6) { rr = c; gg = x; }
+        else if (h < 2 / 6) { rr = x; gg = c; }
+        else if (h < 3 / 6) { gg = c; bb = x; }
+        else if (h < 4 / 6) { gg = x; bb = c; }
+        else if (h < 5 / 6) { rr = x; bb = c; }
+        else { rr = c; bb = x; }
+        return [Math.round((rr + m) * 255), Math.round((gg + m) * 255), Math.round((bb + m) * 255)];
     }
 
     function mixRgb(c1, c2, ratio) {
@@ -171,7 +190,7 @@
             const c0 = isDarkTheme ? liquidBlobColorTargets[0] : brightenForLightMode(liquidBlobColorTargets[0]);
             const c1 = isDarkTheme ? liquidBlobColorTargets[1] : brightenForLightMode(liquidBlobColorTargets[1]);
             const c2 = isDarkTheme ? liquidBlobColorTargets[2] : brightenForLightMode(liquidBlobColorTargets[2]);
-            const underlayAlpha = isDarkTheme ? 0.14 : 0.30;
+            const underlayAlpha = isDarkTheme ? 0.14 : 0.24;
             const underlay = liquidBlobContext.createLinearGradient(0, 0, liquidCanvasWidth, liquidCanvasHeight);
             underlay.addColorStop(0, liquidColorCss(c0, underlayAlpha));
             underlay.addColorStop(0.5, liquidColorCss(c1, underlayAlpha));
@@ -195,8 +214,8 @@
             const y = item.y * liquidCanvasHeight;
             const radius = item.radius * 135;
             const gradient = liquidBlobContext.createRadialGradient(x, y, 0, x, y, radius);
-            gradient.addColorStop(0, liquidColorCss(drawColor, isDarkTheme ? 0.86 : 0.84));
-            gradient.addColorStop(0.55, liquidColorCss(drawColor, isDarkTheme ? 0.44 : 0.48));
+            gradient.addColorStop(0, liquidColorCss(drawColor, isDarkTheme ? 0.86 : 0.78));
+            gradient.addColorStop(0.55, liquidColorCss(drawColor, isDarkTheme ? 0.44 : 0.42));
             gradient.addColorStop(1, liquidColorCss(drawColor, 0));
             liquidBlobContext.fillStyle = gradient;
             liquidBlobContext.fillRect(0, 0, liquidCanvasWidth, liquidCanvasHeight);
