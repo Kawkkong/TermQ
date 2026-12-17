@@ -2127,7 +2127,10 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             const durationSec = Number(metadata.durationSec ?? track.durationSec);
             if (durationSec > 0 && (durationSec < MIN_AUTODJ_DURATION_SEC || durationSec > MAX_AUTODJ_DURATION_SEC)) return false;
             const candidate = compactAutoDjTrack({
-                videoId, title, channel, ...(durationSec > 0 ? { durationSec } : {}),
+                videoId, title, channel, description,
+                tags: Array.isArray(metadata.tags) ? metadata.tags : (Array.isArray(track.tags) ? track.tags : []),
+                lang: detectAutoDjLanguage({ title, channel, description, tags: metadata.tags || track.tags || [] }, metadata),
+                ...(durationSec > 0 ? { durationSec } : {}),
                 [AUTODJ_USER_QUEUED_FIELD]: true,
                 metaChecked: Number.isFinite(durationSec) && durationSec > 0
             });
@@ -2578,19 +2581,47 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         };
 
         // Language, Genre & Tempo/Pulse Detection for Auto-DJ & Ambient Lights
-        function detectTrackProfile(title, channel, description = "", tags = []) {
+        const AUTODJ_THAI_WHITELIST = [
+    "Smallroom", "Whattheduck", "GeneLab", "Boxx Music", "LOVEiS", "Spicydisc", "GMM",
+    "Genierock", "Wayfer", "YUPP!", "High Cloud", "XOXO Entertainment", "SONRAY",
+    "Kicks Records", "Muzik Move", "LIT Entertainment", "Tero Music", "White Music",
+    "Me Records", "Rats Records", "Parinam Music", "Home Run Music", "Dumb Recordings",
+    "Warner Music Thailand", "Sony Music Thailand", "Universal Music Thailand",
+    "Def Jam Thailand", "HYPE TRAIN", "Marr",
+    "DEPT", "Gavin D", "GAVIN:D", "HYBS", "Phum Viphurit", "Tilly Birds",
+    "Three Man Down", "Safeplanet", "Anatomy Rabbit", "Polycat", "Jeff Satur",
+    "Bowkylion", "Ink Waruntorn", "Violette Wautier", "Nont Tanont", "4EVE", "BUS",
+    "PROXIE", "PiXXiE", "URBOYTJ", "Youngohm", "F.HERO", "PUN", "Scrubb",
+    "Whal & Dolph", "Getsunova", "Bodyslam", "Cocktail", "Potato", "Slot Machine",
+    "Tattoo Colour", "Lipta", "Season Five", "Fellow Fellow", "Purpeech", "YONLAPA",
+    "Valentina Ploy", "WIM", "LANDOKMAI", "Serious Bacon", "No One Else", "THE TOYS",
+    "Billkin", "PP Krit", "MILLI", "AUTTA", "Saran", "TaitosmitH", "Paper Planes",
+    "Only Monday", "Zom Marie", "Mirrr", "Telex Telexs", "Moving and Cut", "H 3 F",
+    "Yented", "Slapkiss", "bamm", "ATLAS", "PERSES", "LYKN", "DICE"
+];
+function detectAutoDjLanguage(track = {}, metadata = {}) {
+    const title = String(track.title || metadata.title || "");
+    const channel = String(track.channel || metadata.channelTitle || "");
+    const description = String(track.description || metadata.description || "");
+    const tags = Array.isArray(track.tags) ? track.tags : (Array.isArray(metadata.tags) ? metadata.tags : []);
+    const text = [title, channel, description, tags.join(" ")].join(" ");
+    if (/[\u0E00-\u0E7F]/.test(text)) return "th";
+    const audioLanguage = String(metadata.defaultAudioLanguage || track.defaultAudioLanguage || "").toLowerCase();
+    const defaultLanguage = String(metadata.defaultLanguage || track.defaultLanguage || "").toLowerCase();
+    if (audioLanguage.startsWith("th") || defaultLanguage.startsWith("th")) return "th";
+    const titleLower = title.toLowerCase(), channelLower = channel.toLowerCase();
+    if (AUTODJ_THAI_WHITELIST.some(name => {
+        const needle = name.toLowerCase();
+        return titleLower.includes(needle) || channelLower.includes(needle);
+    })) return "th";
+    return "intl";
+}
+
+function detectTrackProfile(title, channel, description = "", tags = []) {
     const tagStr = Array.isArray(tags) ? tags.join(" ") : String(tags || "");
     const text = String(title || "") + " " + String(channel || "") + " " + String(description || "") + " " + tagStr;
     const lower = text.toLowerCase();
-
-    let lang = "en";
-    if (/[\u0E00-\u0E7F]/.test(text)) lang = "th";
-    else if (/[\u3040-\u30FF\u4E00-\u9FFF]/.test(text)) lang = "jp";
-    else if (/[\uAC00-\uD7AF]/.test(text)) lang = "kr";
-
-    const thaiArtistOrLabel = /(illslick|jeff\s*satur|bowkylion|tilly\s*birds|three\s*man\s*down|slot\s*machine|violette\s*wautier|phum\s*viphurit|hybs|nont\s*tanont|billkin|pp\s*krit|ink\s*waruntorn|polycat|scrubb|tattoo\s*colour|safeplanet|dept|whal\s*&\s*dolph|anatomy\s*rabbit|proxie|4eve|pixxie|genierock|gmm|\brs\b|whattheduck|loveis|smallroom|spicydisc|boxx|muzik\s*move)/i.test(text);
-    if (thaiArtistOrLabel && lang === "en") lang = "th";
-
+    const lang = detectAutoDjLanguage({ title, channel, description, tags });
     let genre = "pop";
     if (/(r\s*&\s*b|rnb|neo.?soul|dream\s*pop|lo-?fi|อาร์แอนด์บี|keshi|frank\s*ocean|joji|the\s*toys|hybs)/i.test(lower)) genre = "rnb";
     else if (/(luk\s?thung|mor\s?lam|ลูกทุ่ง|หมอลำ|เพื่อชีวิต|มนต์แคน|ไผ่\s*พงศธร|คาราบาว|พงษ์สิทธิ์)/i.test(lower)) genre = "lukthung";
@@ -3044,6 +3075,9 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             return {
                 videoId: String(item.videoId), title: String(item.title || "").slice(0, 240),
                 channel: String(item.channel || "YouTube").slice(0, 160),
+                ...(String(item.description || "").trim() ? { description: String(item.description).slice(0, 1200) } : {}),
+                ...(Array.isArray(item.tags) && item.tags.length ? { tags: item.tags.slice(0, 30).map(tag => String(tag).slice(0, 100)) } : {}),
+                ...(item.lang === "th" || item.lang === "intl" ? { lang: item.lang } : {}),
                 ...(Number(item.durationSec) > 0 ? { durationSec: Number(item.durationSec) } : {}),
                 ...(isUserQueuedAutoDjTrack(item) ? { [AUTODJ_USER_QUEUED_FIELD]: true } : {}),
                 ...(item.playlistImported === true ? { playlistImported: true } : {}),
@@ -3171,9 +3205,12 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     if (/^(deleted video|private video)$/i.test(title.trim()) || /#shorts\b/i.test(title)) continue;
                     const durationSec = Number(meta.durationSec || 0);
                     if (durationSec > 0 && (durationSec < MIN_AUTODJ_DURATION_SEC || durationSec > MAX_AUTODJ_DURATION_SEC)) continue;
+                    const channel = decodeHtmlEntities(meta.channelTitle || item.channel);
+                    const description = decodeHtmlEntities(meta.description || "");
+                    const tags = Array.isArray(meta.tags) ? meta.tags : [];
                     const candidate = compactAutoDjTrack({
-                        videoId: item.videoId, title,
-                        channel: decodeHtmlEntities(meta.channelTitle || item.channel),
+                        videoId: item.videoId, title, channel, description, tags,
+                        lang: detectAutoDjLanguage({ title, channel, description, tags }, meta),
                         ...(durationSec > 0 ? { durationSec } : {}),
                         playlistImported: true, metaChecked: durationSec > 0
                     });
@@ -3213,19 +3250,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                         addMany(cached?.items);
                     } catch { }
                 }
-                let playlistAdded = 0;
-                for (const playlist of autoDjCustomPlaylists) {
-                    const tracks = await fetchUserPlaylistTracks(playlist);
-                    for (const item of tracks) {
-                        if (!byId.has(item.videoId) && !autoDjExcludedSongs.has(item.videoId)) {
-                            byId.set(item.videoId, item);
-                            playlistAdded++;
-                        }
-                    }
-                }
                 const uniquePool = filterAutoDjExcludedSongs([...byId.values()]);
-                lastPlaylistImportCount = playlistAdded;
-                if (db && playlistAdded) await appendAutoDjDiscoveredTracks(uniquePool);
+                lastPlaylistImportCount = 0;
                 autoDjDiscoveredTracks = uniquePool;
                 autoDjPoolItems = uniquePool;
                 writeAutoDjPoolCache(uniquePool);
@@ -3436,7 +3462,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         async function pickAutoDjTrack(finishedTrack) {
             const profile = detectTrackProfile(finishedTrack.title, finishedTrack.channel, finishedTrack.description, finishedTrack.tags);
             // ใช้ภาษาที่บันทึกมากับเพลงก่อนหน้าเป็นหลัก แล้วค่อยตรวจจากชื่อ/ศิลปิน
-            const lockedLanguage = profile.lang === "th" ? "th" : (finishedTrack.lang || profile.lang);
+            const lockedLanguage = finishedTrack.lang === "th" || finishedTrack.lang === "intl"
+                ? finishedTrack.lang : detectAutoDjLanguage(finishedTrack);
             const recent = state.history.slice(-50).map((item) => item && item.videoId).filter(Boolean);
             if (finishedTrack.videoId && !recent.includes(finishedTrack.videoId)) recent.push(finishedTrack.videoId);
             const recentIds = new Set([...recent.slice(-50), ...sessionPlayedIds.slice(-50)]);
@@ -3446,7 +3473,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             ]);
             const languagePool = filterAutoDjExcludedSongs(popularPool)
                 .filter(item => isUserQueuedAutoDjTrack(item) || item?.playlistImported === true || isAllowedAutoDjTrack(item))
-                .filter((item) => detectTrackProfile(item.title, item.channel, item.description, item.tags).lang === lockedLanguage);
+                .filter(item => (item.lang === "th" || item.lang === "intl"
+                    ? item.lang : detectAutoDjLanguage(item)) === lockedLanguage);
             return reserveAutoDjShufflePick(languagePool, lockedLanguage, profile.genre, recentIds, { mood: profile.mood });
         }
 
@@ -5317,8 +5345,14 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             if (!id) { showKbToast("ลิงก์หรือ Playlist ID ไม่ถูกต้อง"); return false; }
             if (id.startsWith("RD")) { showKbToast("YouTube Mix/Radio อ่านผ่าน API ไม่ได้ กรุณาใช้ลิงก์ Playlist ปกติ"); return false; }
             if (autoDjCustomPlaylists.some(x => x.id === id)) { showKbToast("เพิ่มเพลย์ลิสต์นี้ไว้แล้ว"); return false; }
-            autoDjCustomPlaylists.push({ id, title: id });
             try {
+                // Fetch only in response to this explicit user action.
+                const tracks = await fetchUserPlaylistTracks({ id, title: id });
+                autoDjCustomPlaylists.push({ id, title: id, songCount: tracks.length });
+                if (db && tracks.length) await appendAutoDjDiscoveredTracks(tracks);
+                autoDjDiscoveredTracks = mergeAutoDjDiscoveredTracks([...autoDjDiscoveredTracks, ...tracks]);
+                autoDjPoolItems = mergeAutoDjDiscoveredTracks([...autoDjPoolItems, ...tracks]);
+                lastPlaylistImportCount = tracks.length;
                 await persistAutoDjCustomPlaylists();
                 showKbToast(`✓ เพิ่ม Playlist แล้ว — ดึงเข้าใหม่ ${lastPlaylistImportCount} เพลง`);
                 return true;
