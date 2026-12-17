@@ -835,24 +835,7 @@ button.status-pill:active { transform: scale(0.97); }
     font-size: 12px;
 }
 .btn-queue-sm svg { display: block; width: 16px; height: 16px; }
-.btn-queue-sm.is-quota-locked,
-.btn-queue-sm.is-quota-locked:disabled {
-    background: rgba(83, 166, 235, 0.14);
-    border-color: rgba(83, 166, 235, 0.22);
-    color: #3F82B8;
-    opacity: 0.85;
-    cursor: not-allowed;
-    box-shadow: none;
-}
-.btn-queue-sm.is-duplicate,
-.btn-queue-sm.is-duplicate:disabled {
-    background: rgba(120, 130, 145, 0.12);
-    border-color: rgba(120, 130, 145, 0.18);
-    color: var(--muted);
-    opacity: 0.9;
-    cursor: not-allowed;
-    box-shadow: none;
-}
+
 
 
 /* ============ 08 · BUTTONS & CONTROLS ============ */
@@ -2764,23 +2747,34 @@ button.status-pill:active { transform: scale(0.97); }
 
 
 /* Queue action status colors */
+.btn-queue-sm svg { display: block; width: 16px; height: 16px; flex: 0 0 16px; }
 .btn-queue-sm[data-queue-status="added"],
+.btn-queue-sm[data-queue-status="added"]:disabled,
 .btn-queue-sm.is-duplicate,
+.btn-queue-sm.is-duplicate:disabled,
 .autodj-pool-add[data-queue-status="added"],
-.autodj-pool-add.is-duplicate {
+.autodj-pool-add[data-queue-status="added"]:disabled {
     background: var(--mint-soft);
-    border: 1px solid rgba(16, 185, 129, 0.30);
+    border: 1px solid rgba(16, 185, 129, 0.36);
     color: var(--mint);
-    opacity: 0.95;
+    opacity: 1;
+    box-shadow: none;
+    cursor: not-allowed;
 }
 .btn-queue-sm[data-queue-status="locked"],
+.btn-queue-sm[data-queue-status="locked"]:disabled,
 .btn-queue-sm[data-queue-status="clock"],
+.btn-queue-sm[data-queue-status="clock"]:disabled,
 .btn-queue-sm.is-quota-locked,
+.btn-queue-sm.is-quota-locked:disabled,
 .autodj-pool-add[data-queue-status="locked"],
+.autodj-pool-add[data-queue-status="locked"]:disabled,
 .autodj-pool-add[data-queue-status="clock"],
-.autodj-pool-add.is-quota-locked {
+.autodj-pool-add[data-queue-status="clock"]:disabled {
     background: var(--amber-soft);
-    border: 1px solid rgba(245, 158, 11, 0.32);
+    border: 1px solid rgba(245, 158, 11, 0.38);
     color: var(--amber);
-    opacity: 0.95;
+    opacity: 1;
+    box-shadow: none;
+    cursor: not-allowed;
 }
