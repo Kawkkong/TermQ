@@ -5050,7 +5050,6 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
 
             // ถ้า player กำลังรอ onReady อยู่ ให้อัปเดต instanceId เป้าหมายแล้วให้ onReady โหลดเพลงล่าสุด
             if (!forceRecreate && ytPlayer && !ytPlayerReady) {
-                currentLoadedInstanceId = track.instanceId;
                 playerBufferingStallCount = 0;
                 currentPlayerOwnerMode = ownerMode;
                 return;
@@ -5110,8 +5109,9 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                         }
 
                         const latest = state.nowPlaying;
-                        if (latest && latest.videoId !== track.videoId) {
+                        if (latest && (latest.instanceId !== currentLoadedInstanceId || latest.videoId !== track.videoId)) {
                             syncYouTubePlayer(false);
+                            renderNowPlaying();
                             return;
                         }
 
@@ -5132,6 +5132,13 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                     onStateChange: (event) => {
                         const tapOverlay = document.getElementById("tap-unmute-overlay");
                         if (event.data === window.YT.PlayerState.PLAYING) {
+                            const playingVid = ytPlayer?.getVideoData?.()?.video_id;
+                            if (playingVid && state.nowPlaying?.videoId && playingVid !== state.nowPlaying.videoId) {
+                                currentLoadedInstanceId = null;
+                                syncYouTubePlayer(false);
+                                renderNowPlaying();
+                                return;
+                            }
                             const activeTrack = state.nowPlaying;
                             playerBufferingStallCount = 0;
                             const transitionLoading = document.getElementById("player-transition-loading");
