@@ -5614,8 +5614,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                 setQueueActionIcon(btn, duplicate ? "added" : isCooldown ? "clock" : check.ok ? "add" : "locked", label);
                 row.classList.toggle("search-row-locked", Boolean(locked));
             });
-            elSearchQuotaError.hidden = check.ok || !elSearchInput.value.trim();
-            elSearchQuotaError.textContent = check.ok ? "" : check.reason;
+            renderSearchQuotaError(check);
             if (elModal.classList.contains("open")) {
                 elSubmitBtn.disabled = !check.ok || !state.pendingCustomTrack;
                 elFormError.hidden = check.ok;
@@ -6004,8 +6003,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
             selectedSearchIndex = -1;
 
             const check = canUserAddSong();
-            elSearchQuotaError.hidden = check.ok;
-            elSearchQuotaError.textContent = check.ok ? "" : check.reason;
+            renderSearchQuotaError(check);
 
             if (!q) {
                 const recentHits = searchLocalSuggestions("");
@@ -6059,8 +6057,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
             if (forceRefresh) state.apiQuotaExhausted = false;
             selectedSearchIndex = -1;
             const check = canUserAddSong();
-            elSearchQuotaError.hidden = check.ok;
-            elSearchQuotaError.textContent = check.ok ? "" : check.reason;
+            renderSearchQuotaError(check);
             const showStatus = message => {
                 elCatalogLabel.textContent = message;
                 elSearchResults.innerHTML = '<li style="padding:10px;color:var(--muted);"></li>';
@@ -6183,6 +6180,18 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
             button.dataset.queueStatus = status;
             button.setAttribute("aria-label", label);
             button.title = label;
+        }
+
+        function renderSearchQuotaError(check) {
+            elSearchQuotaError.hidden = check.ok;
+            if (check.ok) { elSearchQuotaError.innerHTML = ""; return; }
+            const rec = getMyRecord();
+            const isCooldown = Boolean(rec && rec.cooldownUntil && getServerNow() < rec.cooldownUntil);
+            const icon = isCooldown
+                ? '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg>'
+                : '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m5.6 5.6 12.8 12.8"/></svg>';
+            const prefix = isCooldown ? "สัญลักษณ์นี้คือติดคูลดาวน์ — " : "สัญลักษณ์นี้คือเต็มโควตา — ";
+            elSearchQuotaError.innerHTML = icon + "<span>" + prefix + escapeHtml(check.reason) + "</span>";
         }
 
         async function selectAndEnqueueSearchItem(item, button) {
