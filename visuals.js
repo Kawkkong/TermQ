@@ -166,7 +166,7 @@
     function liquidBlobAnimationFrame(now) {
         liquidBlobFrame = 0;
         if (document.hidden || document.documentElement.dataset.perf !== "normal") return;
-        const minFrameInterval = isLiquidBlobIpad ? 1000 / 30 : 1000 / 50;
+        const minFrameInterval = isLiquidBlobIpad ? 1000 / 20 : 1000 / 50;
         if (liquidBlobLastRender && now - liquidBlobLastRender < minFrameInterval) {
             liquidBlobFrame = requestAnimationFrame(liquidBlobAnimationFrame);
             return;
@@ -568,8 +568,11 @@
         let canvasCssHeight = window.innerHeight;
         const resize = () => {
             const rect = canvas.getBoundingClientRect();
-            canvasCssWidth = Math.max(1, Math.round(rect.width > 0 ? rect.width : window.innerWidth));
-            canvasCssHeight = Math.max(1, Math.round(rect.height > 0 ? rect.height : window.innerHeight));
+            const nextWidth = Math.max(1, Math.round(rect.width > 0 ? rect.width : window.innerWidth));
+            const nextHeight = Math.max(1, Math.round(rect.height > 0 ? rect.height : window.innerHeight));
+            if (isTouchScrollDevice && nextWidth === canvasCssWidth && Math.abs(nextHeight - canvasCssHeight) <= 140) return;
+            canvasCssWidth = nextWidth;
+            canvasCssHeight = nextHeight;
             const dpr = isIpadDevice ? 1 : Math.min(window.devicePixelRatio || 1, 1.5);
             canvas.width = Math.max(1, Math.round(canvasCssWidth * dpr));
             canvas.height = Math.max(1, Math.round(canvasCssHeight * dpr));
@@ -580,7 +583,7 @@
         ambientCanvasResizeHandler = resize;
         window.addEventListener("resize", resize, { passive: true });
         window.addEventListener("orientationchange", resize, { passive: true });
-        if (window.visualViewport) {
+        if (window.visualViewport && !isTouchScrollDevice) {
             window.visualViewport.addEventListener("resize", resize, { passive: true });
         }
 
@@ -652,6 +655,10 @@
         const draw = (time) => {
             if (!ambientCanvasMode || document.hidden || isFullscreenActive() || state.perfMode !== "normal" || !state.nowPlaying || !state.nowPlaying.isPlaying) {
                 ambientCanvasFrame = 0;
+                return;
+            }
+            if (isTouchScrollDevice && time < liquidScrollPausedUntil) {
+                ambientCanvasFrame = requestAnimationFrame(draw);
                 return;
             }
             if (isIpadDevice && ambientCanvasLastTime && time - ambientCanvasLastTime < 32) {
