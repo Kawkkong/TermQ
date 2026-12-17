@@ -231,6 +231,7 @@ body {
     -moz-osx-font-smoothing: grayscale;
     overflow-x: clip;
     overflow-anchor: none;
+    overscroll-behavior-y: none;
 }
 
 button, input, select, textarea { font: inherit; color: inherit; }
