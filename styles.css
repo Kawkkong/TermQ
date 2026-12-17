@@ -277,7 +277,6 @@ button, input, select, textarea { font: inherit; color: inherit; }
     pointer-events: none;
     overflow: hidden;
     background-color: var(--bg-mid);
-    isolation: isolate;
     transform: translate3d(0, 0, 0);
     -webkit-backface-visibility: hidden;
     backface-visibility: hidden;
@@ -385,9 +384,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
 /* Ambient particle canvas: pinned to the viewport (JS sizes it to the viewport). */
 #termq-ambient-canvas,
 .termq-ambient-canvas {
-    position: fixed;
-    top: 0;
-    left: 0;
+    position: absolute;
+    inset: 0;
     z-index: 3;
     width: 100%;
     height: 100%;
@@ -440,20 +438,6 @@ button, input, select, textarea { font: inherit; color: inherit; }
 }
 @media (hover: none) and (pointer: coarse) {
     :root { --tq-blur: blur(8px) saturate(135%); }
-    .glass, .yt-header, .yt-search-box {
-        -webkit-transform: translate3d(0, 0, 0);
-        transform: translate3d(0, 0, 0);
-        -webkit-backface-visibility: hidden;
-        backface-visibility: hidden;
-    }
-}
-:root.is-ipad .glass,
-:root.is-ipad .yt-header,
-:root.is-ipad .yt-search-box {
-    -webkit-transform: translate3d(0, 0, 0);
-    transform: translate3d(0, 0, 0);
-    -webkit-backface-visibility: hidden;
-    backface-visibility: hidden;
 }
 :root.is-ipad,
 :root.is-android { --tq-blur: blur(8px) saturate(135%); }
@@ -2606,7 +2590,7 @@ button.status-pill:active { transform: scale(0.97); }
 
 /* — Touch (phones, tablets) — */
 @media (hover: none) and (pointer: coarse) {
-    html, body { scroll-behavior: auto; overscroll-behavior-y: auto; }
+    html, body { scroll-behavior: auto; }
 
     button, [role="button"], .btn, .icon-btn, .status-pill,
     .yt-search-clear, .yt-search-submit, .chat-media-btn { touch-action: manipulation; }
@@ -2660,10 +2644,16 @@ button.status-pill:active { transform: scale(0.97); }
 }
 
 /* — iPad — */
+:root.is-ipad { --tq-blur: blur(6px) saturate(130%); }
 :root.is-ipad body { position: static; isolation: auto; background-image: none; background-color: var(--bg-mid); }
 :root.is-ipad[data-perf="normal"] #termq-ambient-canvas {
     display: block;
     height: 100lvh;
+}
+:root.is-ipad .termq-genre-fx,
+:root.is-ipad .termq-genre-fx::before,
+:root.is-ipad .termq-genre-fx::after {
+    animation: none;
 }
 
 /* — Android — */
