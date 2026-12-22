@@ -1,322 +1,44 @@
-// ระบบหลายห้อง: เลือกห้องจาก ?room=XXXXXX
-// ห้องหลักใช้ path "room" เดิม ส่วนห้องอื่นอยู่ที่ "room/rooms/<code>"
-// การสลับห้องจะโหลดหน้าใหม่ เพื่อไม่ให้ listener / player / คิวของห้องเก่าค้างอยู่
-
-const CODE_RE = /^\d{6}$/;
-const RECENT_KEY = "termq_recent_rooms";
-const MEMBER_WINDOW_MS = 35000; // ให้ตรงกับ ACTIVE_WINDOW_MS ของฝั่ง Server (35 วิ)
-
-const params = new URLSearchParams(window.location.search);
-const requested = params.get("room") || "";
-
-export const ROOM_ID = CODE_RE.test(requested) ? requested : null;
-export const ROOM_ROOT = ROOM_ID ? `room/rooms/${ROOM_ID}` : "room";
-export const roomStorageKey = key => (ROOM_ID ? `${key}@${ROOM_ID}` : key);
-
-const $ = id => document.getElementById(id);
-const roomLabel = code => (code ? `ห้อง ${code}` : "ห้องหลัก");
-
-function roomUrl(code, extra) {
-    const url = new URL(window.location.href);
-    url.search = "";
-    url.hash = "";
-    if (code) url.searchParams.set("room", code);
-    if (extra) url.searchParams.set(extra[0], extra[1]);
-    return url.toString();
-}
-
-function goToRoom(code) {
-    if ((code || null) === ROOM_ID) {
-        closeModals();
-        return;
-    }
-    window.location.assign(roomUrl(code));
-}
-
-function readRecent() {
-    try {
-        const list = JSON.parse(localStorage.getItem(RECENT_KEY) || "[]");
-        return Array.isArray(list) ? list.filter(code => CODE_RE.test(code)) : [];
-    } catch {
-        return [];
-    }
-}
-
-function writeRecent(list) {
-    try { localStorage.setItem(RECENT_KEY, JSON.stringify(list.slice(0, 6))); } catch { }
-}
-
-function drawQr(target) {
-    if (!target) return;
-    if (typeof window.qrcode !== "function") {
-        target.textContent = "สร้าง QR ไม่สำเร็จ";
-        return;
-    }
-    const qr = window.qrcode(0, "M");
-    qr.addData(roomUrl(ROOM_ID));
-    qr.make();
-    target.innerHTML = qr.createSvgTag({ cellSize: 4, margin: 8, scalable: true });
-}
-
-// คอม / Smart TV / iPad / แท็บเล็ต แสดง QR ตลอด ส่วนมือถือกดดูเอง
-function isBigScreenDevice() {
-    const ua = navigator.userAgent || "";
-    const root = document.documentElement;
-    if (root.classList.contains("is-smart-tv") || root.classList.contains("is-ipad")) return true;
-    if (/iPhone|iPod|Mobi/i.test(ua)) return false;
-    if (/Android/i.test(ua)) return true; // Android ที่ UA ไม่มี "Mobile" คือแท็บเล็ต
-    return Boolean(window.matchMedia?.("(hover: hover) and (pointer: fine)").matches);
-}
-
-/* ---------- Modals ---------- */
-let lastFocus = null;
-
-const openModal = () => document.querySelector(".room-modal.open");
-
-function showModal(id) {
-    closeModals();
-    lastFocus = document.activeElement;
-    const modal = $(id);
-    if (!modal) return;
-    modal.classList.add("open");
-    setTimeout(() => modal.querySelector("[data-autofocus]")?.focus(), 60);
-}
-
-function closeModals() {
-    const modal = openModal();
-    if (!modal) return;
-    modal.classList.remove("open");
-    lastFocus?.focus?.();
-}
-
-function renderRecent() {
-    const list = $("room-switch-list");
-    if (!list) return;
-    list.textContent = "";
-    [null, ...readRecent()].forEach(code => {
-        const button = document.createElement("button");
-        button.type = "button";
-        button.className = "btn btn-soft room-switch-btn";
-        const current = code === ROOM_ID;
-        button.textContent = current ? `${roomLabel(code)} (อยู่ตอนนี้)` : roomLabel(code);
-        if (current) button.setAttribute("aria-current", "true");
-        button.addEventListener("click", () => goToRoom(code));
-        list.appendChild(button);
-    });
-}
-
-function showRoomError(message) {
-    const error = $("room-error");
-    if (!error) return;
-    error.textContent = message;
-    error.hidden = !message;
-}
-
-/* ---------- Database ---------- */
-let api = null;
-
-export async function roomExists(db, fb, code) {
-    const snap = await fb.get(fb.ref(db, `room/rooms/${code}/meta`));
-    return snap.exists();
-}
-
-// คืน false เมื่อยืนยันได้ว่าไม่มีห้องนี้ (และกำลังพากลับห้องหลัก)
-export async function ensureCurrentRoom(db, fb) {
-    if (!ROOM_ID) return true;
-    try {
-        if (await roomExists(db, fb, ROOM_ID)) {
-            writeRecent([ROOM_ID, ...readRecent().filter(code => code !== ROOM_ID)]);
-            return true;
-        }
-    } catch (error) {
-        console.warn("[TermQ] Room check failed:", error);
-        return true; // ปล่อยให้ listener แสดง error จริง (เช่น rules / เครือข่าย)
-    }
-    writeRecent(readRecent().filter(code => code !== ROOM_ID));
-    window.location.replace(roomUrl(null, ["missing", ROOM_ID]));
-    return false;
-}
-
-async function createRoom() {
-    if (!api) return showRoomError("ยังไม่ได้เชื่อมต่อฐานข้อมูล ลองใหม่อีกครั้ง");
-    const { db, fb, getUserName } = api;
-    const button = $("room-create-btn");
-    button.disabled = true;
-    button.textContent = "กำลังสร้างห้อง...";
-    showRoomError("");
-    try {
-        for (let attempt = 0; attempt < 5; attempt++) {
-            const random = crypto.getRandomValues(new Uint32Array(1))[0];
-            const code = String(100000 + (random % 900000));
-            const result = await fb.runTransaction(fb.ref(db, `room/rooms/${code}/meta`), current => {
-                if (current) return; // เลขซ้ำ สุ่มใหม่
-                return { createdAt: fb.serverTimestamp(), createdBy: getUserName() || "ผู้เข้าชม" };
-            });
-            if (result.committed) return goToRoom(code);
-        }
-        showRoomError("สุ่มเลขห้องไม่สำเร็จ ลองกดอีกครั้ง");
-    } catch (error) {
-        console.warn("[TermQ] Create room failed:", error);
-        showRoomError("สร้างห้องไม่สำเร็จ: " + (error?.message || error));
-    } finally {
-        button.disabled = false;
-        button.textContent = "+ สร้างห้องใหม่";
-    }
-}
-
-async function joinRoom(event) {
-    event.preventDefault();
-    const code = $("room-code-input").value.replace(/\D/g, "");
-    if (!CODE_RE.test(code)) return showRoomError("เลขห้องต้องมี 6 หลัก");
-    if (!api) return showRoomError("ยังไม่ได้เชื่อมต่อฐานข้อมูล ลองใหม่อีกครั้ง");
-    showRoomError("");
-    try {
-        if (!(await roomExists(api.db, api.fb, code))) return showRoomError(`ไม่พบห้อง ${code}`);
-        goToRoom(code);
-    } catch (error) {
-        showRoomError("เข้าห้องไม่สำเร็จ: " + (error?.message || error));
-    }
-}
-
-/* ---------- Members ---------- */
-let presenceRecords = [];
-
-function renderMembers() {
-    if (!api) return;
-    const now = api.getServerNow();
-    const members = new Map();
-    presenceRecords.forEach(record => {
-        const lastSeen = Number(record.lastSeen || 0);
-        if (!record.clientId || now - lastSeen > MEMBER_WINDOW_MS) return;
-        // หนึ่งเครื่องเปิดหลายแท็บ นับเป็นคนเดียว (ใช้ชื่อจากแท็บล่าสุด)
-        const id = String(record.clientId).replace(/_[^_]+_[^_]+$/, "");
-        const previous = members.get(id);
-        if (!previous || lastSeen > previous.lastSeen) {
-            members.set(id, { id, lastSeen, name: String(record.userName || "ผู้เข้าชม") });
-        }
-    });
-    const sorted = [...members.values()].sort((a, b) =>
-        (b.id === api.clientId) - (a.id === api.clientId) || a.name.localeCompare(b.name, "th"));
-
-    $("members-count").textContent = `${sorted.length} คน`;
-    $("members-pill").setAttribute("aria-label", `สมาชิกในห้อง ${sorted.length} คน กดเพื่อดูรายชื่อ`);
-    const list = $("members-list");
-    list.textContent = "";
-    sorted.forEach(member => {
-        const item = document.createElement("li");
-        item.className = "member-row";
-        const name = document.createElement("span");
-        name.className = "member-name";
-        name.textContent = member.name;
-        item.appendChild(name);
-        if (member.id === api.clientId) {
-            const you = document.createElement("span");
-            you.className = "member-you";
-            you.textContent = "คุณ";
-            item.appendChild(you);
-        }
-        list.appendChild(item);
-    });
-    $("members-empty").hidden = sorted.length > 0;
-}
-
-export function connectRooms(options) {
-    api = options;
-    const { db, fb } = options;
-    fb.onValue(fb.ref(db, `${ROOM_ROOT}/presence`), snap => {
-        presenceRecords = Object.values(snap.val() || {});
-        renderMembers();
-    }, error => console.warn("[TermQ] Member list failed:", error));
-    setInterval(() => { if (!document.hidden) renderMembers(); }, 15000);
-}
-
-/* ---------- QR ในโหมดเต็มจอ (TV) ---------- */
-// การ์ดเครื่องเล่นถูก render ใหม่ด้วย innerHTML จึงต้องเติมกลับเมื่อหาย
-function ensureFullscreenQr() {
-    const stage = $("player-stage") || document.querySelector(".player-stage");
-    if (!stage) return;
-    const fullscreen = stage.classList.contains("is-pseudo-fullscreen")
-        || document.fullscreenElement === stage || document.webkitFullscreenElement === stage;
-    const existing = stage.querySelector(".room-fs-qr");
-    if (!fullscreen) {
-        existing?.remove();
-        return;
-    }
-    if (existing) return;
-    const box = document.createElement("div");
-    box.className = "room-fs-qr";
-    const qr = document.createElement("div");
-    qr.className = "room-qr";
-    const label = document.createElement("span");
-    label.textContent = roomLabel(ROOM_ID);
-    box.append(qr, label);
-    drawQr(qr);
-    stage.appendChild(box);
-}
-
-/* ---------- Init ---------- */
-export function initRoomUI() {
-    const bigScreen = isBigScreenDevice();
-    document.documentElement.classList.toggle("shows-room-qr", bigScreen);
-
-    $("room-pill-label").textContent = roomLabel(ROOM_ID);
-    $("room-card-title").textContent = roomLabel(ROOM_ID);
-    $("room-modal-title").textContent = `ตอนนี้อยู่${roomLabel(ROOM_ID)}`;
-    $("room-code-hint").textContent = ROOM_ID ? `เลขห้อง ${ROOM_ID}` : "สแกนเพื่อเข้าห้องหลัก";
-    drawQr($("room-modal-qr"));
-    if (bigScreen) drawQr($("room-card-qr"));
-
-    $("room-pill").addEventListener("click", () => {
-        showRoomError("");
-        $("room-code-input").value = "";
-        renderRecent();
-        showModal("room-modal");
-    });
-    $("room-card").addEventListener("click", () => $("room-pill").click());
-    $("members-pill").addEventListener("click", () => {
-        renderMembers();
-        showModal("members-modal");
-    });
-    document.querySelectorAll(".room-modal").forEach(modal => {
-        modal.addEventListener("click", event => {
-            if (event.target === modal || event.target.closest("[data-close]")) closeModals();
-        });
-    });
-    $("room-create-btn").addEventListener("click", createRoom);
-    $("room-join-form").addEventListener("submit", joinRoom);
-    $("room-copy-btn").addEventListener("click", async () => {
-        const button = $("room-copy-btn");
-        try {
-            await navigator.clipboard.writeText(roomUrl(ROOM_ID));
-            button.textContent = "คัดลอกแล้ว";
-        } catch {
-            window.prompt("คัดลอกลิงก์ห้อง", roomUrl(ROOM_ID));
-        }
-        setTimeout(() => { button.textContent = "คัดลอกลิงก์"; }, 1600);
-    });
-
-    // ขณะเปิดหน้าต่างห้อง ไม่ให้คีย์ลัดเพลง (ข้าม/ซิงก์) ทำงานทะลุด้านหลัง
-    window.addEventListener("keydown", event => {
-        if (!openModal()) return;
-        event.stopPropagation();
-        if (event.key === "Escape") {
-            event.preventDefault();
-            closeModals();
-        }
-    }, true);
-
-    const card = $("now-playing-card");
-    if (bigScreen && card) {
-        new MutationObserver(ensureFullscreenQr)
-            .observe(card, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
-        document.addEventListener("fullscreenchange", ensureFullscreenQr);
-        document.addEventListener("webkitfullscreenchange", ensureFullscreenQr);
-    }
-}
-
-export function missingRoomCode() {
-    const code = params.get("missing");
-    if (!code || !CODE_RE.test(code)) return null;
-    window.history.replaceState(null, "", roomUrl(ROOM_ID));
-    return code;
-}
+// Multi-room governance and lifecycle.
+const CODE_RE=/^\d{6}$/;
+const RECENT_KEY="termq_recent_rooms", MEMBER_WINDOW_MS=35000, ROOM_TTL_MS=30*60*1000;
+const params=new URLSearchParams(window.location.search),requested=params.get("room")||"";
+export const ROOM_ID=CODE_RE.test(requested)?requested:null;
+export const ROOM_ROOT=ROOM_ID?"room/rooms/"+ROOM_ID:"room";
+export const roomStorageKey=key=>ROOM_ID?key+"@"+ROOM_ID:key;
+const $=id=>document.getElementById(id),names=new Map();
+let activeRooms=new Map(),currentMeta=null,presenceRecords=[],api=null,deleting=false,heartbeatTimer=null;
+function label(code,name){if(!code)return"ห้องหลัก";const n=String(name||names.get(code)||"").trim();return n?"ห้อง "+n:"ห้อง "+code;}
+function url(code,extra){const u=new URL(location.href);u.search="";u.hash="";if(code)u.searchParams.set("room",code);if(extra)u.searchParams.set(extra[0],extra[1]);return u.toString();}
+function go(code){if((code||null)===ROOM_ID){closeModal();return;}location.assign(url(code));}
+function recent(){try{const x=JSON.parse(localStorage.getItem(RECENT_KEY)||"[]");return Array.isArray(x)?x.map(v=>typeof v==="string"?{code:v,name:""}:{code:String(v?.code||""),name:String(v?.name||"")}).filter(v=>CODE_RE.test(v.code)):[];}catch{return[];}}
+function saveRecent(list){const seen=new Set(),out=[];for(const v of list){const x=typeof v==="string"?{code:v,name:""}:v;if(!CODE_RE.test(x?.code||"")||seen.has(x.code))continue;seen.add(x.code);out.push({code:x.code,name:String(x.name||names.get(x.code)||"")});if(out.length===8)break;}try{localStorage.setItem(RECENT_KEY,JSON.stringify(out));}catch{}}
+function remember(code,name){if(!code)return;if(name)names.set(code,name);saveRecent([{code,name:name||names.get(code)||""},...recent().filter(x=>x.code!==code)]);}
+function qr(el){if(!el)return;if(typeof window.qrcode!=="function"){el.textContent="สร้าง QR ไม่สำเร็จ";return;}const q=window.qrcode(0,"M");q.addData(url(ROOM_ID));q.make();el.innerHTML=q.createSvgTag({cellSize:4,margin:8,scalable:true});}
+function bigScreen(){const ua=navigator.userAgent||"",r=document.documentElement;if(r.classList.contains("is-smart-tv")||r.classList.contains("is-ipad"))return true;if(/iPhone|iPod|Mobi/i.test(ua))return false;if(/Android/i.test(ua))return true;return Boolean(matchMedia("(hover: hover) and (pointer: fine)").matches);}
+let lastFocus=null;const openModal=()=>document.querySelector(".room-modal.open");
+function showModal(id){closeModal();lastFocus=document.activeElement;const m=$(id);if(!m)return;m.classList.add("open");setTimeout(()=>m.querySelector("[data-autofocus]")?.focus(),60);}
+function closeModal(){const m=openModal();if(!m)return;m.classList.remove("open");lastFocus?.focus?.({preventScroll:true});}
+function roomError(msg){const e=$("room-error");if(e){e.textContent=msg;e.hidden=!msg;}}
+function existingRoom(code,name){roomError('คุณมีห้อง "'+(name||code)+'" (เลข '+code+') อยู่แล้ว (จำกัดคนละ 1 ห้อง กรุณาลบห้องเดิมก่อน)');const b=$("room-existing-open-btn");if(b){b.hidden=false;b.onclick=()=>go(code);}}
+function updateLabels(name){const t=label(ROOM_ID,name);if($("room-pill-label"))$("room-pill-label").textContent=t;if($("room-card-title"))$("room-card-title").textContent=t;if($("room-modal-title"))$("room-modal-title").textContent="ตอนนี้อยู่"+t;if($("room-pill"))$("room-pill").setAttribute("aria-label",t+" สลับห้อง");}
+function ownerControls(meta){const b=$("room-delete-btn");if(b)b.hidden=!(ROOM_ID&&api&&meta?.ownerClientId===api.clientId);const i=$("room-name-input");if(i&&!i.value&&meta?.name)i.value=meta.name;}
+function activeCount(raw,now){return Object.values(raw||{}).filter(r=>{const t=Number(r?.lastSeen||0);return t>0&&now-t<=MEMBER_WINDOW_MS;}).length;}
+function renderRecent(){const el=$("room-switch-list");if(!el)return;el.textContent="";const items=[{code:null,name:""}],seen=new Set([""]),now=api?.getServerNow?.()||Date.now();for(const[k,r]of activeRooms)if(activeCount(r?.presence,now)>0&&!seen.has(k)){items.push({code:k,name:r?.meta?.name||""});seen.add(k);}for(const x of recent())if(!seen.has(x.code)){items.push(x);seen.add(x.code);}if(ROOM_ID&&!seen.has(ROOM_ID))items.push({code:ROOM_ID,name:currentMeta?.name||""});for(const x of items){const b=document.createElement("button"),cur=x.code===ROOM_ID;b.type="button";b.className="btn btn-soft room-switch-btn";b.textContent=cur?label(x.code,x.name)+" (อยู่ตอนนี้)":label(x.code,x.name);if(cur)b.setAttribute("aria-current","true");b.addEventListener("click",()=>go(x.code));el.appendChild(b);}}
+async function removeOwner(db,fb,owner,code){if(!owner)return;const r=fb.ref(db,"room/roomOwners/"+owner),s=await fb.get(r);if(s.val()===code)await fb.remove(r);}
+export async function cleanupExpiredRooms(db,fb,now=Date.now()){const s=await fb.get(fb.ref(db,"room/rooms")),rooms=s.val()||{},expired=[];for(const[k,r]of Object.entries(rooms)){if(!CODE_RE.test(k))continue;const m=r?.meta||{},active=activeCount(r?.presence,now),last=Number(m.lastActiveAt||m.createdAt||0);if(active===0&&last>0&&now-last>=ROOM_TTL_MS)expired.push({code:k,owner:m.ownerClientId||""});}await Promise.all(expired.map(async x=>{await fb.remove(fb.ref(db,"room/rooms/"+x.code));await removeOwner(db,fb,x.owner,x.code);names.delete(x.code);}));if(expired.length){const gone=new Set(expired.map(x=>x.code));saveRecent(recent().filter(x=>!gone.has(x.code)));}return expired.length;}
+export async function ensureCurrentRoom(db,fb){if(!ROOM_ID)return true;try{const s=await fb.get(fb.ref(db,"room/rooms/"+ROOM_ID+"/meta"));if(s.exists()){currentMeta=s.val()||{};if(currentMeta.name)names.set(ROOM_ID,currentMeta.name);remember(ROOM_ID,currentMeta.name);return true;}}catch(e){console.warn("[TermQ] Room check failed:",e);return true;}saveRecent(recent().filter(x=>x.code!==ROOM_ID));location.replace(url(null,["missing",ROOM_ID]));return false;}
+async function createRoom(){if(!api)return roomError("ยังไม่ได้เชื่อมต่อฐานข้อมูล ลองใหม่อีกครั้ง");const{db,fb,clientId,getUserName}=api,b=$("room-create-btn");b.disabled=true;b.textContent="กำลังสร้างห้อง...";roomError("");if($("room-existing-open-btn"))$("room-existing-open-btn").hidden=true;let reserved="";try{await cleanupExpiredRooms(db,fb,api.getServerNow());const ownerRef=fb.ref(db,"room/roomOwners/"+clientId),snap=await fb.get(ownerRef);let owned=snap.val();if(owned&&CODE_RE.test(String(owned))){const old=await fb.get(fb.ref(db,"room/rooms/"+owned+"/meta"));if(old.exists()){existingRoom(String(owned),old.val()?.name||"");return;}await fb.remove(ownerRef);}for(let i=0;i<5;i++){const n=crypto.getRandomValues(new Uint32Array(1))[0],code=String(100000+n%900000),reserve=await fb.runTransaction(ownerRef,v=>v?undefined:code);if(!reserve.committed){owned=reserve.snapshot?.val();if(owned&&CODE_RE.test(String(owned))){const old=await fb.get(fb.ref(db,"room/rooms/"+owned+"/meta"));if(old.exists()){existingRoom(String(owned),old.val()?.name||"");return;}}continue;}reserved=code;const name=String($("room-name-input")?.value||"").trim().slice(0,24),mr=fb.ref(db,"room/rooms/"+code+"/meta"),result=await fb.runTransaction(mr,v=>{if(v)return;const ts=fb.serverTimestamp();return{name,createdAt:ts,lastActiveAt:ts,createdBy:getUserName()||"ผู้เข้าชม",ownerClientId:clientId};});if(result.committed){remember(code,name);return go(code);}await removeOwner(db,fb,clientId,code);reserved="";}roomError("สุ่มเลขห้องไม่สำเร็จ ลองกดอีกครั้ง");}catch(e){console.warn("[TermQ] Create room failed:",e);roomError("สร้างห้องไม่สำเร็จ: "+(e?.message||e));if(reserved)await removeOwner(db,fb,clientId,reserved).catch(()=>{});}finally{b.disabled=false;b.textContent="+ สร้างห้องใหม่";}}
+async function joinRoom(e){e.preventDefault();const code=$("room-code-input").value.replace(/\D/g,"");if(!CODE_RE.test(code))return roomError("เลขห้องต้องมี 6 หลัก");if(!api)return roomError("ยังไม่ได้เชื่อมต่อฐานข้อมูล ลองใหม่อีกครั้ง");roomError("");try{await cleanupExpiredRooms(api.db,api.fb,api.getServerNow());const s=await api.fb.get(api.fb.ref(api.db,"room/rooms/"+code+"/meta"));if(!s.exists())return roomError("ไม่พบห้อง "+code);remember(code,s.val()?.name||"");go(code);}catch(e){roomError("เข้าห้องไม่สำเร็จ: "+(e?.message||e));}}
+function deletedNotice(){if(deleting)return;const b=$("system-banner");if(b){b.textContent="ห้องนี้ถูกลบแล้ว";b.hidden=false;}else alert("ห้องนี้ถูกลบแล้ว");saveRecent(recent().filter(x=>x.code!==ROOM_ID));setTimeout(()=>location.replace(url(null)),900);}
+async function deleteRoom(){if(!ROOM_ID||!api||currentMeta?.ownerClientId!==api.clientId)return;if(!confirm("ยืนยันลบ"+label(ROOM_ID,currentMeta.name)+" หรือไม่? สมาชิกทุกคนจะถูกนำกลับห้องหลัก"))return;deleting=true;try{await api.fb.remove(api.fb.ref(api.db,"room/rooms/"+ROOM_ID));await removeOwner(api.db,api.fb,api.clientId,ROOM_ID);for(let i=localStorage.length-1;i>=0;i--){const k=localStorage.key(i);if(k&&k.endsWith("@"+ROOM_ID))localStorage.removeItem(k);}saveRecent(recent().filter(x=>x.code!==ROOM_ID));location.replace(url(null));}catch(e){deleting=false;roomError("ลบห้องไม่สำเร็จ: "+(e?.message||e));}}
+function updateMeta(m){currentMeta=m||null;if(!m){ownerControls(null);deletedNotice();return;}const n=String(m.name||"");if(n)names.set(ROOM_ID,n);remember(ROOM_ID,n);updateLabels(n);ownerControls(m);}
+function renderMembers(){if(!api)return;const now=api.getServerNow(),members=new Map();presenceRecords.forEach(r=>{const t=Number(r.lastSeen||0);if(!r.clientId||now-t>MEMBER_WINDOW_MS)return;const id=String(r.clientId).replace(/_[^_]+_[^_]+$/,""),old=members.get(id);if(!old||t>old.lastSeen)members.set(id,{id,lastSeen:t,name:String(r.userName||"ผู้เข้าชม")});});const sorted=[...members.values()].sort((a,b)=>(b.id===api.clientId)-(a.id===api.clientId)||a.name.localeCompare(b.name,"th"));if($("members-count"))$("members-count").textContent=String(sorted.length);if($("members-pill"))$("members-pill").setAttribute("aria-label","สมาชิกในห้อง "+sorted.length+" คน กดเพื่อดูรายชื่อ");const list=$("members-list");if(!list)return;list.textContent="";for(const m of sorted){const li=document.createElement("li"),n=document.createElement("span");li.className="member-row";n.className="member-name";n.textContent=m.name;li.appendChild(n);if(m.id===api.clientId){const y=document.createElement("span");y.className="member-you";y.textContent="คุณ";li.appendChild(y);}list.appendChild(li);}if($("members-empty"))$("members-empty").hidden=sorted.length>0;}
+function refreshRooms(raw){activeRooms=new Map();for(const[k,v]of Object.entries(raw||{}))if(CODE_RE.test(k))activeRooms.set(k,v||{});if(openModal()?.id==="room-modal")renderRecent();}
+function heartbeat(){if(!ROOM_ID||!api||activeCount(Object.fromEntries(presenceRecords.map((r,i)=>[String(i),r])),api.getServerNow())===0)return;api.fb.update(api.fb.ref(api.db,"room/rooms/"+ROOM_ID+"/meta"),{lastActiveAt:api.fb.serverTimestamp()}).catch(e=>console.warn("[TermQ] Room heartbeat failed:",e));}
+export function connectRooms(o){api=o;const{db,fb}=o;fb.onValue(fb.ref(db,"room/rooms"),s=>refreshRooms(s.val()||{}),e=>console.warn("[TermQ] Room directory failed:",e));fb.onValue(fb.ref(db,ROOM_ROOT+"/presence"),s=>{presenceRecords=Object.values(s.val()||{});renderMembers();if(ROOM_ID)heartbeat();},e=>console.warn("[TermQ] Member list failed:",e));if(ROOM_ID){fb.onValue(fb.ref(db,"room/rooms/"+ROOM_ID+"/meta"),s=>{if(!s.exists()){deletedNotice();return;}updateMeta(s.val()||{});},e=>console.warn("[TermQ] Room metadata listener failed:",e));if(heartbeatTimer)clearInterval(heartbeatTimer);heartbeatTimer=setInterval(heartbeat,60000);}setInterval(()=>{if(!document.hidden)renderMembers();},15000);}
+function switchTargets(){const out=[{code:null,name:""}],seen=new Set([""]),now=api?.getServerNow?.()||Date.now();for(const[k,r]of activeRooms)if(activeCount(r?.presence,now)>0&&!seen.has(k)){out.push({code:k,name:r?.meta?.name||""});seen.add(k);}for(const x of recent())if(!seen.has(x.code)){out.push(x);seen.add(x.code);}if(ROOM_ID&&!seen.has(ROOM_ID))out.push({code:ROOM_ID,name:currentMeta?.name||""});return out;}
+function cycle(dir){const list=switchTargets(),i=Math.max(0,list.findIndex(x=>x.code===ROOM_ID)),target=list[(i+dir+list.length)%list.length];if(!target||target.code===ROOM_ID)return;const p=$("room-pill");p?.classList.remove("room-swipe-next","room-swipe-prev");p?.classList.add(dir>0?"room-swipe-next":"room-swipe-prev");setTimeout(()=>p?.classList.remove("room-swipe-next","room-swipe-prev"),220);go(target.code);}
+function gestures(p){let start=null,suppress=false,wheel=null;p.addEventListener("pointerdown",e=>{if(e.button!==undefined&&e.button!==0)return;start={x:e.clientX,y:e.clientY,id:e.pointerId};});p.addEventListener("pointerup",e=>{if(!start||start.id!==e.pointerId)return;const dx=e.clientX-start.x,dy=e.clientY-start.y;start=null;if(Math.abs(dx)>36&&Math.abs(dx)>Math.abs(dy)*1.2){suppress=true;setTimeout(()=>suppress=false,350);cycle(dx<0?1:-1);}});p.addEventListener("pointercancel",()=>start=null);p.addEventListener("wheel",e=>{if(Math.abs(e.deltaY)<24&&Math.abs(e.deltaX)<24)return;e.preventDefault();if(wheel)return;wheel=setTimeout(()=>wheel=null,280);cycle(e.deltaY>0||e.deltaX>0?1:-1);},{passive:false});p.addEventListener("click",e=>{if(suppress){e.preventDefault();e.stopImmediatePropagation();return;}roomError("");if($("room-existing-open-btn"))$("room-existing-open-btn").hidden=true;$("room-code-input").value="";renderRecent();if(api)cleanupExpiredRooms(api.db,api.fb,api.getServerNow()).then(renderRecent).catch(e=>console.warn("[TermQ] Modal cleanup failed:",e));showModal("room-modal");});}
+function fullscreenQr(){const stage=$("player-stage")||document.querySelector(".player-stage");if(!stage)return;const full=stage.classList.contains("is-pseudo-fullscreen")||document.fullscreenElement===stage||document.webkitFullscreenElement===stage,old=stage.querySelector(".room-fs-qr");if(!full){old?.remove();return;}if(old)return;const box=document.createElement("div"),q=document.createElement("div"),txt=document.createElement("span");box.className="room-fs-qr";q.className="room-qr";txt.textContent=label(ROOM_ID,currentMeta?.name);box.append(q,txt);qr(q);stage.appendChild(box);}
+export function initRoomUI(){const big=bigScreen();document.documentElement.classList.toggle("shows-room-qr",big);updateLabels(currentMeta?.name||"");$("room-code-hint").textContent=ROOM_ID?"เลขห้อง "+ROOM_ID:"สแกนเพื่อเข้าห้องหลัก";qr($("room-modal-qr"));if(big)qr($("room-card-qr"));const p=$("room-pill");if(p)gestures(p);$("room-card")?.addEventListener("click",()=>p?.click());$("members-pill")?.addEventListener("click",()=>{renderMembers();showModal("members-modal");});document.querySelectorAll(".room-modal").forEach(m=>m.addEventListener("click",e=>{if(e.target===m||e.target.closest("[data-close]"))closeModal();}));$("room-create-btn")?.addEventListener("click",createRoom);$("room-delete-btn")?.addEventListener("click",deleteRoom);$("room-join-form")?.addEventListener("submit",joinRoom);$("room-copy-btn")?.addEventListener("click",async()=>{const b=$("room-copy-btn");try{await navigator.clipboard.writeText(url(ROOM_ID));b.textContent="คัดลอกแล้ว";}catch{window.prompt("คัดลอกลิงก์ห้อง",url(ROOM_ID));}setTimeout(()=>b.textContent="คัดลอกลิงก์",1600);});window.addEventListener("keydown",e=>{if(!openModal())return;e.stopPropagation();if(e.key==="Escape"){e.preventDefault();closeModal();}},true);const card=$("now-playing-card");if(big&&card){new MutationObserver(fullscreenQr).observe(card,{childList:true,subtree:true,attributes:true,attributeFilter:["class"]});document.addEventListener("fullscreenchange",fullscreenQr);document.addEventListener("webkitfullscreenchange",fullscreenQr);}}
+export function missingRoomCode(){const code=params.get("missing");if(!code||!CODE_RE.test(code))return null;history.replaceState(null,"",url(ROOM_ID));return code;}
