@@ -1394,7 +1394,16 @@ button.status-pill:active { transform: scale(0.97); }
     border-radius: var(--radius-pill);
     background-color: var(--surface-input);
     box-shadow: var(--glass-rim-soft);
-    transition: padding 260ms var(--ease-smooth), background-color var(--dur-fast) ease;
+    flex: 0 1 auto;
+    transition: padding 240ms var(--ease-smooth), gap 240ms var(--ease-smooth), background-color var(--dur-fast) ease;
+}
+.volume-control-pill .volume-slider {
+    transition: width 240ms var(--ease-smooth), max-width 240ms var(--ease-smooth), opacity 180ms ease;
+}
+.volume-control-pill .volume-pct {
+    overflow: hidden;
+    white-space: nowrap;
+    transition: max-width 240ms var(--ease-smooth), min-width 240ms var(--ease-smooth), opacity 180ms ease;
 }
 .volume-control-pill.is-muted { padding-right: 5px; gap: 0; }
 
@@ -1432,10 +1441,21 @@ button.status-pill:active { transform: scale(0.97); }
     font-variant-numeric: tabular-nums;
 }
 
-/* Muted → slider + % disappear (behaviour preserved) */
-.volume-control-pill.is-muted .volume-slider,
+/* Muted → smoothly collapse slider + percentage */
+.volume-control-pill.is-muted .volume-slider {
+    width: 0 !important;
+    min-width: 0 !important;
+    max-width: 0 !important;
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+}
 .volume-control-pill.is-muted .volume-pct {
-    display: none !important;
+    min-width: 0 !important;
+    max-width: 0 !important;
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
 }
 
 /* Sync indicator */
@@ -2932,34 +2952,37 @@ button.status-pill:active { transform: scale(0.97); }
     outline: none;
 }
 
-/* Mobile: shift left & keep volume slider + quality + fullscreen + vote-skip on one single row */
+/* Mobile: keep all controls locked right on one single row without jumping or over-stretching */
 @media (max-width: 768px) {
-    .np-actions-right:has(.volume-control-pill:not(.is-muted)) {
+    .np-actions-right {
         flex-wrap: nowrap !important;
-        justify-content: flex-start;
-        margin-left: 0;
+        justify-content: flex-end !important;
         gap: 5px;
     }
-    .np-actions-right .volume-control-pill:not(.is-muted) {
-        flex: 1 1 auto;
-        min-width: 0;
-        padding: 0 7px 0 4px;
-        gap: 4px;
-    }
-    .np-actions-right .volume-control-pill:not(.is-muted) .volume-slider {
-        flex: 1 1 48px;
-        width: 48px;
+    .np-actions-right .volume-control-pill {
+        flex: 0 1 auto;
         min-width: 36px;
-        max-width: 82px;
+        padding: 0 8px 0 4px;
+        gap: 5px;
     }
-    .np-actions-right .volume-control-pill:not(.is-muted) .volume-pct {
+    .np-actions-right .volume-control-pill.is-muted {
+        padding: 0 4px;
+        gap: 0;
+    }
+    .np-actions-right .volume-control-pill .volume-slider {
+        width: 64px;
+        max-width: 64px;
+        min-width: 0;
+    }
+    .np-actions-right .volume-control-pill .volume-pct {
         min-width: 26px;
+        max-width: 34px;
         font-size: 10.5px;
     }
-    .np-actions-right:has(.volume-control-pill:not(.is-muted)) #quality-select,
-    .np-actions-right:has(.volume-control-pill:not(.is-muted)) #fullscreen-btn,
-    .np-actions-right:has(.volume-control-pill:not(.is-muted)) #owner-skip-btn,
-    .np-actions-right:has(.volume-control-pill:not(.is-muted)) .skip-btn {
+    .np-actions-right #quality-select,
+    .np-actions-right #fullscreen-btn,
+    .np-actions-right #owner-skip-btn,
+    .np-actions-right .skip-btn {
         flex-shrink: 0;
     }
     .np-actions-right #owner-skip-btn.has-vote-count,
