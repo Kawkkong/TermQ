@@ -2,7 +2,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         import {
             getDatabase, ref, set, update, get, push, remove, onValue, onDisconnect, runTransaction, query, limitToLast, serverTimestamp
         } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
-        import { ROOM_ID, ROOM_ROOT, roomStorageKey, initRoomUI, ensureCurrentRoom, cleanupExpiredRooms, connectRooms, missingRoomCode } from "./rooms.js?v=2";
+        import { ROOM_ID, ROOM_ROOT, roomStorageKey, initRoomUI, ensureCurrentRoom, cleanupExpiredRooms, connectRooms, missingRoomCode } from "./rooms.js?v=3";
 
         const MAX_QUOTA = 10;
         const BONUS_QUOTA = 5;
@@ -138,6 +138,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
 
         const state = {
             currentUser: safeGetStorage("termq_nickname"),
+            userAvatar: safeGetStorage("termq_user_avatar") || "",
             users: {},
             nowPlaying: null,
             queue: [],
@@ -844,6 +845,15 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             setTimeout(() => elUserNameInput.focus(), 60);
         }
         function closeNameModal() { elNameModal.classList.remove("open"); }
+        function drawUserAvatarPreview(){const preview=document.getElementById("user-avatar-preview"),removeButton=document.getElementById("user-avatar-remove-btn");if(!preview)return;preview.replaceChildren();if(state.userAvatar){const img=document.createElement("img");img.alt="รูปโปรไฟล์";img.src=state.userAvatar;preview.appendChild(img);}else preview.textContent=(state.currentUser||"?").trim().slice(0,1).toUpperCase();if(removeButton)removeButton.hidden=!state.userAvatar;}
+        async function compressUserAvatar(file){if(!file||!file.type?.startsWith("image/"))throw new Error("กรุณาเลือกไฟล์รูปภาพ");const image=await new Promise((resolve,reject)=>{const objectUrl=URL.createObjectURL(file),img=new Image();img.onload=()=>{URL.revokeObjectURL(objectUrl);resolve(img);};img.onerror=()=>{URL.revokeObjectURL(objectUrl);reject(new Error("เปิดรูปภาพไม่สำเร็จ"));};img.src=objectUrl;});const side=Math.min(image.naturalWidth,image.naturalHeight),canvas=document.createElement("canvas");canvas.width=canvas.height=96;canvas.getContext("2d").drawImage(image,(image.naturalWidth-side)/2,(image.naturalHeight-side)/2,side,side,0,0,96,96);let quality=.75,data=canvas.toDataURL("image/jpeg",quality);while(data.length>15*1024&&quality>.3){quality=Math.max(.3,quality-.08);data=canvas.toDataURL("image/jpeg",quality);}if(data.length>15*1024)throw new Error("ไฟล์รูปยังมีขนาดเกิน 15 KB");return data;}
+        async function syncUserAvatarToFirebase(extra={}){state.queue.forEach(track=>{if(track.addedById===termqClientId)track.addedByAvatar=state.userAvatar||"";});if(db){const updates={};updates[ROOM_ROOT+"/presence/"+termqPresenceId+"/avatar"]=state.userAvatar||"";if(extra.userName)updates[ROOM_ROOT+"/presence/"+termqPresenceId+"/userName"]=extra.userName;state.queue.filter(track=>track.addedById===termqClientId&&track.key).forEach(track=>{updates[ROOM_ROOT+"/queue/"+track.key+"/addedByAvatar"]=state.userAvatar||"";});try{await update(ref(db),updates);}catch(error){console.warn("[TermQ] Avatar sync failed:",error);}}renderQueue();}
+        const userAvatarInput=document.getElementById("user-avatar-input");
+        document.getElementById("user-avatar-pick-btn")?.addEventListener("click",()=>userAvatarInput?.click());
+        userAvatarInput?.addEventListener("change",async event=>{try{if(event.target.files?.[0]){state.userAvatar=await compressUserAvatar(event.target.files[0]);safeSetStorage("termq_user_avatar",state.userAvatar);drawUserAvatarPreview();await syncUserAvatarToFirebase();}}catch(error){elNameError.textContent=error.message||"เลือกรูปไม่สำเร็จ";elNameError.hidden=false;}finally{event.target.value="";}});
+        document.getElementById("user-avatar-remove-btn")?.addEventListener("click",async()=>{state.userAvatar="";safeSetStorage("termq_user_avatar","");drawUserAvatarPreview();await syncUserAvatarToFirebase();});
+        drawUserAvatarPreview();
+
 
         elUserNamePill.addEventListener("click", () => openNameModal(Boolean(state.currentUser)));
         elCancelNameBtn.addEventListener("click", closeNameModal);
@@ -859,6 +869,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             audioUnlocked = true;
             state.currentUser = name;
             safeSetStorage("termq_nickname", name);
+            drawUserAvatarPreview();
+            syncUserAvatarToFirebase({userName:name});
             closeNameModal();
             const normalizedName = name.normalize("NFC").trim().toLocaleLowerCase();
             const isPimName = normalizedName === "pim" || normalizedName === "พิม";
@@ -2388,106 +2400,30 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         });
 
         function renderChat() {
-            const previousScrollTop = elChatMessages.scrollTop;
-            const wasNearBottom =
-                elChatMessages.scrollHeight - previousScrollTop - elChatMessages.clientHeight < 90;
-            // Reuse existing message nodes so images that have already decoded
-            // remain alive when Firebase publishes another chat snapshot.
-            const existingChatNodes = new Map(
-                Array.from(elChatMessages.querySelectorAll(".chat-msg[data-chat-key]"))
-                    .map((node) => [node.dataset.chatKey, node])
-            );
-            const previousChatKeys = new Set(existingChatNodes.keys());
-            const addedMessageCount = state.chatMessages.reduce((count, msg) => {
-                const key = String(msg.key || (String(msg.ts || "") + "_" + String(msg.user || "")));
-                return count + (previousChatKeys.has(key) ? 0 : 1);
-            }, 0);
-
-            if (!state.chatMessages.length) {
-                elChatMessages.innerHTML = `<div class="chat-empty">ยังไม่มีข้อความของวันนี้ — ทักทายหรือส่งรูป/วิดีโอให้เพื่อนในห้องได้เลย!</div>`;
-                updateChatUnreadIndicator();
-                return;
-            }
-
-            const frag = document.createDocumentFragment();
-            state.chatMessages.forEach((msg) => {
-                const messageKey = String(msg.key || (String(msg.ts || "") + "_" + String(msg.user || "")));
-                const existingNode = existingChatNodes.get(messageKey);
-                if (existingNode) {
-                    // Moving the existing node preserves the decoded image and its load state.
-                    frag.appendChild(existingNode);
-                    return;
-                }
-
-                const isMine = msg.senderId ? (msg.senderId === termqClientId) : Boolean(state.currentUser && msg.user === state.currentUser);
-                const wrap = document.createElement("div");
-                wrap.dataset.chatKey = messageKey;
-                wrap.className = "chat-msg" + (isMine ? " mine" : "");
-                if (hasRenderedChatOnce && !previousChatKeys.has(messageKey)) {
-                    wrap.classList.add("chat-msg-enter");
-                }
-
-                const metaHtml = `
-          <div class="chat-meta">
-            <span class="chat-sender">${escapeHtml(msg.user || "ผู้ร่วมห้อง")}</span>
-            <span class="chat-time">${formatClockTime(msg.ts)}</span>
-          </div>
-        `;
-
-                const bubble = document.createElement("div");
-                bubble.className = "chat-bubble";
-
-                if (msg.mediaType === "image" && msg.mediaData) {
-                    const img = document.createElement("img");
-                    img.className = "chat-media-img";
-                    img.src = msg.mediaData;
-                    img.alt = "รูปภาพในแชท";
-                    img.loading = "eager";
-                    img.decoding = "async";
-                    img.fetchPriority = "low";
-                    img.addEventListener("click", () => {
-                        elLightboxImg.src = msg.mediaData;
-                        elLightbox.hidden = false;
-                    });
-                    bubble.appendChild(img);
-                } else if (msg.mediaType === "video" && msg.mediaData) {
-                    const vid = document.createElement("video");
-                    vid.className = "chat-media-video";
-                    vid.src = msg.mediaData;
-                    vid.controls = true;
-                    vid.playsInline = true;
-                    vid.preload = "metadata";
-                    bubble.appendChild(vid);
-                }
-
-                if (msg.text) {
-                    const p = document.createElement("p");
-                    p.className = "chat-text";
-                    p.textContent = msg.text;
-                    bubble.appendChild(p);
-                }
-
-                wrap.innerHTML = metaHtml;
-                wrap.appendChild(bubble);
-                frag.appendChild(wrap);
+            const previousScrollTop=elChatMessages.scrollTop,wasNearBottom=elChatMessages.scrollHeight-previousScrollTop-elChatMessages.clientHeight<90;
+            const existing=new Map(Array.from(elChatMessages.querySelectorAll(".chat-msg[data-chat-key]")).map(node=>[node.dataset.chatKey,node]));
+            const previousKeys=new Set(existing.keys()),wanted=new Set(state.chatMessages.map(msg=>String(msg.key||(String(msg.ts||"")+"_"+String(msg.user||"")))));
+            const added=state.chatMessages.reduce((n,msg)=>n+(previousKeys.has(String(msg.key||(String(msg.ts||"")+"_"+String(msg.user||""))))?0:1),0);
+            existing.forEach((node,key)=>{if(!wanted.has(key))node.remove();});
+            const empty=elChatMessages.querySelector(".chat-empty");
+            if(!state.chatMessages.length){if(!empty){elChatMessages.querySelectorAll(".chat-msg").forEach(node=>node.remove());const placeholder=document.createElement("div");placeholder.className="chat-empty";placeholder.textContent="ยังไม่มีข้อความของวันนี้ — ทักทายหรือส่งรูป/วิดีโอให้เพื่อนในห้องได้เลย!";elChatMessages.appendChild(placeholder);}updateChatUnreadIndicator();return;}
+            empty?.remove();
+            const frag=document.createDocumentFragment();
+            state.chatMessages.forEach(msg=>{
+                const key=String(msg.key||(String(msg.ts||"")+"_"+String(msg.user||"")));if(existing.has(key))return;
+                const mine=msg.senderId?msg.senderId===termqClientId:Boolean(state.currentUser&&msg.user===state.currentUser),wrap=document.createElement("div");
+                wrap.dataset.chatKey=key;wrap.className="chat-msg"+(mine?" mine":"");if(hasRenderedChatOnce)wrap.classList.add("chat-msg-enter");
+                const meta=document.createElement("div");meta.className="chat-meta";const sender=document.createElement("span");sender.className="chat-sender";sender.textContent=msg.user||"ผู้ร่วมห้อง";const time=document.createElement("span");time.className="chat-time";time.textContent=formatClockTime(msg.ts);meta.append(sender,time);
+                const bubble=document.createElement("div");bubble.className="chat-bubble";
+                if(msg.mediaType==="image"&&msg.mediaData){const img=document.createElement("img");img.className="chat-media-img";img.src=msg.mediaData;img.alt="รูปภาพในแชท";img.loading="eager";img.decoding="async";img.fetchPriority="low";img.addEventListener("click",()=>{elLightboxImg.src=msg.mediaData;elLightbox.hidden=false;});bubble.appendChild(img);}
+                else if(msg.mediaType==="video"&&msg.mediaData){const vid=document.createElement("video");vid.className="chat-media-video";vid.src=msg.mediaData;vid.controls=true;vid.playsInline=true;vid.preload="metadata";bubble.appendChild(vid);}
+                if(msg.text){const p=document.createElement("p");p.className="chat-text";p.textContent=msg.text;bubble.appendChild(p);}
+                wrap.append(meta,bubble);frag.appendChild(wrap);
             });
-            // Reconcile the list in one DOM operation; existing message/image nodes survive.
-            elChatMessages.replaceChildren(frag);
-
-            if (!hasRenderedChatOnce || wasNearBottom) {
-                unreadChatCount = 0;
-            } else if (addedMessageCount > 0) {
-                unreadChatCount += addedMessageCount;
-            }
-            const firstChatRender = !hasRenderedChatOnce;
-            hasRenderedChatOnce = true;
-            updateChatUnreadIndicator();
-            if (wasNearBottom || !previousChatKeys.size) {
-                elChatMessages.scrollTop = elChatMessages.scrollHeight;
-                if (firstChatRender) requestAnimationFrame(() => { elChatMessages.scrollTop = elChatMessages.scrollHeight; });
-            } else {
-                elChatMessages.scrollTop = previousScrollTop;
-            }
+            if(frag.childNodes.length)elChatMessages.appendChild(frag);
+            if(!hasRenderedChatOnce||wasNearBottom)unreadChatCount=0;else if(added>0)unreadChatCount+=added;
+            hasRenderedChatOnce=true;updateChatUnreadIndicator();
+            if(wasNearBottom||!previousKeys.size)requestAnimationFrame(()=>{elChatMessages.scrollTop=elChatMessages.scrollHeight;});else elChatMessages.scrollTop=previousScrollTop;
         }
 
         elChatMediaBtn.addEventListener("click", () => {
@@ -2799,12 +2735,16 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
         }
 
         // Local + Firebase Shared Search Cache
+        let localSearchCacheMemo = null;
         function readAllLocalCacheMap() {
+            if (localSearchCacheMemo !== null) return localSearchCacheMemo;
             try {
                 const raw = safeGetStorage(LOCAL_CACHE_KEY);
-                return raw ? JSON.parse(raw) : {};
+                localSearchCacheMemo = raw ? JSON.parse(raw) : {};
+                return localSearchCacheMemo;
             } catch {
-                return {};
+                localSearchCacheMemo = {};
+                return localSearchCacheMemo;
             }
         }
 
@@ -2825,36 +2765,28 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                     keys.sort((a, b) => (map[a].ts || 0) - (map[b].ts || 0));
                     keys.slice(0, keys.length - 80).forEach((k) => delete map[k]);
                 }
+                localSearchCacheMemo = map;
                 safeSetStorage(LOCAL_CACHE_KEY, JSON.stringify(map));
             } catch { }
         }
 
-        function searchLocalSuggestions(q = "") {
-            const rawQuery = String(q || '').trim();
-            const historyMap = getRoomHistoryMap();
-            const seen = new Set();
-            const matches = [];
-            const addIfMatch = (item) => {
-                if (!item || !item.videoId || seen.has(item.videoId)) return;
-                if (SHORT_TITLE_RE.test(item.title || "")) return;
-                if (typeof item.durationSec === "number" && item.durationSec > 0 && item.durationSec < MIN_SEARCH_DURATION_SEC) return;
-                const score = rawQuery ? scoreLocalMusicMatch(item, rawQuery, historyMap) : 0;
-                if (rawQuery && score <= 0) return;
+        function searchLocalSuggestions(q = "", { livePreview = true } = {}) {
+            const rawQuery=String(q||"").trim(), normalizedQuery=normalizeSearchText(rawQuery), compactQuery=compactSearchText(rawQuery), tokens=tokenizeSearchText(rawQuery), historyMap=getRoomHistoryMap(), seen=new Set(), fastMatches=[], fuzzyCandidates=[];
+            const addCandidate=item=>{
+                if(!item?.videoId||seen.has(item.videoId)||SHORT_TITLE_RE.test(item.title||""))return;
+                if(typeof item.durationSec==="number"&&item.durationSec>0&&item.durationSec<MIN_SEARCH_DURATION_SEC)return;
                 seen.add(item.videoId);
-                matches.push({ videoId: item.videoId, title: item.title, channel: item.channel, durationSec: item.durationSec, viewCount: item.viewCount || 0, score });
+                const normalizedHay=normalizeSearchText([item.title,item.channel,item.artist].join(" ")),compactHay=compactSearchText(normalizedHay);
+                const fastHit=!rawQuery||compactHay.includes(compactQuery)||tokens.every(token=>normalizedHay.includes(token)||compactHay.includes(compactSearchText(token)));
+                const candidate={videoId:item.videoId,title:item.title,channel:item.channel,durationSec:item.durationSec,viewCount:item.viewCount||0};
+                if(fastHit)fastMatches.push(candidate);else fuzzyCandidates.push(candidate);
             };
-
-            // แสดงเพลงที่เล่นล่าสุดก่อน โดยประวัติห้องเรียงจากเก่าไปใหม่
-            state.history.slice(-30).reverse().forEach(addIfMatch);
-            // เติมเพลงจากคลัง Auto-DJ และแคชในเครื่อง โดยไม่เรียก YouTube API
-            if (typeof autoDjPoolItems !== "undefined" && Array.isArray(autoDjPoolItems)) autoDjPoolItems.forEach(addIfMatch);
-            const map = readAllLocalCacheMap();
-            Object.values(map).forEach((entry) => {
-                if (matches.length >= 50) return;
-                if (entry && Array.isArray(entry.items)) entry.items.forEach(addIfMatch);
-            });
-            if (rawQuery) matches.sort((a, b) => b.score - a.score);
-            return matches.slice(0, 50).map(({ score, ...item }) => item);
+            state.history.slice(-30).reverse().forEach(addCandidate);
+            if(typeof autoDjPoolItems!=="undefined"&&Array.isArray(autoDjPoolItems))autoDjPoolItems.forEach(addCandidate);
+            Object.values(readAllLocalCacheMap()).forEach(entry=>{if(entry&&Array.isArray(entry.items))entry.items.forEach(addCandidate)});
+            let results=fastMatches;
+            if(rawQuery&&fastMatches.length<8&&fuzzyCandidates.length){const fuzzy=fuzzyCandidates.map(item=>({...item,score:scoreLocalMusicMatch(item,rawQuery,historyMap)})).filter(item=>item.score>0);results=fastMatches.concat(fuzzy).sort((a,b)=>(b.score||0)-(a.score||0));}
+            return results.slice(0,livePreview?12:50).map(({score,...item})=>item);
         }
         async function readSharedSearchCache(queryKey, ttlMs = SHARED_CACHE_TTL_MS) {
             if (!db) return null;
@@ -3844,7 +3776,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                 const writePresence = () => {
                     savePlaybackCheckpointIfPlaying();
                     return set(ownRef, {
-                        clientId: termqPresenceId, userName: state.currentUser || "ผู้เข้าชม", lastSeen: serverTimestamp()
+                        clientId: termqPresenceId, userName: state.currentUser || "ผู้เข้าชม", avatar: state.userAvatar || "", lastSeen: serverTimestamp()
                     });
                 };
                 await writePresence();
@@ -4052,6 +3984,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                     channel: trackInfo.channel || "YouTube",
                     addedBy: state.currentUser,
                     addedById: termqClientId,
+                    addedByAvatar: state.userAvatar || "",
                     addedAt: now,
                     startedAt: now + 900,
                     playStartedAt: null,
@@ -6121,7 +6054,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
           <div class="queue-info">
             <p class="queue-title">${escapeHtml(track.title)}</p>
             <p class="queue-channel">${escapeHtml(track.channel)}</p>
-            <span class="queue-owner ${isOwner ? "" : "other"}">โดย ${escapeHtml(track.addedBy)}${isOwner ? " (คุณ)" : ""}</span>
+            <span class="queue-owner ${isOwner ? "" : "other"}">${track.addedByAvatar ? `<img class="queue-owner-avatar" src="${track.addedByAvatar}" alt="">` : `<span class="member-avatar queue-owner-avatar">${escapeHtml(String(track.addedBy || "?").trim().slice(0,1).toUpperCase())}</span>`}โดย ${escapeHtml(track.addedBy)}${isOwner ? " (คุณ)" : ""}</span>
           </div>
           ${deleteBtnHtml}
         `;
@@ -6196,6 +6129,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
 
         function closeSearchPopoverAndReset() {
             elSearchPopover.hidden = true;
+            elSearchSticky?.classList.remove("is-expanded-manual");
             selectedSearchIndex = -1;
             updateSearchHighlight();
         }
@@ -6472,7 +6406,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                 const li = document.createElement("li");
                 li.className = "search-row";
                 li.innerHTML = `
-          <div class="search-thumb"><img src="${getThumbUrl(item.videoId)}" data-video-id="${item.videoId}" alt="${escapeHtml(item.title)}" decoding="async"></div>
+          <div class="search-thumb"><img src="${getThumbUrl(item.videoId)}" data-video-id="${item.videoId}" alt="${escapeHtml(item.title)}" loading="lazy" decoding="async"></div>
           <div class="search-info">
             <p class="search-title">${escapeHtml(item.title)}</p>
             <p class="search-meta">${escapeHtml(meta)}</p>
@@ -6504,12 +6438,19 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                 && lastFullSearchQuery !== "" && currentSearchItems.length > 0) return;
             previewFreeSearch(elSearchInput.value);
         });
-        elSearchInput.addEventListener("input", () => {
-            lastFullSearchQuery = "";
-            searchKeyboardNavActive = false;
-            elSearchPopover.hidden = false;
-            previewFreeSearch(elSearchInput.value);
-        });
+        let searchPreviewTimer=null;
+        const cancelSearchPreview=()=>{if(searchPreviewTimer!==null)clearTimeout(searchPreviewTimer);searchPreviewTimer=null;};
+        elSearchInput.addEventListener("input",()=>{lastFullSearchQuery="";searchKeyboardNavActive=false;elSearchClearBtn.hidden=!elSearchInput.value.trim();elSearchPopover.hidden=false;cancelSearchPreview();searchPreviewTimer=setTimeout(()=>{searchPreviewTimer=null;previewFreeSearch(elSearchInput.value);},220);});
+        elSearchInput.addEventListener("blur",cancelSearchPreview);
+        const elSearchSticky=document.getElementById("search-sticky"),elSearchCollapseBtn=document.getElementById("search-collapse-btn"),elAppScrollShell=document.getElementById("app-scroll-shell");
+        let searchScrollRaf=0;
+        const updateSearchCollapse=()=>{searchScrollRaf=0;const top=Math.max(window.scrollY||0,elAppScrollShell?.scrollTop||0);if(top<=28){elSearchSticky.classList.remove("is-collapsed","is-expanded-manual");return;}if(elSearchPopover.hidden&&!elSearchSticky.classList.contains("is-expanded-manual"))elSearchSticky.classList.add("is-collapsed");else elSearchSticky.classList.remove("is-collapsed");};
+        const queueSearchCollapseUpdate=()=>{if(!searchScrollRaf)searchScrollRaf=requestAnimationFrame(updateSearchCollapse);};
+        window.addEventListener("scroll",queueSearchCollapseUpdate,{passive:true});elAppScrollShell?.addEventListener("scroll",queueSearchCollapseUpdate,{passive:true});
+        elSearchCollapseBtn?.addEventListener("click",()=>{elSearchSticky.classList.add("is-expanded-manual");elSearchSticky.classList.remove("is-collapsed");elSearchInput.focus({preventScroll:true});});
+        document.addEventListener("pointerdown",event=>{if(!elSearchSticky.contains(event.target)&&elSearchSticky.classList.contains("is-expanded-manual")){elSearchPopover.hidden=true;elSearchSticky.classList.remove("is-expanded-manual");queueSearchCollapseUpdate();}});
+        document.addEventListener("keydown",event=>{if(event.key==="Escape"&&elSearchSticky.classList.contains("is-expanded-manual")){elSearchSticky.classList.remove("is-expanded-manual");queueSearchCollapseUpdate();}});
+        queueSearchCollapseUpdate();
         elSearchInput.addEventListener("keydown", (e) => {
             if (e.key === "ArrowDown") {
                 if (currentSearchItems.length > 0) {
@@ -6532,6 +6473,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                 return;
             }
             if (e.key === "Enter") {
+                cancelSearchPreview();
                 e.preventDefault();
                 if (searchKeyboardNavActive && selectedSearchIndex >= 0 && selectedSearchIndex < currentSearchItems.length) {
                     selectAndEnqueueSearchItem(currentSearchItems[selectedSearchIndex], elSearchResults.querySelectorAll(".search-row")[selectedSearchIndex]?.querySelector("button"));
@@ -6542,6 +6484,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                 return;
             }
             if (e.key === "Escape") {
+                cancelSearchPreview();
                 e.preventDefault();
                 closeSearchPopoverAndReset();
                 elSearchInput.blur();
