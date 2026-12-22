@@ -423,6 +423,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         let adaptiveSeekCheckTimer = null;
         let initialPrecisionSeekInstanceId = null;
         let lastHardSeekAt = 0;
+        let lastInitialJoinSyncAt = 0;
+        let iosAutoHardSeekTrack = "", iosAutoHardSeekTimes = [], iosAutoHardSeekBlockedUntil = 0;
         let lastMicroBurstAt = 0;
         let burstActiveUntil = 0;
         let burstRestoreTimer = null;
@@ -2429,10 +2431,13 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             if(wasNearBottom||!previousKeys.size)requestAnimationFrame(()=>{elChatMessages.scrollTop=elChatMessages.scrollHeight;});else elChatMessages.scrollTop=previousScrollTop;
         }
 
-        elChatMediaBtn.addEventListener("click", () => {
-            if (!state.currentUser) { openNameModal(false); return; }
-            elChatFileInput.click();
-        });
+        elChatMediaBtn.addEventListener("click", () => { if (!state.currentUser) { openNameModal(false); return; } elChatFileInput.click(); });
+
+        const elChatVoiceBtn=document.getElementById("chat-voice-btn"),elChatRecording=document.getElementById("chat-recording-indicator"),elChatRecordingTime=document.getElementById("chat-recording-time");
+        let chatRecorder=null,chatRecordStream=null,chatRecordChunks=[],chatRecordStarted=0,chatRecordTimer=null,chatRecordCancelled=false;
+        function stopChatRecording(cancel=false){if(!chatRecorder)return;chatRecordCancelled=cancel;try{if(chatRecorder.state!=="inactive")chatRecorder.stop();}catch{}clearInterval(chatRecordTimer);elChatRecording.hidden=true;}
+        elChatVoiceBtn?.addEventListener("click",async()=>{if(chatRecorder){stopChatRecording(false);return;}if(!state.currentUser){openNameModal(false);return;}if(!navigator.mediaDevices?.getUserMedia||typeof MediaRecorder==="undefined"){showChatError("อุปกรณ์นี้ไม่รองรับการบันทึกเสียง");return;}try{chatRecordStream=await navigator.mediaDevices.getUserMedia({audio:true});const types=["audio/webm;codecs=opus","audio/webm","audio/mp4"];const mime=types.find(t=>MediaRecorder.isTypeSupported?.(t));chatRecorder=new MediaRecorder(chatRecordStream,mime?{mimeType:mime}:undefined);chatRecordChunks=[];chatRecordCancelled=false;chatRecordStarted=Date.now();chatRecorder.ondataavailable=e=>{if(e.data?.size)chatRecordChunks.push(e.data);};chatRecorder.onstop=async()=>{const recorder=chatRecorder;chatRecorder=null;chatRecordStream?.getTracks().forEach(t=>t.stop());chatRecordStream=null;if(chatRecordCancelled){chatRecordChunks=[];return;}const blob=new Blob(chatRecordChunks,{type:recorder?.mimeType||"audio/webm"});chatRecordChunks=[];if(blob.size>600*1024){showChatError("ไฟล์เสียงใหญ่เกิน 600 KB กรุณาบันทึกใหม่ให้สั้นลง");return;}elChatVoiceBtn.textContent="🎙️";const reader=new FileReader();reader.onload=()=>{state.pendingChatMedia={type:"audio",data:reader.result,duration:Math.min(30,Math.round((Date.now()-chatRecordStarted)/1000))};elChatAttachPreview.hidden=false;elChatPreviewImg.hidden=true;elChatPreviewVideo.hidden=true;elChatPreviewLabel.textContent="🎙️ ข้อความเสียง "+state.pendingChatMedia.duration+" วินาที";};reader.readAsDataURL(blob);};chatRecorder.start(250);elChatRecording.hidden=false;elChatVoiceBtn.textContent="⏺";chatRecordTimer=setInterval(()=>{const sec=Math.min(30,Math.floor((Date.now()-chatRecordStarted)/1000));if(elChatRecordingTime)elChatRecordingTime.textContent=Math.floor(sec/60)+":"+String(sec%60).padStart(2,"0");if(sec>=30)stopChatRecording(false);},250);}catch(err){chatRecordStream?.getTracks().forEach(t=>t.stop());chatRecordStream=null;showChatError("เปิดไมโครโฟนไม่ได้: "+(err?.message||"กรุณาอนุญาตการใช้งาน"));}});
+        document.getElementById("chat-voice-stop")?.addEventListener("click",()=>stopChatRecording(false));document.getElementById("chat-voice-cancel")?.addEventListener("click",()=>stopChatRecording(true));
 
         elChatFileInput.addEventListener("change", async e => { const files=Array.from(e.target.files||[]).slice(0,6); if(files.length>1&&files.every(f=>f.type.startsWith("image/"))){try{const list=[];for(const file of files)list.push(await compressImageToDataUrl(file));state.pendingChatMedia={type:"images",list};elChatPreviewImg.src=list[0];elChatPreviewImg.hidden=false;elChatPreviewVideo.hidden=true;elChatAttachPreview.hidden=false;elChatPreviewLabel.textContent="🖼️ รูปภาพ "+list.length+" รูป";}catch(err){clearPendingChatMedia();showChatError(err.message||"เตรียมรูปภาพไม่สำเร็จ");}}else if(files[0])handleSelectedChatFile(files[0]); });
 
@@ -4307,6 +4312,13 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
             if (!ytPlayer || !ytPlayerReady) return false;
             const nowPerf = performance.now();
             const track = state.nowPlaying;
+            if (IS_IOS_DEVICE && track?.instanceId) {
+                if (iosAutoHardSeekTrack !== track.instanceId) { iosAutoHardSeekTrack=track.instanceId;iosAutoHardSeekTimes=[];iosAutoHardSeekBlockedUntil=0; }
+                if (nowPerf < iosAutoHardSeekBlockedUntil) return false;
+                iosAutoHardSeekTimes=iosAutoHardSeekTimes.filter(t=>nowPerf-t<20000);
+                iosAutoHardSeekTimes.push(nowPerf);
+                if (iosAutoHardSeekTimes.length >= 2) iosAutoHardSeekBlockedUntil=nowPerf+15000;
+            }
             if (pendingSeekCheck && pendingSeekCheck.instanceId === (track && track.instanceId)
                 && nowPerf - pendingSeekCheck.issuedAtPerf < 650) return false;
             lastHardSeekAt = nowPerf;
@@ -5254,6 +5266,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                         playerReadyWatchdogTimer = null;
                         playerReadyRecoveryAttempts = 0;
                         ytPlayerReady = true;
+                        lastInitialJoinSyncAt = performance.now();
                         const readyTrack = state.nowPlaying;
                         if (IS_IOS_DEVICE && readyTrack && readyTrack.isPlaying && (state.isMuted || state.volume <= 0 || !audioUnlocked)) {
                             try { ytPlayer.mute(); } catch { }
@@ -6970,7 +6983,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                 updateServerClockOffset(snap.val());
                 serverClockReady = true;
                 subscribeTodayChat();
-                if (state.nowPlaying && !isCurrentTrackOwner(state.nowPlaying)) {
+                if (state.nowPlaying && !isCurrentTrackOwner(state.nowPlaying) && performance.now() - lastInitialJoinSyncAt > 4500) {
                     const playing = ytPlayer && ytPlayerReady && typeof ytPlayer.getPlayerState === "function"
                         && ytPlayer.getPlayerState() === window.YT.PlayerState.PLAYING;
                     const drift = playing ? Math.abs(getInterpolatedPlayerTime() - getTargetPlaybackSec(state.nowPlaying)) : Infinity;
@@ -7075,7 +7088,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                     autoDjPoolPrewarmed = true;
                     loadPopularAutoDjSongPool().catch(() => { autoDjPoolPrewarmed = false; });
                 }
-                if (state.nowPlaying && ytPlayer && ytPlayerReady) {
+                if (state.nowPlaying && ytPlayer && ytPlayerReady && performance.now() - lastInitialJoinSyncAt > 4500) {
                     if (resumeRoomForListenerInProgress) {
                         setTimeout(() => {
                             if (!resumeRoomForListenerInProgress && state.nowPlaying && ytPlayer && ytPlayerReady
