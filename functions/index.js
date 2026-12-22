@@ -9,6 +9,7 @@ initializeApp({
 
 const REGION = "asia-southeast1";
 const ACTIVE_WINDOW_MS = 35_000;
+const ROOM_TTL_MS = 30 * 60 * 1000;
 // ห้องหลักคือ "/room" ห้องอื่นคือ "/room/rooms/{roomId}"
 const MAIN_ROOM = "/room";
 
@@ -84,6 +85,25 @@ exports.reconcileRoomPresence = onSchedule(
     rooms.forEach((child) => {
       if (child.key) paths.push(`${MAIN_ROOM}/rooms/${child.key}`);
     });
-    await Promise.allSettled(paths.map((roomPath) => pauseIfRoomIsEmpty(roomPath, reason)));
+    await Promise.allSettled(paths.map(async (roomPath) => {
+      await pauseIfRoomIsEmpty(roomPath, reason);
+      if (roomPath === MAIN_ROOM) return;
+      const db = getDatabase();
+      const roomRef = db.ref(roomPath);
+      const roomSnapshot = await roomRef.get();
+      if (!roomSnapshot.exists()) return;
+      const now = Date.now();
+      const activeCount = countActivePresence(roomSnapshot.child("presence"), now);
+      const meta = roomSnapshot.child("meta").val() || {};
+      const lastActivity = Number(meta.lastActiveAt || meta.createdAt || 0);
+      if (activeCount === 0 && lastActivity > 0 && now - lastActivity >= ROOM_TTL_MS) {
+        await roomRef.remove();
+        if (meta.ownerClientId) {
+          const ownerRef = db.ref(`${MAIN_ROOM}/roomOwners/${meta.ownerClientId}`);
+          const ownerSnapshot = await ownerRef.get();
+          if (ownerSnapshot.val() === roomSnapshot.key) await ownerRef.remove();
+        }
+      }
+    }));
   }
 );
