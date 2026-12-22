@@ -2931,3 +2931,40 @@ button.status-pill:active { transform: scale(0.97); }
     color: var(--pink-ink);
     outline: none;
 }
+
+/* Mobile: shift left & keep volume slider + quality + fullscreen + vote-skip on one single row */
+@media (max-width: 768px) {
+    .np-actions-right:has(.volume-control-pill:not(.is-muted)) {
+        flex-wrap: nowrap !important;
+        justify-content: flex-start;
+        margin-left: 0;
+        gap: 5px;
+    }
+    .np-actions-right .volume-control-pill:not(.is-muted) {
+        flex: 1 1 auto;
+        min-width: 0;
+        padding: 0 7px 0 4px;
+        gap: 4px;
+    }
+    .np-actions-right .volume-control-pill:not(.is-muted) .volume-slider {
+        flex: 1 1 48px;
+        width: 48px;
+        min-width: 36px;
+        max-width: 82px;
+    }
+    .np-actions-right .volume-control-pill:not(.is-muted) .volume-pct {
+        min-width: 26px;
+        font-size: 10.5px;
+    }
+    .np-actions-right:has(.volume-control-pill:not(.is-muted)) #quality-select,
+    .np-actions-right:has(.volume-control-pill:not(.is-muted)) #fullscreen-btn,
+    .np-actions-right:has(.volume-control-pill:not(.is-muted)) #owner-skip-btn,
+    .np-actions-right:has(.volume-control-pill:not(.is-muted)) .skip-btn {
+        flex-shrink: 0;
+    }
+    .np-actions-right #owner-skip-btn.has-vote-count,
+    .np-actions-right .skip-btn.has-vote-count {
+        padding: 0 8px;
+        gap: 4px;
+    }
+}
