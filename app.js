@@ -2951,12 +2951,12 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
             return map;
         }
 
-        function normalizeSearchText(value) { return String(value||'').normalize('NFKC').toLocaleLowerCase('th-TH').replace(/[\\[\\](){}【】「」『』]/g,' ').replace(/[^\\p{L}\\p{N}\\s]/gu,' ').replace(/\\s+/g,' ').trim(); }
-        function tokenizeSearchText(value) { return normalizeSearchText(value).split(/\\s+/u).filter(Boolean); }
+        function normalizeSearchText(value) { return String(value||'').normalize('NFKC').toLocaleLowerCase('th-TH').replace(/[\[\](){}【】「」『』]/g,' ').replace(/[^\p{L}\p{N}\s]/gu,' ').replace(/\s+/g,' ').trim(); }
+        function tokenizeSearchText(value) { return normalizeSearchText(value).split(/\s+/u).filter(Boolean); }
         function levenshteinDistanceBounded(a,b,maxDist=2) { if(a===b)return 0;if(Math.abs(a.length-b.length)>maxDist)return maxDist+1;let prev=Array.from({length:b.length+1},(_,i)=>i);for(let i=1;i<=a.length;i++){const cur=[i];let min=i;for(let j=1;j<=b.length;j++){const v=Math.min(cur[j-1]+1,prev[j]+1,prev[j-1]+(a[i-1]===b[j-1]?0:1));cur[j]=v;min=Math.min(min,v);}if(min>maxDist)return maxDist+1;prev=cur;}return prev[b.length]; }
-        function detectSearchQueryIntent(rawQuery) { const q=normalizeSearchText(rawQuery);return {wantsCover:/\\bcover\\b|คัฟเวอร์/.test(q),wantsKaraoke:/karaoke|คาราโอเกะ/.test(q),wantsLive:/\\blive\\b|สด|คอนเสิร์ต/.test(q),wantsRemix:/remix|รีมิกซ์|slowed|nightcore|instrumental/.test(q),wantsAcoustic:/acoustic|อะคูสติก/.test(q),wantsLyric:/lyrics?|lyric video|เนื้อเพลง/.test(q),wantsLongCompilation:/1 hour|10 hours?|full album|รวมเพลง|non stop|medley/.test(q)}; }
+        function detectSearchQueryIntent(rawQuery) { const q=normalizeSearchText(rawQuery);return {wantsCover:/\bcover\b|คัฟเวอร์/.test(q),wantsKaraoke:/karaoke|คาราโอเกะ/.test(q),wantsLive:/\blive\b|สด|คอนเสิร์ต/.test(q),wantsRemix:/remix|รีมิกซ์|slowed|nightcore|instrumental/.test(q),wantsAcoustic:/acoustic|อะคูสติก/.test(q),wantsLyric:/lyrics?|lyric video|เนื้อเพลง/.test(q),wantsLongCompilation:/1 hour|10 hours?|full album|รวมเพลง|non stop|medley/.test(q)}; }
         function getRoomHistoryMap() { return new Map((state.history||[]).filter(x=>x?.videoId).map(x=>[String(x.videoId),x])); }
-        function scoreLocalMusicMatch(item,rawQuery,historyMap=null) { const title=normalizeSearchText(item?.title),channel=normalizeSearchText(item?.channel),query=normalizeSearchText(rawQuery),tokens=tokenizeSearchText(rawQuery),hay=title+' '+channel+' '+normalizeSearchText(item?.artist);if(!tokens.length)return 0;let score=0;if(title===query)score+=42;if(title.startsWith(query))score+=28;if(channel===query||channel.startsWith(query))score+=24;if(tokens.every(t=>title.includes(t)))score+=22;else if(tokens.every(t=>hay.includes(t)))score+=14;if(tokens.some(t=>hay.includes(t)))score+=8;if(tokens.some(t=>t.length>=3&&title.split(/\\s+/).some(w=>levenshteinDistanceBounded(t,w,2)<=2)))score+=6;const h=historyMap?.get?.(String(item?.videoId||''))||{};score+=Math.max(-12,Math.min(18,Number(h.completeCount||0)*3+Math.min(Number(h.playCount||0),6)-Number(h.skipCount||0)*5));score+=Math.min(20,Math.log10(Number(item?.viewCount||0)+1)*2);return score; }
+        function scoreLocalMusicMatch(item,rawQuery,historyMap=null) { const title=normalizeSearchText(item?.title),channel=normalizeSearchText(item?.channel),query=normalizeSearchText(rawQuery),tokens=tokenizeSearchText(rawQuery),hay=title+' '+channel+' '+normalizeSearchText(item?.artist);if(!tokens.length)return 0;let score=0;if(title===query)score+=42;if(title.startsWith(query))score+=28;if(channel===query||channel.startsWith(query))score+=24;if(tokens.every(t=>title.includes(t)))score+=22;else if(tokens.every(t=>hay.includes(t)))score+=14;if(tokens.some(t=>hay.includes(t)))score+=8;if(tokens.some(t=>t.length>=3&&title.split(/\s+/).some(w=>levenshteinDistanceBounded(t,w,2)<=2)))score+=6;const h=historyMap?.get?.(String(item?.videoId||''))||{};score+=Math.max(-12,Math.min(18,Number(h.completeCount||0)*3+Math.min(Number(h.playCount||0),6)-Number(h.skipCount||0)*5));score+=Math.min(20,Math.log10(Number(item?.viewCount||0)+1)*2);return score; }
                 function scoreYouTubeSearchItem(item, query, apiIndex = 0, historyMap = null) {
             const title=normalizeSearchText(item?.title), channel=normalizeSearchText(item?.channel), raw=normalizeSearchText(query);
             const tokens=tokenizeSearchText(query), hay=title+" "+channel, intent=detectSearchQueryIntent(query);
@@ -3064,10 +3064,17 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                     });
             }
             if (!forAutoDj && items.length) {
-                items = items
-                    .map((item, index) => ({ item, index, score: scoreYouTubeSearchItem(item, q, index, getRoomHistoryMap()) }))
-                    .sort((left, right) => right.score - left.score || left.index - right.index)
-                    .map(entry => entry.item);
+                const ranked = items.map((item, index) => ({ item, index, score: scoreYouTubeSearchItem(item, q, index, getRoomHistoryMap()) }))
+                    .sort((left, right) => right.score - left.score || left.index - right.index);
+                const top = [], tail = [], titleCounts = new Map();
+                ranked.forEach((entry, index) => {
+                    if (index >= 12) { tail.push(entry.item); return; }
+                    const titleKey = typeof normalizeAutoDjSongTitle === "function"
+                        ? normalizeAutoDjSongTitle(entry.item.title || "") : normalizeSearchText(entry.item.title || "");
+                    const count = titleCounts.get(titleKey) || 0;
+                    if (count < 2) { top.push(entry.item); titleCounts.set(titleKey, count + 1); }
+                });
+                items = [...top, ...tail];
             }
             return items;
         }
