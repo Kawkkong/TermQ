@@ -10,10 +10,11 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         const MIN_AUTODJ_DURATION_SEC = 75; // กันคลิป YouTube Shorts (<= 60-74 วิ)
         const MIN_SEARCH_DURATION_SEC = 65; // กรองคลิป Short ออกจากการค้นหาด้วย
         const MAX_AUTODJ_DURATION_SEC = 7 * 60; // ไม่สุ่มเพลงที่ยาวเกิน 7 นาที (420 วินาที)
-        const LOCAL_CACHE_KEY = "termq_yt_search_cache_v8";
+        const LOCAL_CACHE_KEY = "termq_yt_search_cache_v9";
         const LOCAL_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
         const SHARED_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
         const AUTODJ_CACHE_TTL_MS = 6 * 60 * 60 * 1000; // รีเฟรชคลัง Auto-DJ ทุก 6 ชม. ไม่ซ้ำวน
+        const AUTODJ_NO_REPEAT_WINDOW = 100;
 
         // กรองคลิป Shorts และรวมเพลง/อัลบั้มเต็ม/ไลฟ์ยาว
         const SHORT_TITLE_RE = /(#shorts?\b|\bshorts\b|\byoutube\s*shorts\b)/i;
@@ -2655,13 +2656,13 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
     const lower = text.toLowerCase();
     const lang = detectAutoDjLanguage({ title, channel, description, tags });
     let genre = "pop";
-    if (/(r\s*&\s*b|rnb|neo.?soul|dream\s*pop|lo-?fi|อาร์แอนด์บี|keshi|frank\s*ocean|joji|the\s*toys|hybs)/i.test(lower)) genre = "rnb";
+    if (/(rap|hip\s?hop|trap|drill|แร็ป|ฮิปฮอป|illslick|p9d|blvckheart|youngohm|urboytj|f\.hero|milli|saran|autta|twopee|thaitanium|daboyway|lazyloxy|og-?anic|highhot|fiixd|1mill|younggu|diamond\s*mqt|gavin\s*:?\s*d|yupp|high\s*cloud|def\s*jam|hype\s*train|kendrick|drake|travis\s*scott|eminem|kanye|post\s*malone|21\s*savage|metro\s*boomin|playboi\s*carti|future|central\s*cee|j\.\s*cole|tyler)/i.test(lower)) genre = "hiphop";
     else if (/(luk\s?thung|mor\s?lam|ลูกทุ่ง|หมอลำ|เพื่อชีวิต|มนต์แคน|ไผ่\s*พงศธร|คาราบาว|พงษ์สิทธิ์)/i.test(lower)) genre = "lukthung";
+    else if (/(เจ็บ|น้ำตา|เสียใจ|พัง|รักเก่า|ไม่รัก|ปล่อย|ขอโทษ|ไม่ไหว|คนแพ้|ช้ำ|ลืม|รักข้างเดียว|ยังรอ|ไม่เคยลืม|heartbreak|tears|lonely|broken|hurt|sorry|goodbye|only\s*monday|no\s*one\s*else|purpeech|nont\s*tanont|getsunova|klear|zom\s*marie|serious\s*bacon|moving\s*and\s*cut|slapkiss|billkin|ballad|slow|sad|เศร้า|ซึ้ง|อกหัก|ร้องไห้|เหงา|คิดถึง|เพลงช้า|three\s*man\s*down|tilly\s*birds|bowkylion|jeff\s*satur|atom|adele|sam\s*smith)/i.test(lower)) genre = "sad-ballad";
+    else if (/(r\s*&\s*b|rnb|neo.?soul|dream\s*pop|lo-?fi|อาร์แอนด์บี|keshi|frank\s*ocean|joji|the\s*toys|hybs)/i.test(lower)) genre = "rnb";
     else if (/(city\s*pop|synthwave|retro|disco|edm|dance|club|remix|house|techno|แดนซ์|รีมิกซ์|ตื๊ด|the\s*weeknd|dua\s*lipa|polycat|ink\s*waruntorn)/i.test(lower)) genre = "dance";
-    else if (/(rap|hip\s?hop|trap|drill|แร็ป|ฮิปฮอป|illslick|p9d|blvckheart|youngohm|urboytj|f\.hero)/i.test(lower)) genre = "hiphop";
     else if (/(rock|metal|punk|hardcore|ร็อก|ร็อค|big\s*ass|bodyslam|potato|silly\s*fools|clash|loso|cocktail|retrospect|sweet\s*mullet|lomosonic|taitosmit|paradox|zeal|linkin\s*park|genierock)/i.test(lower)) genre = "rock";
-    else if (/(ballad|slow|sad|เศร้า|ซึ้ง|อกหัก|ร้องไห้|เหงา|คิดถึง|เพลงช้า|three\s*man\s*down|tilly\s*birds|bowkylion|jeff\s*satur|atom|adele|sam\s*smith)/i.test(lower)) genre = "sad-ballad";
-    else if (/(indie|อินดี้|alternative|bedroom\s*pop|phum\s*viphurit|scrubb|tattoo\s*colour|whal|anatomy\s*rabbit|safeplanet|dept|lany)/i.test(lower)) genre = "indie";
+    else if (/(indie|อินดี้|alternative|bedroom\s*pop|phum\s*viphurit|scrubb|tattoo\s*colour|whal|anatomy\s*rabbit|safeplanet|dept|lany|yonlapa|landokmai|\bwim\b|h\s*3\s*f|mirrr|telex\s*telexs|yented|fellow\s*fellow|whal\s*&\s*dolph|smallroom|whattheduck|rats\s*records|parinam|dumb\s*recordings|mac\s*demarco|clairo|beabadoobee|rex\s*orange\s*county|men\s*i\s*trust|cigarettes\s*after\s*sex|arctic\s*monkeys|tame\s*impala|the\s*1975|laufey|wave\s*to\s*earth|sunset\s*rollercoaster)/i.test(lower)) genre = "indie";
     else if (/(acoustic|chill|ambient|ชิล|สบาย|อะคูสติก|ฟังสบาย)/i.test(lower)) genre = "chill";
 
     let fxMode = "petals";
@@ -2853,7 +2854,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
         async function readSharedSearchCache(queryKey, ttlMs = SHARED_CACHE_TTL_MS) {
             if (!db) return null;
             try {
-                const snap = await get(ref(db, `room/searchCacheV3/${queryKey}`));
+                const snap = await get(ref(db, `room/searchCacheV4/${queryKey}`));
                 const val = snap.val();
                 if (!val || !Array.isArray(val.items)) return null;
                 if (getServerNow() - (val.ts || 0) > ttlMs) return null;
@@ -2866,7 +2867,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
         async function writeSharedSearchCache(queryKey, items) {
             if (!db || !Array.isArray(items) || !items.length) return;
             try {
-                await set(ref(db, `room/searchCacheV3/${queryKey}`), {
+                await set(ref(db, `room/searchCacheV4/${queryKey}`), {
                     ts: getServerNow(),
                     items
                 });
@@ -3036,7 +3037,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
             const variants = [["wantsCover",/cover|คัฟเวอร์/i],["wantsKaraoke",/karaoke|คาราโอเกะ/i],["wantsLive",/\blive\b|คอนเสิร์ต/i],["wantsRemix",/remix|slowed|reverb|nightcore|instrumental|reaction|รีแอค/i],["wantsAcoustic",/acoustic/i],["wantsLyric",/lyrics?|เนื้อเพลง/i],["wantsLongCompilation",/1\s*hour|10\s*hours?|full album|รวมเพลง|medley/i]];
             for (const [key, re] of variants) if (re.test(item?.title || "")) score += intent[key] ? 20 : -44;
             const hist = historyMap?.get?.(String(item?.videoId || "")) || {};
-            score += Math.max(-12, Math.min(18, Number(hist.completeCount || 0) * 3 + Math.min(Number(hist.playCount || 0), 6) - Number(hist.skipCount || 0) * 5));
+            score += Math.max(-12, Math.min(18, Number(hist.completeCount || 0) * 3 + Math.min(Number(hist.playCount || 0), 6)));
             score += Math.min(20, Math.log10(Number(item?.viewCount || 0) + 1) * 2);
             return score;
         }
@@ -3165,20 +3166,6 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                         if (forAutoDj && LONG_TRACK_TITLE_RE.test(it.title || "")) return false;
                         return true;
                     });
-            }
-            if (!forAutoDj && items.length) {
-                const ranked = items.map((item, index) => ({ item, index, score: scoreYouTubeSearchItem(item, q, index, getRoomHistoryMap()) }))
-                    .sort((left, right) => right.score - left.score || left.index - right.index);
-                const top = [], tail = [], titleCounts = new Map();
-                ranked.forEach((entry, index) => {
-                    if (index >= 12) { tail.push(entry.item); return; }
-                    const titleKey = typeof normalizeAutoDjSongTitle === "function"
-                        ? normalizeAutoDjSongTitle(entry.item.title || "") : normalizeSearchText(entry.item.title || "");
-                    const count = titleCounts.get(titleKey) || 0;
-                    if (count < 2) { top.push(entry.item); titleCounts.set(titleKey, count + 1); }
-                    else { tail.push(entry.item); }
-                });
-                items = [...top, ...tail];
             }
             return items;
         }
@@ -3464,9 +3451,19 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
             ranked.sort((a,b)=>a.value-b.value); return ranked.map(x=>x.id);
         }
         function buildFreshSpotifyShuffleBag(poolIds, byId, recentPlayedIds = []) {
-            const recent = new Map(); const latest = [...new Set(recentPlayedIds || [])].slice(-40); latest.forEach((id,i)=>recent.set(id,latest.length-i));
+            const recent = new Map();
+            const latest = [...new Set(recentPlayedIds || [])].slice(-AUTODJ_NO_REPEAT_WINDOW);
+            latest.forEach((id, index) => recent.set(id, latest.length - index));
             let best = null, bestScore = -Infinity;
-            for(let i=0;i<6;i++){const order=spotifyDitherShuffleIds(poolIds,byId);let penalty=0;order.forEach((id,pos)=>{const rank=recent.get(id)||0;if(rank)penalty+=(40-rank)/(pos+1);});if(-penalty>bestScore){bestScore=-penalty;best=order;}}
+            for (let i = 0; i < 6; i++) {
+                const order = spotifyDitherShuffleIds(poolIds, byId);
+                let penalty = 0;
+                order.forEach((id, pos) => {
+                    const rank = recent.get(id) || 0;
+                    if (rank) penalty += (AUTODJ_NO_REPEAT_WINDOW - rank) / (pos + 1);
+                });
+                if (-penalty > bestScore) { bestScore = -penalty; best = order; }
+            }
             return best || shuffleArrayFisherYates(poolIds);
         }
         function normalizeAutoDjShuffleState(current, poolIds, byId = null, recentPlayedIds = []) {
@@ -3514,56 +3511,57 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
             const byId = new Map(pool.filter(item => item?.videoId).map(item => [String(item.videoId), item]));
             const poolIds = [...byId.keys()];
             if (!poolIds.length) return { state: current, item: null };
-            const recentPlayedIds=[...(state.history||[]).slice(-40).map(x=>x?.videoId).filter(Boolean),...sessionPlayedIds.slice(-40)];
+            const recentPlayedIds = [
+                ...(state.history || []).slice(-AUTODJ_NO_REPEAT_WINDOW).map(item => item?.videoId).filter(Boolean),
+                ...sessionPlayedIds.slice(-AUTODJ_NO_REPEAT_WINDOW)
+            ];
             const next = normalizeAutoDjShuffleState(current, poolIds, byId, recentPlayedIds);
-            const historyMap = getRoomHistoryMap();
             const recentSet = recentIds instanceof Set ? recentIds : new Set(recentIds || []);
-            const artistsInPool = new Set(pool.map(getPrimaryArtistKey).filter(Boolean));
-            const latestArtist = next.recentArtists[0] || "";
-            const skippedGenres = new Set(next.skippedGenres.map(x => x.key));
-            const skippedArtists = new Set(next.skippedArtists.map(x => x.key));
-            const scored = next.bag.map(id => {
-                const item = byId.get(id);
+            const freshBag = next.bag.filter(id => !recentSet.has(String(id)));
+            const candidateBag = freshBag.length > 0 ? freshBag : next.bag;
+            const candidates = candidateBag.map(id => {
+                const item = byId.get(String(id));
                 if (!item) return null;
                 const itemProfile = detectTrackProfile(item.title, item.channel, item.description, item.tags);
-                const genre = itemProfile.genre;
-                const mood = itemProfile.mood || "upbeat";
-                const artist = getPrimaryArtistKey(item);
-                const channel = String(item.channel || "").trim().toLowerCase();
-                let score = Number(GENRE_AFFINITY[preferredGenre]?.[genre] || 0);
-                if (artist && latestArtist && artist === latestArtist && artistsInPool.size > 1) score -= 120;
-                else if (artist && next.recentArtists.slice(1, 3).includes(artist)) score -= 55;
-                if (channel && next.lastChannel && channel === next.lastChannel) score -= 20;
-                score += recentSet.has(id) ? -35 : 25;
-                const h = historyMap.get(String(id));
-                if (h) score += Math.max(-25, Math.min(22, (Number(h.completeCount || 0) * 4) + (Math.min(Number(h.playCount || 0), 8) * 1.5) - (Number(h.skipCount || 0) * 7)));
-                if (skippedGenres.has(genre) || (artist && skippedArtists.has(artist))) score -= 40;
-                score += Math.random() * 14;
-                return { id, item, artist, score, mood };
-            }).filter(Boolean).sort((a, b) => b.score - a.score);
-            if (!scored.length) return { state: next, item: null };
-            const preferredMood = context.mood || ({ "sad-ballad": "sad", chill: "chill", indie: "chill", rock: "hype", dance: "upbeat", hiphop: "upbeat", rnb: "upbeat" }[preferredGenre] || "upbeat");
-            const moodOrder = ["sad", "chill", "upbeat", "hype"];
-            const preferredIndex = moodOrder.indexOf(preferredMood);
-            const adjacentMoodPool = scored.filter(candidate => Math.abs(moodOrder.indexOf(candidate.mood) - preferredIndex) <= 1);
-            const continuityPool = adjacentMoodPool.length ? adjacentMoodPool : scored;
-            const top = continuityPool.slice(0, 5);
-            const minScore = Math.min(...top.map(x => x.score));
-            const weights = top.map(x => Math.max(1, x.score - minScore + 1));
-            let roll = Math.random() * weights.reduce((sum, x) => sum + x, 0);
-            let chosen = top[top.length - 1];
-            for (let i = 0; i < top.length; i++) { roll -= weights[i]; if (roll <= 0) { chosen = top[i]; break; } }
-            next.bag = next.bag.filter(id => id !== chosen.id);
+                return {
+                    id: String(id), item, genre: itemProfile.genre,
+                    mood: itemProfile.mood || "upbeat",
+                    artist: getPrimaryArtistKey(item),
+                    channel: String(item.channel || "").trim().toLowerCase()
+                };
+            }).filter(Boolean);
+            if (!candidates.length) return { state: next, item: null };
+            const exactGenre = candidates.filter(candidate => candidate.genre === preferredGenre);
+            const closeGenre = candidates.filter(candidate =>
+                Number(GENRE_AFFINITY[preferredGenre]?.[candidate.genre] || 0) >= 25
+            );
+            const vibePool = exactGenre.length ? exactGenre : (closeGenre.length ? closeGenre : candidates);
+            const latestArtist = next.recentArtists[0] || "";
+            const recentArtists = next.recentArtists || [];
+            const preferredMood = context.mood || ({
+                "sad-ballad": "sad", chill: "chill", indie: "chill",
+                rock: "hype", dance: "upbeat", hiphop: "upbeat", rnb: "upbeat"
+            }[preferredGenre] || "upbeat");
+            const scored = vibePool.map(candidate => {
+                let score = 0;
+                if (candidate.artist && latestArtist && candidate.artist === latestArtist) score -= 120;
+                else if (candidate.artist && recentArtists.slice(1, 3).includes(candidate.artist)) score -= 55;
+                if (candidate.channel && next.lastChannel && candidate.channel === next.lastChannel) score -= 20;
+                if (candidate.mood === preferredMood) score += 12;
+                score += Math.random() * 18;
+                return { ...candidate, score };
+            }).sort((a, b) => b.score - a.score);
+            const top = scored.slice(0, 8);
+            const chosen = top[Math.floor(Math.random() * top.length)];
+            if (!chosen) return { state: next, item: null };
+            next.bag = next.bag.filter(id => String(id) !== chosen.id);
             next.cyclePlayedIds.push(chosen.id);
             next.lastVideoId = chosen.id;
-            next.lastChannel = String(chosen.item.channel || "").trim().toLowerCase();
+            next.lastChannel = chosen.channel;
             if (chosen.artist) next.recentArtists = [chosen.artist, ...next.recentArtists].slice(0, 4);
-            next.skippedGenres = next.skippedGenres.map(x => ({ ...x, remaining: Number(x.remaining) - 1 })).filter(x => x.remaining > 0);
-            next.skippedArtists = next.skippedArtists.map(x => ({ ...x, remaining: Number(x.remaining) - 1 })).filter(x => x.remaining > 0);
             next.updatedAt = getServerNow();
             return { state: next, item: chosen.item };
         }
-
         async function recordAutoDjQuickSkip(track) {
             if (!track?.isAutoDj) return;
             let position = 0;
@@ -3603,10 +3601,10 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                 const ids = [...new Set(items.map(item => item.videoId))];
                 if (db) {
                     try {
-                        const tx = await runTransaction(ref(db, "room/autoDjShuffleState/" + lang), current => normalizeAutoDjShuffleState(current, ids, new Map(items.map(item=>[String(item.videoId),item])), [...(state.history||[]).slice(-40).map(x=>x?.videoId).filter(Boolean),...sessionPlayedIds.slice(-40)]));
+                        const tx = await runTransaction(ref(db, "room/autoDjShuffleState/" + lang), current => normalizeAutoDjShuffleState(current, ids, new Map(items.map(item=>[String(item.videoId),item])), [...(state.history||[]).slice(-AUTODJ_NO_REPEAT_WINDOW).map(x=>x?.videoId).filter(Boolean),...sessionPlayedIds.slice(-AUTODJ_NO_REPEAT_WINDOW)]));
                         if (tx.committed && tx.snapshot && tx.snapshot.exists()) saveAutoDjShuffleState(lang, tx.snapshot.val());
                     } catch (error) { console.warn("[TermQ] Shuffle bag refresh failed:", lang, error); }
-                } else saveAutoDjShuffleState(lang, normalizeAutoDjShuffleState(readAutoDjShuffleState(lang), ids, new Map(items.map(item=>[String(item.videoId),item])), [...(state.history||[]).slice(-40).map(x=>x?.videoId).filter(Boolean),...sessionPlayedIds.slice(-40)]));
+                } else saveAutoDjShuffleState(lang, normalizeAutoDjShuffleState(readAutoDjShuffleState(lang), ids, new Map(items.map(item=>[String(item.videoId),item])), [...(state.history||[]).slice(-AUTODJ_NO_REPEAT_WINDOW).map(x=>x?.videoId).filter(Boolean),...sessionPlayedIds.slice(-AUTODJ_NO_REPEAT_WINDOW)]));
             }
         }
 
@@ -3642,16 +3640,30 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
 
         // Keep the language locked and exhaust its shared shuffle bag before repeating.
         async function pickAutoDjTrack(finishedTrack) {
-            const profile = detectTrackProfile(finishedTrack.title, finishedTrack.channel, finishedTrack.description, finishedTrack.tags);
-            // ใช้ภาษาที่บันทึกมากับเพลงก่อนหน้าเป็นหลัก แล้วค่อยตรวจจากชื่อ/ศิลปิน
-            const lockedLanguage = finishedTrack.lang === "th" || finishedTrack.lang === "intl"
-                ? finishedTrack.lang : detectAutoDjLanguage(finishedTrack);
-            const recent = state.history.slice(-50).map((item) => item && item.videoId).filter(Boolean);
-            if (finishedTrack.videoId && !recent.includes(finishedTrack.videoId)) recent.push(finishedTrack.videoId);
-            const recentIds = new Set([...recent.slice(-50), ...sessionPlayedIds.slice(-50)]);
             const popularPool = await Promise.race([
                 loadPopularAutoDjSongPool(),
                 new Promise(resolve => setTimeout(() => resolve([]), 7000))
+            ]);
+            const enrichedFinishedTrack = (popularPool || []).find(item =>
+                String(item?.videoId || "") === String(finishedTrack?.videoId || "")
+            ) || finishedTrack;
+            const profile = detectTrackProfile(
+                enrichedFinishedTrack.title || finishedTrack.title,
+                enrichedFinishedTrack.channel || finishedTrack.channel,
+                enrichedFinishedTrack.description || finishedTrack.description || "",
+                Array.isArray(enrichedFinishedTrack.tags) && enrichedFinishedTrack.tags.length
+                    ? enrichedFinishedTrack.tags : (finishedTrack.tags || [])
+            );
+            // ใช้ภาษาที่บันทึกมากับเพลงก่อนหน้าเป็นหลัก แล้วค่อยตรวจจากชื่อ/ศิลปิน
+            const lockedLanguage = finishedTrack.lang === "th" || finishedTrack.lang === "intl"
+                ? finishedTrack.lang : detectAutoDjLanguage(enrichedFinishedTrack);
+            const recent = (state.history || []).slice(-AUTODJ_NO_REPEAT_WINDOW)
+                .map(item => item && item.videoId).filter(Boolean);
+            if (finishedTrack.videoId && !recent.includes(finishedTrack.videoId)) recent.push(finishedTrack.videoId);
+            const recentIds = new Set([
+                ...recent.slice(-AUTODJ_NO_REPEAT_WINDOW),
+                ...sessionPlayedIds.slice(-AUTODJ_NO_REPEAT_WINDOW),
+                ...(finishedTrack.videoId ? [String(finishedTrack.videoId)] : [])
             ]);
             const languagePool = filterAutoDjExcludedSongs(popularPool)
                 .filter(item => isUserQueuedAutoDjTrack(item) || item?.playlistImported === true || isAllowedAutoDjTrack(item))
@@ -3659,7 +3671,6 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                     ? item.lang : detectAutoDjLanguage(item)) === lockedLanguage);
             return reserveAutoDjShufflePick(languagePool, lockedLanguage, profile.genre, recentIds, { mood: profile.mood });
         }
-
         function recordTrackHistory(track, knownDurationSec, { completed = false, quickSkipped = false, countPlay = true } = {}) {
             if (!track || !track.videoId) return;
             if (!sessionPlayedIds.includes(track.videoId)) {
@@ -4184,7 +4195,6 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                 const targetId = expectedInstanceId || state.nowPlaying.instanceId;
                 const finished = state.nowPlaying;
                 finishedForRetry = finished;
-                if (!naturalEnd && finished.isAutoDj) await recordAutoDjQuickSkip(finished);
                 const next = state.queue.length ? state.queue[0] : null;
                 const startedAt = getServerNow() + 900;
                 let nextPayload = null;
@@ -6264,43 +6274,41 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                     const meta = await fetchYouTubeOEmbed(directId);
                     if (!isCurrent()) return;
                     elCatalogLabel.textContent = "พบลิงก์ YouTube";
-                    lastFullSearchQuery = searchQuery
+                    lastFullSearchQuery = q
                     renderSearchItems([meta], check.ok);
                     return;
                 }
-                const { effectiveQuery, corrected } = resolveCorrectedSearchQuery(q);
-                const searchQuery = effectiveQuery || q;
-                const correctedLabel = count => `ผลการค้นหาสำหรับ "${searchQuery}" (${count})`;
-                const qKey = safeKey(searchQuery);
+                const searchQuery = q;
+                const qKey = safeKey(q);
                 const localHitRaw = forceRefresh ? null : readLocalSearchCache(qKey);
-                const localHit = Array.isArray(localHitRaw) ? rankYouTubeSearchItems(localHitRaw, searchQuery) : localHitRaw;
+                const localHit = localHitRaw;
                 const localCacheIsStale = Array.isArray(localHit) && localHit.length > 0 && localHit.length < 5;
                 if (Array.isArray(localHit) && localHit.length >= 5) {
                     if (!isCurrent()) return;
                     elCacheBadge.hidden = true;
                     if (elCacheRefreshBtn) elCacheRefreshBtn.hidden = false;
                     if (!localHit.length) showStatus("ไม่พบเพลงที่ตรงกับคำค้นหา");
-                    else { elCatalogLabel.textContent = corrected ? correctedLabel(localHit.length) : `ผลการค้นหาจากแคชในเครื่อง (${localHit.length})`; lastFullSearchQuery = searchQuery;
+                    else { elCatalogLabel.textContent = `ผลการค้นหาจากแคชในเครื่อง (${localHit.length})`; lastFullSearchQuery = searchQuery;
                     renderSearchItems(localHit, check.ok); }
                     return;
                 }
                 const sharedHitRaw = forceRefresh || localCacheIsStale ? null : await readSharedSearchCache(qKey);
-                const sharedHit = Array.isArray(sharedHitRaw) ? rankYouTubeSearchItems(sharedHitRaw, searchQuery) : sharedHitRaw;
+                const sharedHit = sharedHitRaw;
                 if (!isCurrent()) return;
                 if (Array.isArray(sharedHit) && sharedHit.length >= 5) {
                     writeLocalSearchCache(qKey, sharedHit);
                     elCacheBadge.hidden = true;
                     if (elCacheRefreshBtn) elCacheRefreshBtn.hidden = false;
                     if (!sharedHit.length) showStatus("ไม่พบเพลงที่ตรงกับคำค้นหา");
-                    else { elCatalogLabel.textContent = corrected ? correctedLabel(sharedHit.length) : `ผลการค้นหาจากแคชส่วนกลาง (${sharedHit.length})`; lastFullSearchQuery = searchQuery;
+                    else { elCatalogLabel.textContent = `ผลการค้นหาจากแคชส่วนกลาง (${sharedHit.length})`; lastFullSearchQuery = searchQuery;
                     renderSearchItems(sharedHit, check.ok); }
                     return;
                 }
                 const showLocalFallback = () => {
-                    const fallback = searchLocalSuggestions(searchQuery);
+                    const fallback = searchLocalSuggestions(q);
                     if (fallback.length) {
                         if (elCacheRefreshBtn) elCacheRefreshBtn.hidden = q.length < 2 || Boolean(extractYouTubeId(q));
-                        elCatalogLabel.textContent = corrected ? correctedLabel(fallback.length) : `ผลการค้นหาจากประวัติ/คลังเพลง (${fallback.length})`;
+                        elCatalogLabel.textContent = `ผลการค้นหาจากประวัติ/คลังเพลง (${fallback.length})`;
                         elCacheBadge.hidden = true;
                         lastFullSearchQuery = searchQuery
                     renderSearchItems(fallback, check.ok);
@@ -6314,7 +6322,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                     return;
                 }
                 const apiItems = await callYouTubeSearchApi(searchQuery, 50, { forAutoDj: false, signal: controller.signal });
-                const items = Array.isArray(apiItems) ? rankYouTubeSearchItems(apiItems, searchQuery) : apiItems;
+                const items = apiItems;
                 if (!isCurrent()) return;
                 if (!Array.isArray(items) || !items.length) {
                     if (forceRefresh) {
@@ -6329,7 +6337,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                 writeLocalSearchCache(qKey, items);
                 writeSharedSearchCache(qKey, items);
                 if (!isCurrent()) return;
-                elCatalogLabel.textContent = corrected ? correctedLabel(items.length) : `ผลการค้นหาใหม่จาก YouTube (${items.length})`;
+                elCatalogLabel.textContent = `ผลการค้นหาใหม่จาก YouTube (${items.length})`;
                 lastFullSearchQuery = searchQuery;
                 renderSearchItems(items, check.ok);
             } catch (err) {
@@ -6339,13 +6347,10 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                     showStatus("ค้นหาใหม่บน YouTube ไม่สำเร็จ — เชื่อมต่อไม่ได้ กรุณาลองอีกครั้ง");
                     currentSearchItems = [];
                 } else {
-                    const fallbackCorrection = resolveCorrectedSearchQuery(q);
-                    const fallbackQuery = fallbackCorrection.effectiveQuery || q;
-                    const fallback = searchLocalSuggestions(fallbackQuery);
+                    const fallbackQuery = q;
+                    const fallback = searchLocalSuggestions(q);
                     if (fallback.length) {
-                        elCatalogLabel.textContent = fallbackCorrection.corrected
-                            ? `ผลการค้นหาสำหรับ "${fallbackQuery}" (${fallback.length})`
-                            : `ผลการค้นหาจากประวัติ/คลังเพลง (${fallback.length})`;
+                        elCatalogLabel.textContent = `ผลการค้นหาจากประวัติ/คลังเพลง (${fallback.length})`;
                         elCacheBadge.hidden = true;
                         lastFullSearchQuery = fallbackQuery;
                         renderSearchItems(fallback, check.ok);
