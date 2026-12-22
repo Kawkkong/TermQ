@@ -3192,7 +3192,7 @@ button.status-pill:active { transform: scale(0.97); }
 
 /* v105 cross-platform voice, search and queue refinements */
 .chat-voice-card,.chat-voice-play-btn{ -webkit-appearance:none; appearance:none; box-sizing:border-box; padding:0; margin:0; line-height:1; }
-.chat-voice-card{display:flex;align-items:center;gap:10px;min-width:190px;max-width:min(250px,64vw);padding:2px 4px}
+.chat-voice-card{display:flex;align-items:center;gap:10px;min-width:190px;max-width:min(250px,64vw);padding:0}
 .chat-voice-play-btn{width:32px;height:32px;min-width:32px;min-height:32px;flex:0 0 32px;display:inline-flex;align-items:center;justify-content:center;border:0;border-radius:50%;background:linear-gradient(135deg,rgba(255,107,157,.95),rgba(139,124,255,.95));color:#fff;cursor:pointer}
 .chat-voice-track{position:relative;display:flex;align-items:center;flex:1 1 auto;min-width:45px;min-height:30px;height:30px;padding:0;border:0;border-radius:99px;background:transparent;overflow:visible;cursor:pointer;touch-action:pan-y;-webkit-tap-highlight-color:transparent}
 .chat-voice-bar{display:block;width:100%;height:6px;border-radius:99px;background:rgba(139,124,255,.20);overflow:hidden;pointer-events:none}
@@ -3206,6 +3206,7 @@ button.status-pill:active { transform: scale(0.97); }
 #members-modal .member-name{font-size:15px;font-weight:600}
 .queue-collapse-toggle{display:inline-flex;align-items:center;gap:7px;flex:1 1 auto;min-height:36px;padding:4px 0;-webkit-appearance:none;appearance:none;touch-action:manipulation;-webkit-tap-highlight-color:transparent;border:0;background:transparent;color:var(--ink);cursor:pointer;text-align:left}
 .queue-body{display:block;max-height:2000px;opacity:1;overflow:hidden;visibility:visible;transition:max-height 320ms var(--ease-smooth),opacity 240ms ease}
+:root[data-perf="battery"] .queue-body{transition-duration:0ms}
 .queue-body-inner{min-height:0;overflow:visible}
 .queue-panel.is-collapsed{gap:0!important}
 .queue-panel.is-collapsed .queue-body{max-height:0!important;opacity:0!important;margin:0!important;padding:0!important;visibility:hidden;pointer-events:none}
