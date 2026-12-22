@@ -2,7 +2,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         import {
             getDatabase, ref, set, update, get, push, remove, onValue, onDisconnect, runTransaction, query, limitToLast, serverTimestamp
         } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
-        import { ROOM_ID, ROOM_ROOT, roomStorageKey, initRoomUI, ensureCurrentRoom, cleanupExpiredRooms, connectRooms, missingRoomCode } from "./rooms.js?v=3";
+        import { ROOM_ID, ROOM_ROOT, roomStorageKey, initRoomUI, ensureCurrentRoom, cleanupExpiredRooms, connectRooms, missingRoomCode } from "./rooms.js?v=4";
 
         const MAX_QUOTA = 10;
         const BONUS_QUOTA = 5;
@@ -57,10 +57,10 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         const SYNC_LOCKED_BATTERY_MS = 1800;
         const SYNC_LOCKED_NORMAL_MS = 1500;
         const SYNC_OWNER_MS = 850;
-        const SYNC_DEADBAND_SEC = isSmartTv ? 0.22 : 0.06;
-        const SYNC_SOFT_SEEK_SEC = isSmartTv ? 0.90 : (isAndroidDevice ? 0.34 : (IS_IOS_DEVICE ? 0.42 : 0.35));
-        const SYNC_HARD_SEEK_SEC = isSmartTv ? 1.50 : ((IS_IOS_DEVICE || isAndroidDevice) ? 0.90 : 0.75);
-        const HARD_SEEK_COOLDOWN_MS = isSmartTv ? 8000 : (isAndroidDevice ? 2600 : (IS_IOS_DEVICE ? 3500 : 3800));
+        const SYNC_DEADBAND_SEC = isSmartTv ? 0.22 : (IS_IOS_DEVICE ? 0.18 : 0.06);
+        const SYNC_SOFT_SEEK_SEC = isSmartTv ? 0.90 : (IS_IOS_DEVICE ? 0.65 : (isAndroidDevice ? 0.34 : 0.35));
+        const SYNC_HARD_SEEK_SEC = isSmartTv ? 1.50 : (IS_IOS_DEVICE ? 1.25 : (isAndroidDevice ? 0.90 : 0.75));
+        const HARD_SEEK_COOLDOWN_MS = isSmartTv ? 8000 : (IS_IOS_DEVICE ? 8000 : (isAndroidDevice ? 2600 : 3800));
         const BURST_SETTLE_MS = 260;
         const OWNER_DRIFT_BROADCAST_SEC = 0.35;
 
@@ -529,7 +529,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     triggerCalculatedMicroBurst(drift, 0.45);
                 }
                 updateSyncIndicator(absDrift);
-                if (!isDesktopDevice && absDrift >= 0.22) performAdaptiveHardSeek(getTargetPlaybackSec(state.nowPlaying), true);
+                if (!isDesktopDevice && absDrift >= (IS_IOS_DEVICE ? 0.65 : 0.22)) performAdaptiveHardSeek(getTargetPlaybackSec(state.nowPlaying), true);
             }, 3000);
         }
 
@@ -670,16 +670,10 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             return `<svg viewBox="-1 -1 26 26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${base}<path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M18.36 5.64a9 9 0 0 1 0 12.73"/><path d="M21.18 2.82a13 13 0 0 1 0 18.36"/></svg>`;
         }
 
+        let lastAppliedPlayerVolume=null;
         function applyVolumeToPlayer() {
             if (!ytPlayer || !ytPlayerReady) return;
-            try {
-                if (typeof ytPlayer.setVolume === "function") ytPlayer.setVolume(state.volume);
-                if (state.isMuted || state.volume <= 0) {
-                    if (typeof ytPlayer.mute === "function") ytPlayer.mute();
-                } else {
-                    if (typeof ytPlayer.unMute === "function") ytPlayer.unMute();
-                }
-            } catch { }
+            try { if(state.isMuted||state.volume<=0){if(!ytPlayer.isMuted?.())ytPlayer.mute?.();return;} if(ytPlayer.isMuted?.())ytPlayer.unMute?.(); if(lastAppliedPlayerVolume!==state.volume){ytPlayer.setVolume?.(state.volume);lastAppliedPlayerVolume=state.volume;} } catch { }
         }
 
         function updateVolumeUI() {
@@ -757,6 +751,11 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         const elChatError = document.getElementById("chat-error");
         const elLightbox = document.getElementById("image-lightbox");
         const elLightboxImg = document.getElementById("lightbox-img");
+        const elLightboxPrev=document.getElementById("lightbox-prev"),elLightboxNext=document.getElementById("lightbox-next"),elLightboxCounter=document.getElementById("lightbox-counter");let activeGallery=[],activeGalleryIndex=0;
+        function openChatGallery(list,index){activeGallery=list||[];activeGalleryIndex=index||0;renderChatGallery();elLightbox.hidden=false;}
+        function renderChatGallery(){if(!activeGallery.length)return;elLightboxImg.src=activeGallery[activeGalleryIndex];if(elLightboxCounter)elLightboxCounter.textContent=(activeGalleryIndex+1)+" / "+activeGallery.length;const multi=activeGallery.length>1;if(elLightboxPrev)elLightboxPrev.hidden=!multi;if(elLightboxNext)elLightboxNext.hidden=!multi;}
+        function stepChatGallery(delta){if(!activeGallery.length)return;activeGalleryIndex=(activeGalleryIndex+delta+activeGallery.length)%activeGallery.length;renderChatGallery();}
+        elLightboxPrev?.addEventListener("click",e=>{e.stopPropagation();stepChatGallery(-1);});elLightboxNext?.addEventListener("click",e=>{e.stopPropagation();stepChatGallery(1);});document.addEventListener("keydown",e=>{if(elLightbox.hidden)return;if(e.key==="ArrowLeft")stepChatGallery(-1);if(e.key==="ArrowRight")stepChatGallery(1);if(e.key==="Escape"){elLightbox.hidden=true;activeGallery=[];}});let galleryTouchX=0;elLightbox.addEventListener("touchstart",e=>{galleryTouchX=e.touches[0]?.clientX||0;},{passive:true});elLightbox.addEventListener("touchend",e=>{const dx=(e.changedTouches[0]?.clientX||galleryTouchX)-galleryTouchX;if(Math.abs(dx)>45)stepChatGallery(dx<0?1:-1);},{passive:true});
 
         const elNameModal = document.getElementById("name-modal");
         const elNameForm = document.getElementById("name-form");
@@ -2413,12 +2412,16 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 const key=String(msg.key||(String(msg.ts||"")+"_"+String(msg.user||"")));if(existing.has(key))return;
                 const mine=msg.senderId?msg.senderId===termqClientId:Boolean(state.currentUser&&msg.user===state.currentUser),wrap=document.createElement("div");
                 wrap.dataset.chatKey=key;wrap.className="chat-msg"+(mine?" mine":"");if(hasRenderedChatOnce)wrap.classList.add("chat-msg-enter");
+                const avatar=document.createElement(msg.avatar?"img":"span");avatar.className="chat-sender-avatar";if(msg.avatar){avatar.src=msg.avatar;avatar.alt="";}else avatar.textContent=(msg.user||"?").trim().slice(0,1).toUpperCase();
                 const meta=document.createElement("div");meta.className="chat-meta";const sender=document.createElement("span");sender.className="chat-sender";sender.textContent=msg.user||"ผู้ร่วมห้อง";const time=document.createElement("span");time.className="chat-time";time.textContent=formatClockTime(msg.ts);meta.append(sender,time);
                 const bubble=document.createElement("div");bubble.className="chat-bubble";
-                if(msg.mediaType==="image"&&msg.mediaData){const img=document.createElement("img");img.className="chat-media-img";img.src=msg.mediaData;img.alt="รูปภาพในแชท";img.loading="eager";img.decoding="async";img.fetchPriority="low";img.addEventListener("click",()=>{elLightboxImg.src=msg.mediaData;elLightbox.hidden=false;});bubble.appendChild(img);}
+                const imageList=msg.mediaType==="images"&&Array.isArray(msg.mediaList)?msg.mediaList:(msg.mediaType==="image"&&msg.mediaData?[msg.mediaData]:[]);
+                if(imageList.length){if(!msg.text)bubble.classList.add("is-media-only");if(imageList.length>1){const stack=document.createElement("div");stack.className="chat-media-stack";imageList.slice(0,3).forEach(src=>{const im=document.createElement("img");im.src=src;im.alt="รูปภาพในแชท";stack.appendChild(im);});const count=document.createElement("span");count.className="chat-media-stack-count";count.textContent="1/"+imageList.length;stack.appendChild(count);stack.addEventListener("click",()=>openChatGallery(imageList,0));bubble.appendChild(stack);}else{const img=document.createElement("img");img.className="chat-media-img";img.src=imageList[0];img.alt="รูปภาพในแชท";img.loading="lazy";img.addEventListener("click",()=>openChatGallery(imageList,0));bubble.appendChild(img);}}
+                else if(msg.mediaType==="audio"&&msg.mediaData){const audio=document.createElement("audio");audio.className="chat-voice-player";audio.src=msg.mediaData;audio.controls=true;audio.preload="metadata";bubble.appendChild(audio);}
+                else if(msg.mediaType==="image"&&msg.mediaData){const img=document.createElement("img");img.className="chat-media-img";img.src=msg.mediaData;img.alt="รูปภาพในแชท";img.loading="eager";img.decoding="async";img.fetchPriority="low";img.addEventListener("click",()=>{elLightboxImg.src=msg.mediaData;elLightbox.hidden=false;});bubble.appendChild(img);}
                 else if(msg.mediaType==="video"&&msg.mediaData){const vid=document.createElement("video");vid.className="chat-media-video";vid.src=msg.mediaData;vid.controls=true;vid.playsInline=true;vid.preload="metadata";bubble.appendChild(vid);}
                 if(msg.text){const p=document.createElement("p");p.className="chat-text";p.textContent=msg.text;bubble.appendChild(p);}
-                wrap.append(meta,bubble);frag.appendChild(wrap);
+                wrap.append(avatar,meta,bubble);frag.appendChild(wrap);
             });
             if(frag.childNodes.length)elChatMessages.appendChild(frag);
             if(!hasRenderedChatOnce||wasNearBottom)unreadChatCount=0;else if(added>0)unreadChatCount+=added;
@@ -2431,10 +2434,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             elChatFileInput.click();
         });
 
-        elChatFileInput.addEventListener("change", (e) => {
-            const file = e.target.files && e.target.files[0];
-            if (file) handleSelectedChatFile(file);
-        });
+        elChatFileInput.addEventListener("change", async e => { const files=Array.from(e.target.files||[]).slice(0,6); if(files.length>1&&files.every(f=>f.type.startsWith("image/"))){try{const list=[];for(const file of files)list.push(await compressImageToDataUrl(file));state.pendingChatMedia={type:"images",list};elChatPreviewImg.src=list[0];elChatPreviewImg.hidden=false;elChatPreviewVideo.hidden=true;elChatAttachPreview.hidden=false;elChatPreviewLabel.textContent="🖼️ รูปภาพ "+list.length+" รูป";}catch(err){clearPendingChatMedia();showChatError(err.message||"เตรียมรูปภาพไม่สำเร็จ");}}else if(files[0])handleSelectedChatFile(files[0]); });
 
         elChatRemoveMediaBtn.addEventListener("click", clearPendingChatMedia);
 
@@ -2483,13 +2483,11 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 const payload = {
                     user: state.currentUser,
                     senderId: termqClientId,
+                    avatar: state.userAvatar || "",
                     text: text || "",
                     ts: getServerNow()
                 };
-                if (media) {
-                    payload.mediaType = media.type;
-                    payload.mediaData = media.data;
-                }
+                if (media) { payload.mediaType=media.type; if(media.type==="images")payload.mediaList=media.list;else payload.mediaData=media.data; if(media.duration)payload.audioDurationSec=media.duration; }
 
                 const newMsgRef = push(ref(db, `${ROOM_ROOT}/chatByDay/${todayKey}`));
                 await set(newMsgRef, payload);
@@ -2511,10 +2509,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             }
         });
 
-        elLightbox.addEventListener("click", () => {
-            elLightbox.hidden = true;
-            elLightboxImg.src = "";
-        });
+        elLightbox.addEventListener("click", event => {if(event.target===elLightboxPrev||event.target===elLightboxNext)return;elLightbox.hidden=true;elLightboxImg.src="";activeGallery=[];});
 
 
         function getPrimaryArtistKey(track) {
@@ -4786,7 +4781,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                 let lead = clamp(Number(adaptiveSeekLeadSec) || (isAndroidDevice ? 0.16 : 0.18), minLead, maxLead);
                 let greenStreak = 0;
                 let finalDrift = Infinity;
-                const syncTargetSec = manual ? 0.04 : (isSmartTv ? 0.18 : 0.07);
+                const syncTargetSec = manual ? 0.04 : (isSmartTv ? 0.18 : (IS_IOS_DEVICE ? 0.18 : 0.07));
                 let converged = false;
                 let initialPlayerState = -1;
                 try { initialPlayerState = ytPlayer.getPlayerState(); } catch { }
@@ -4803,7 +4798,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                         return true;
                     }
                 }
-                const effectiveAttempts = Math.max(1, maxAttempts);
+                const effectiveAttempts = IS_IOS_DEVICE && !manual ? Math.min(2, Math.max(1, maxAttempts)) : Math.max(1, maxAttempts);
 
                 for (let attempt = 0; attempt < effectiveAttempts; attempt++) {
                     if (runId !== activeConvergeRunId) return false;
@@ -6444,7 +6439,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
         elSearchInput.addEventListener("blur",cancelSearchPreview);
         const elSearchSticky=document.getElementById("search-sticky"),elSearchCollapseBtn=document.getElementById("search-collapse-btn"),elAppScrollShell=document.getElementById("app-scroll-shell");
         let searchScrollRaf=0;
-        const updateSearchCollapse=()=>{searchScrollRaf=0;const top=Math.max(window.scrollY||0,elAppScrollShell?.scrollTop||0);if(top<=28){elSearchSticky.classList.remove("is-collapsed","is-expanded-manual");return;}if(elSearchPopover.hidden&&!elSearchSticky.classList.contains("is-expanded-manual"))elSearchSticky.classList.add("is-collapsed");else elSearchSticky.classList.remove("is-collapsed");};
+        let searchCollapsedState=false;const updateSearchCollapse=()=>{searchScrollRaf=0;const top=Math.max(window.scrollY||0,elAppScrollShell?.scrollTop||0);if(top<24){searchCollapsedState=false;elSearchSticky.classList.remove("is-collapsed","is-expanded-manual");return;}if(top>56)searchCollapsedState=true;if(searchCollapsedState&&elSearchPopover.hidden&&!elSearchSticky.classList.contains("is-expanded-manual"))elSearchSticky.classList.add("is-collapsed");else if(!searchCollapsedState)elSearchSticky.classList.remove("is-collapsed");};
         const queueSearchCollapseUpdate=()=>{if(!searchScrollRaf)searchScrollRaf=requestAnimationFrame(updateSearchCollapse);};
         window.addEventListener("scroll",queueSearchCollapseUpdate,{passive:true});elAppScrollShell?.addEventListener("scroll",queueSearchCollapseUpdate,{passive:true});
         elSearchCollapseBtn?.addEventListener("click",()=>{elSearchSticky.classList.add("is-expanded-manual");elSearchSticky.classList.remove("is-collapsed");elSearchInput.focus({preventScroll:true});});
