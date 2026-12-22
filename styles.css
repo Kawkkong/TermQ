@@ -3179,6 +3179,7 @@ button.status-pill:active { transform: scale(0.97); }
 .modal-sheet{-webkit-backdrop-filter:var(--tq-blur);backdrop-filter:var(--tq-blur);background-color:rgba(255,255,255,.74);transition:transform 200ms var(--ease-smooth),visibility 0s linear 0s;transform:translate3d(0,14px,0) scale(.985)}:root[data-theme="dark"] .modal-sheet{background-color:rgba(22,18,38,.78)}.modal-backdrop.open .modal-sheet{transform:translate3d(0,0,0) scale(1)}
 
 /* Chat avatar row alignment and animated search control sizing */
+.search-collapse-btn{display:inline-flex;opacity:0;pointer-events:none}
 .chat-msg{flex-direction:row;align-items:flex-end;gap:8px}.chat-msg.mine{flex-direction:row-reverse}.chat-body{display:flex;flex-direction:column;align-items:flex-start;min-width:0;gap:3px;max-width:calc(100% - 40px)}.chat-msg.mine .chat-body{align-items:flex-end}
 .search-collapse-btn{flex:0 0 0;width:0;min-width:0;height:44px;padding:0;border-width:0;overflow:hidden}
 .yt-search-sticky.is-collapsed:not(.is-expanded-manual) .search-collapse-btn{flex:0 0 44px;width:44px;min-width:44px;padding:0;border-width:1px}
