@@ -3150,3 +3150,6 @@ button.status-pill:active { transform: scale(0.97); }
 .autodj-playlist-add input{min-height:44px;min-width:0;font-size:16px}
 .autodj-playlist-add button{min-height:44px}
 @media(max-width:719px){.lyrics-lines{height:138px;max-height:138px;padding:0 14px}.lyrics-line{min-height:46px;padding:8px 4px;font-size:15.5px;line-height:1.45}}
+
+/* Keep the collapsed search icon anchored to the left edge. */
+.yt-search-sticky.is-collapsed:not(.is-expanded-manual) .yt-search-sticky-inner{justify-content:flex-start}
