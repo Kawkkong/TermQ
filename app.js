@@ -2992,12 +2992,14 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
             const pool = typeof autoDjPoolItems !== "undefined" && Array.isArray(autoDjPoolItems) ? autoDjPoolItems : [];
             [...pool, ...(Array.isArray(state.history) ? state.history : [])].forEach(item => { add(item?.artist); add(item?.channel); });
             const entries = [...candidates.entries()].map(([normalized, label]) => ({ compact: compactSearchText(normalized), label, words: tokenizeSearchText(normalized) }));
-            const effectiveQuery = tokenizeSearchText(raw).map(token => {
+            const effectiveQuery = raw.split(/\s+/u).filter(Boolean).map(rawToken => {
+                const token = normalizeSearchText(rawToken).replace(/\s+/g, "");
+                if (!token || !/[a-z]/i.test(token)) return rawToken;
                 for (const entry of entries) {
                     if (entry.compact === token) return entry.label;
                     if (!entry.words.includes(token) && (isFuzzyTokenMatch(token, entry.compact) || entry.words.some(word => isFuzzyTokenMatch(token, word)))) return entry.label;
                 }
-                return token;
+                return rawToken;
             }).join(" ");
             return { effectiveQuery, corrected: effectiveQuery.toLowerCase() !== raw.toLowerCase() };
         }
