@@ -3109,8 +3109,6 @@ button.status-pill:active { transform: scale(0.97); }
 
 /* Header anchoring, Android search geometry and responsive room QR */
 .yt-header { top:0; margin-top:0; }
-.yt-search-box { height:46px; min-height:46px; max-height:46px; box-sizing:border-box; border-width:1px; }
-.yt-search-box:focus-within { border-width:1px; }
 :root.is-android .yt-search-sticky { overflow-anchor:none; transform:none; }
 @media (hover:none) and (pointer:coarse) { :root.is-android .yt-search-input { font-size:16px; line-height:1.25; height:100%; padding:0 8px 0 18px; margin:0; box-sizing:border-box; } }
 .status-pill { gap:7px; } .status-pill > svg { display:block; flex:0 0 16px; }
@@ -3143,20 +3141,8 @@ button.status-pill:active { transform: scale(0.97); }
 .autodj-playlist-add button{min-height:44px}
 @media(max-width:719px){.lyrics-lines{height:138px;max-height:138px;padding:0 14px}.lyrics-line{min-height:46px;padding:8px 4px;font-size:15.5px;line-height:1.45}}
 
-/* Keep the collapsed search icon anchored to the left edge. */
-.yt-search-sticky.is-collapsed:not(.is-expanded-manual) .yt-search-sticky-inner{justify-content:flex-start}
 
-
-/* TermQ UX polish 103 */
-.yt-search-sticky-inner{display:flex;justify-content:flex-end}.yt-search-area{margin-left:auto;justify-content:flex-end;width:100%;max-width:720px;min-width:0;transition:max-width 360ms cubic-bezier(.22,1,.36,1),opacity 240ms ease,transform 240ms ease}
-.yt-search-sticky.is-collapsed:not(.is-expanded-manual) .yt-search-area{max-width:44px;min-width:0;margin-left:auto;justify-content:flex-end}
-.yt-search-box{max-width:720px;opacity:1;transform:translateX(0);transition:max-width 360ms cubic-bezier(.22,1,.36,1),opacity 240ms ease,transform 240ms ease,flex-basis 360ms cubic-bezier(.22,1,.36,1)}
-.search-collapse-btn{display:inline-flex;flex:0 0 44px;width:44px;height:44px;min-width:44px;-webkit-backdrop-filter:var(--tq-blur);backdrop-filter:var(--tq-blur);background-color:rgba(255,255,255,.72);border:1px solid var(--glass-edge);box-shadow:var(--glass-rim),0 8px 24px -10px rgba(30,20,60,.35);opacity:0;transform:scale(.88);pointer-events:none;transition:opacity 240ms ease,transform 240ms ease}
-:root[data-theme="dark"] .search-collapse-btn{background-color:rgba(22,18,38,.76)}
-.yt-search-sticky.is-collapsed:not(.is-expanded-manual) .yt-search-box{flex:0 0 0;max-width:0;width:0;opacity:0;transform:translateX(8px);pointer-events:none;padding:0;border-width:0}
-.yt-search-sticky.is-collapsed:not(.is-expanded-manual) .search-collapse-btn{display:inline-flex;opacity:1;transform:scale(1);pointer-events:auto}
-.yt-search-sticky.is-expanded-manual .yt-search-area{max-width:720px}.yt-search-sticky.is-expanded-manual .yt-search-box{max-width:720px;opacity:1;transform:none;pointer-events:auto}
-.yt-search-sticky.is-expanded-manual .search-collapse-btn{opacity:0;transform:scale(.88);pointer-events:none}
+.yt-search-sticky-inner{display:flex;justify-content:flex-end}
 @media(max-width:959px){.watch-shell{display:flex;flex-direction:column;gap:14px}.main-column,.side-column{display:contents}.main-column>section:first-child{order:1}#room-card{order:2;position:static}#queue-panel{order:3;position:static}#chat-panel{order:4}}
 .chat-bubble.is-media-only{padding:0;background:transparent;border:0;box-shadow:none}.chat-media-img{width:auto;height:auto;min-height:0;max-width:min(260px,68vw);max-height:320px;aspect-ratio:auto;object-fit:contain;background:transparent;border-radius:14px;display:block}
 .chat-msg{display:flex;align-items:flex-end;gap:8px}.chat-msg.mine{flex-direction:row-reverse}.chat-sender-avatar{width:32px;height:32px;flex:0 0 32px;object-fit:cover;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;background:var(--surface-soft);color:var(--muted);font-weight:800}
@@ -3169,24 +3155,10 @@ button.status-pill:active { transform: scale(0.97); }
 .room-switch-carousel{display:flex;align-items:center;gap:6px;min-width:0}.room-switch-list{flex:1 1 auto;scroll-behavior:smooth;scroll-snap-type:x mandatory}.room-switch-nav{width:32px;height:32px;flex:0 0 32px;border:1px solid var(--glass-edge);border-radius:50%;background:var(--glass-bg-soft);color:var(--ink)}.room-switch-btn{display:flex;flex-direction:column;align-items:flex-start;gap:5px;padding:10px 13px;border-radius:14px;background:var(--glass-bg-soft);border:1px solid var(--glass-edge)}.room-switch-online{font-size:11px;color:#16a34a}.room-switch-current{font-size:10px;color:var(--pink-ink);border:1px solid var(--pink);border-radius:99px;padding:2px 7px}
 .modal-backdrop{opacity:1;background:transparent;transition:visibility 0s linear 180ms}.modal-backdrop::before{content:"";position:fixed;inset:0;background:rgba(24,18,40,.36);opacity:0;transition:opacity 180ms ease;pointer-events:none}.modal-backdrop.open{opacity:1;transition-delay:0s}.modal-backdrop.open::before{opacity:1}
 .modal-sheet{-webkit-backdrop-filter:var(--tq-blur);backdrop-filter:var(--tq-blur);background-color:rgba(255,255,255,.74);transition:transform 200ms var(--ease-smooth),visibility 0s linear 0s;transform:translate3d(0,14px,0) scale(.985)}:root[data-theme="dark"] .modal-sheet{background-color:rgba(22,18,38,.78)}.modal-backdrop.open .modal-sheet{transform:translate3d(0,0,0) scale(1)}
-
-/* Chat avatar row alignment and animated search control sizing */
-.search-collapse-btn{display:inline-flex;opacity:0;pointer-events:none}
 .chat-msg{flex-direction:row;align-items:flex-end;gap:8px}.chat-msg.mine{flex-direction:row-reverse}.chat-body{display:flex;flex-direction:column;align-items:flex-start;min-width:0;gap:3px;max-width:calc(100% - 40px)}.chat-msg.mine .chat-body{align-items:flex-end}
-.search-collapse-btn{flex:0 0 0;width:0;min-width:0;height:44px;padding:0;border-width:0;overflow:hidden}
-.yt-search-sticky.is-collapsed:not(.is-expanded-manual) .search-collapse-btn{flex:0 0 44px;width:44px;min-width:44px;padding:0;border-width:1px}
 .modal-sheet{position:relative;z-index:1}
 
-/* TermQ 104: GPU search fade, custom voice controls, collapsible queue */
 .yt-search-sticky-inner{display:flex;justify-content:flex-end}
-.yt-search-area{position:relative;margin-left:auto;width:100%;max-width:720px;min-height:46px;display:flex;align-items:center;justify-content:flex-end}
-.yt-search-box{width:100%;max-width:720px;flex:1 1 auto;opacity:1;transform-origin:right center;transform:scaleX(1) translate3d(0,0,0);pointer-events:auto;will-change:transform,opacity;transition:transform 460ms cubic-bezier(.22,1,.36,1),opacity 340ms ease,border-color var(--dur) ease,box-shadow var(--dur) ease}
-.yt-search-sticky.is-collapsed:not(.is-expanded-manual) .yt-search-box{opacity:0;transform:scaleX(.16) translate3d(10px,0,0);pointer-events:none;overflow:hidden}
-.search-collapse-btn{position:absolute;right:0;top:50%;z-index:3;width:44px;height:44px;min-width:44px;flex:0 0 44px;display:inline-flex;align-items:center;justify-content:center;border-radius:50%;-webkit-backdrop-filter:var(--tq-blur);backdrop-filter:var(--tq-blur);background-color:rgba(255,255,255,.76);border:1px solid var(--glass-edge);box-shadow:var(--glass-rim),0 8px 24px -10px rgba(30,20,60,.38);opacity:0;transform:translateY(-50%) scale(.84);pointer-events:none;transition:opacity 340ms ease,transform 420ms cubic-bezier(.22,1,.36,1)}
-:root[data-theme="dark"] .search-collapse-btn{background-color:rgba(22,18,38,.80)}
-.yt-search-sticky.is-collapsed:not(.is-expanded-manual) .search-collapse-btn{display:inline-flex;opacity:1;transform:translateY(-50%) scale(1);pointer-events:auto}
-.yt-search-sticky.is-expanded-manual .search-collapse-btn{opacity:0;transform:translateY(-50%) scale(.84);pointer-events:none}
-.yt-search-sticky.is-expanded-manual .yt-search-box{opacity:1;transform:scaleX(1) translate3d(0,0,0);pointer-events:auto}
 /* Voice player and queue collapse rules are consolidated below. */
 
 
