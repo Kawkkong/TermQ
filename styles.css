@@ -2893,7 +2893,41 @@ button.status-pill:active { transform: scale(0.97); }
 }
 
 
-/* Vote-to-skip count states; additive only, preserving existing glass/background styling. */
-.skip-btn.has-vote-count { position: relative; }
-.skip-vote-count { display: inline-flex; align-items: center; justify-content: center; min-width: 2.2em; margin-left: 5px; font-size: 10px; font-weight: 800; line-height: 1; opacity: .82; }
-.skip-btn.is-voted { outline: 1px solid currentColor; }
+/* Vote-to-skip: auto-expand width to fit count text on all devices */
+.np-actions-right #owner-skip-btn.has-vote-count,
+.np-actions-right .skip-btn.has-vote-count,
+:root.is-android .np-actions-right #owner-skip-btn.has-vote-count,
+:root.is-android .np-actions-right .skip-btn.has-vote-count {
+    position: relative;
+    width: auto;
+    min-width: 30px;
+    padding: 0 10px;
+    gap: 5px;
+    white-space: nowrap;
+}
+@media (max-width: 768px) {
+    .np-actions-right #owner-skip-btn.has-vote-count,
+    .np-actions-right .skip-btn.has-vote-count {
+        width: auto;
+        min-width: 32px;
+        padding: 0 10px;
+    }
+}
+.skip-vote-count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin-left: 0;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+.np-actions-right #owner-skip-btn.is-voted,
+.np-actions-right .skip-btn.is-voted {
+    background-color: var(--pink-soft);
+    border-color: rgba(240, 84, 138, 0.45);
+    color: var(--pink-ink);
+    outline: none;
+}
