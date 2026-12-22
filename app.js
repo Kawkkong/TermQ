@@ -6328,8 +6328,8 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                 writeSharedSearchCache(qKey, items);
                 if (!isCurrent()) return;
                 elCatalogLabel.textContent = corrected ? correctedLabel(items.length) : `ผลการค้นหาใหม่จาก YouTube (${items.length})`;
-                lastFullSearchQuery = searchQuery
-                    renderSearchItems(items, check.ok);
+                lastFullSearchQuery = searchQuery;
+                renderSearchItems(items, check.ok);
             } catch (err) {
                 if (!isCurrent()) return;
                 console.error("TermQ YouTube search failed:", err);
@@ -6337,12 +6337,16 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                     showStatus("ค้นหาใหม่บน YouTube ไม่สำเร็จ — เชื่อมต่อไม่ได้ กรุณาลองอีกครั้ง");
                     currentSearchItems = [];
                 } else {
-                    const fallback = searchLocalSuggestions(searchQuery);
+                    const fallbackCorrection = resolveCorrectedSearchQuery(q);
+                    const fallbackQuery = fallbackCorrection.effectiveQuery || q;
+                    const fallback = searchLocalSuggestions(fallbackQuery);
                     if (fallback.length) {
-                        elCatalogLabel.textContent = corrected ? correctedLabel(fallback.length) : `ผลการค้นหาจากประวัติ/คลังเพลง (${fallback.length})`;
+                        elCatalogLabel.textContent = fallbackCorrection.corrected
+                            ? `ผลการค้นหาสำหรับ "${fallbackQuery}" (${fallback.length})`
+                            : `ผลการค้นหาจากประวัติ/คลังเพลง (${fallback.length})`;
                         elCacheBadge.hidden = true;
-                        lastFullSearchQuery = searchQuery
-                    renderSearchItems(fallback, check.ok);
+                        lastFullSearchQuery = fallbackQuery;
+                        renderSearchItems(fallback, check.ok);
                     } else {
                         showStatus(err?.message === "ค้นหาช้าเกินไป ลองกดค้นหาอีกครั้ง" ? err.message : (err?.message || "ค้นหาไม่สำเร็จ"));
                     }
