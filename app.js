@@ -2,7 +2,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         import {
             getDatabase, ref, set, update, get, push, remove, onValue, onDisconnect, runTransaction, query, limitToLast, serverTimestamp
         } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
-        import { ROOM_ID, ROOM_ROOT, roomStorageKey, initRoomUI, ensureCurrentRoom, connectRooms, missingRoomCode } from "./rooms.js?v=1";
+        import { ROOM_ID, ROOM_ROOT, roomStorageKey, initRoomUI, ensureCurrentRoom, cleanupExpiredRooms, connectRooms, missingRoomCode } from "./rooms.js?v=2";
 
         const MAX_QUOTA = 10;
         const BONUS_QUOTA = 5;
@@ -723,10 +723,10 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         const elQueueList = document.getElementById("queue-list");
         const elQueueEmpty = document.getElementById("queue-empty");
         const elQuotaIndicator = document.getElementById("quota-indicator");
-        const elUserNamePill = document.getElementById("user-name-pill");
+        const elUserNamePill = document.getElementById("user-pill");
         const elCurrentUserLabel = document.getElementById("current-user-label");
-        const elThemeTogglePill = document.getElementById("theme-toggle-pill");
-        const elPerfTogglePill = document.getElementById("perf-toggle-pill");
+        const elThemeTogglePill = document.getElementById("theme-toggle-btn");
+        const elPerfTogglePill = document.getElementById("perf-toggle-btn");
 
         const elChatDateBadge = document.getElementById("chat-date-badge");
         const elChatMessages = document.getElementById("chat-messages");
@@ -917,7 +917,9 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             document.documentElement.setAttribute("data-theme", state.theme);
             safeSetStorage("termq_theme", state.theme);
             if (elThemeTogglePill) {
-                elThemeTogglePill.textContent = state.theme === "dark" ? "🌙 มืด" : "☀️ สว่าง";
+                const dark = state.theme === "dark";
+                elThemeTogglePill.innerHTML = dark ? '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.9 13A9 9 0 0 1 11 3.1 9 9 0 1 0 20.9 13Z"/></svg>' : '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/></svg>';
+                elThemeTogglePill.setAttribute("aria-label", dark ? "เปลี่ยนเป็นโหมดสว่าง" : "เปลี่ยนเป็นโหมดมืด"); elThemeTogglePill.title = dark ? "โหมดมืด" : "โหมดสว่าง";
             }
         }
 
@@ -926,7 +928,9 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             document.documentElement.setAttribute("data-perf", state.perfMode);
             safeSetStorage("termq_perf_mode", state.perfMode);
             if (elPerfTogglePill) {
-                elPerfTogglePill.textContent = state.perfMode === "normal" ? "⚡ โหมดปกติ" : "🔋 ประหยัดแบต";
+                const normal = state.perfMode === "normal";
+                elPerfTogglePill.innerHTML = normal ? '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 10-13h-7z"/></svg>' : '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="16" height="12" rx="2"/><path d="M21 10v4M7 14l3-4 2 3 3-4"/></svg>';
+                elPerfTogglePill.setAttribute("aria-label", normal ? "เปิดโหมดประหยัดแบต" : "เปิดโหมดปกติ"); elPerfTogglePill.title = normal ? "โหมดปกติ" : "ประหยัดแบต";
                 elPerfTogglePill.classList.toggle("active-normal", state.perfMode === "normal");
             }
             updatePulseState();
@@ -6571,7 +6575,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
             currentSearchItems = [];
             selectedSearchIndex = -1;
             elSearchResults.innerHTML = "";
-            elSearchInput.focus();
+            elSearchInput.focus({ preventScroll:true });
         });
         document.addEventListener("click", (e) => {
             if (!elSearchArea.contains(e.target)) closeSearchPopoverAndReset();
@@ -7014,7 +7018,9 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
 
             const fbApp = initializeApp(cfg);
             const database = getDatabase(fbApp);
-            const fb = { ref, get, onValue, runTransaction, serverTimestamp };
+            const fb = { ref, get, set, update, remove, onValue, runTransaction, serverTimestamp };
+            // Lazy cleanup before validating the requested room.
+            await cleanupExpiredRooms(database, fb, getServerNow()).catch(error => console.warn("[TermQ] Expired room cleanup failed:", error));
             // ห้องที่ไม่มีจริง: อย่าเขียนข้อมูลใด ๆ แล้วรอให้หน้าเปลี่ยนไปห้องหลัก
             if (ROOM_ID && !(await ensureCurrentRoom(database, fb))) await new Promise(() => {});
             db = database;
