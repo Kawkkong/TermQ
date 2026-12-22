@@ -3724,6 +3724,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                     if (db) writePresence().catch((err) => console.warn("[TermQ] Presence heartbeat failed:", err));
                 }, 10000);
                 if (presenceUnsubscribe) presenceUnsubscribe();
+                onValue(ref(db, "room/skipVotes"), snap => { roomSkipVotes = snap.val() || null; evaluateSkipVotes(); updateSkipVoteButtonUI(); }, handleFirebaseListenerError("room/skipVotes"));
                 presenceUnsubscribe = onValue(ref(db, "room/presence"), (snap) => {
                     const now = getServerNow();
                     let activeCount = 0;
@@ -3743,6 +3744,8 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                     });
                     onlinePresenceCount = activeCount;
                     presenceInitialized = true;
+                    evaluateSkipVotes();
+                    updateSkipVoteButtonUI();
                     if (activeCount >= 1) {
                         resumeRoomForListener();
                     } else if (previousCount > 0) {
@@ -4032,9 +4035,32 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
             }, Math.min(12000, 2500 * attempt));
         }
 
-        async function advanceTrack(expectedInstanceId, { naturalEnd = false } = {}) {
+        let roomSkipVotes = null;
+        function getSkipVoteSummary(track = state.nowPlaying) {
+            const activeUsers=Math.max(1,onlinePresenceClientIds.size||onlinePresenceCount||1),required=Math.floor(activeUsers/2)+1;
+            const data=roomSkipVotes&&roomSkipVotes.instanceId===track?.instanceId?roomSkipVotes:{},voters=data.voters||{};
+            const validVoterIds=Object.keys(voters).filter(id=>voters[id]&&onlinePresenceClientIds.has(id));
+            const myId=String(termqClientId||'').replace(/_[^_]+_[^_]+$/,'');
+            return {activeUsers,required,count:validVoterIds.length,validVoterIds,voted:validVoterIds.includes(myId),isOwner:Boolean(track&&isCurrentTrackController(track))};
+        }
+        async function toggleSkipVote(track = state.nowPlaying) {
+            if(!db||!track||!state.nowPlaying||track.instanceId!==state.nowPlaying.instanceId)return;
+            const summary=getSkipVoteSummary(track);
+            if(summary.isOwner||summary.required<=1){showKbToast('⏭ กำลังข้ามเพลง...');return advanceTrack(track.instanceId);}
+            const voterId=String(termqClientId||'').replace(/_[^_]+_[^_]+$/,'');if(!voterId)return;
+            const voterRef=ref(db,'room/skipVotes/voters/'+voterId);
+            try{
+                await runTransaction(ref(db,'room/skipVotes'),current=>{const next=current&&current.instanceId===track.instanceId?{...current,voters:{...(current.voters||{})}}:{instanceId:track.instanceId,voters:{}};if(next.voters[voterId])delete next.voters[voterId];else next.voters[voterId]=true;return next;});
+                const snap=await get(ref(db,'room/skipVotes')),data=snap.val()||{};
+                if(data.instanceId===track.instanceId&&data.voters?.[voterId]){onDisconnect(voterRef).remove().catch(()=>{});showKbToast('โหวตข้ามเพลงแล้ว');}else showKbToast('ยกเลิกโหวตแล้ว');
+            }catch(error){console.warn('[TermQ] Skip vote failed:',error);showKbToast('ส่งโหวตไม่สำเร็จ');}
+            evaluateSkipVotes();updateSkipVoteButtonUI();
+        }
+        function evaluateSkipVotes(){const track=state.nowPlaying;if(!track||!roomSkipVotes||roomSkipVotes.instanceId!==track.instanceId)return;const summary=getSkipVoteSummary(track);if(summary.count>=summary.required)advanceTrack(track.instanceId,{votePassed:true});}
+        function updateSkipVoteButtonUI(){const btn=document.getElementById('owner-skip-btn');if(!btn)return;const summary=getSkipVoteSummary();btn.classList.toggle('has-vote-count',!summary.isOwner&&summary.required>1);btn.classList.toggle('is-voted',summary.voted);let count=btn.querySelector('.skip-vote-count');if(!count){count=document.createElement('span');count.className='skip-vote-count';btn.appendChild(count);}count.textContent=summary.count+'/'+summary.required;btn.title=summary.isOwner?'ข้ามเพลง (เจ้าของเพลง)':summary.required<=1?'ข้ามเพลง':'โหวตข้ามเพลง';}
+        async function advanceTrack(expectedInstanceId, { naturalEnd = false, votePassed = false } = {}) {
             if (!db || !state.nowPlaying || isAdvancing) return;
-            if (!naturalEnd && !isCurrentTrackAdvancer(state.nowPlaying)) return;
+            if (!naturalEnd && !votePassed && !isCurrentTrackAdvancer(state.nowPlaying)) return;
             if (presenceInitialized && onlinePresenceCount <= 0) { await pauseRoomForNoListeners(); return; }
             isAdvancing = true;
             const skipBtn = document.getElementById("owner-skip-btn");
@@ -4077,6 +4103,8 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                     return nextPayload || null;
                 });
                 if (!tx.committed) return;
+                await remove(ref(db, 'room/skipVotes')).catch(() => {});
+                roomSkipVotes = null;
                 recordTrackHistory(finished, Number(ytPlayer && ytPlayerReady && ytPlayer.getDuration()) || finished.durationSec, { completed: Boolean(naturalEnd) });
                 if ((finished.addedById || finished.addedBy) && !finished.isAutoDj) {
                     const ownerKey = finished.addedById ? safeUserKey(finished.addedById) : safeUserKey(finished.addedBy);
@@ -5726,11 +5754,11 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
 
             const controllerMode = isCurrentTrackController(track);
             const isAutoDj = Boolean(track.isAutoDj);
-            const canSkip = controllerMode || isAutoDj;
+            const canSkip = true;
             const initial = (track.channel || "Y").trim().charAt(0).toUpperCase();
 
             const skipBtnHtml = canSkip
-                ? `<button type="button" class="btn btn-soft skip-btn" id="owner-skip-btn" aria-label="${isAutoDj ? "ข้ามเพลงสุ่ม" : "ข้ามเพลง"}" title="${isAutoDj ? "ข้ามเพลงสุ่ม (→)" : "ข้ามเพลง (→)"}"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M5.5 5.2v13.6a1 1 0 0 0 1.56.83l9.44-6.8a1 1 0 0 0 0-1.66l-9.44-6.8A1 1 0 0 0 5.5 5.2ZM17 5a1 1 0 0 1 1 1v12a1 1 0 1 1-2 0V6a1 1 0 0 1 1-1Z"/></svg></button>`
+                ? `<button type="button" class="btn btn-soft skip-btn" id="owner-skip-btn" aria-label="โหวตข้ามเพลง" title="โหวตข้ามเพลง"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M5.5 5.2v13.6a1 1 0 0 0 1.56.83l9.44-6.8a1 1 0 0 0 0-1.66l-9.44-6.8A1 1 0 0 0 5.5 5.2ZM17 5a1 1 0 0 1 1 1v12a1 1 0 1 1-2 0V6a1 1 0 0 1 1-1Z"/></svg><span class="skip-vote-count">0/1</span></button>`
                 : `<span class="owner-hint">คุมโดย ${escapeHtml(track.addedBy)}</span>`;
 
             const addedChipText = isAutoDj
@@ -5772,12 +5800,13 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                     elSkipSlot.innerHTML = skipBtnHtml;
                     if (canSkip) {
                         const skipBtn = document.getElementById("owner-skip-btn");
-                        if (skipBtn) skipBtn.addEventListener("click", () => advanceTrack(track.instanceId));
+                        if (skipBtn) skipBtn.addEventListener("click", () => toggleSkipVote(track));
                     }
                 }
                 ensureLyricsTrack(track);
                 bindManualSyncInteractions();
                 updatePulseState();
+                updateSkipVoteButtonUI();
                 syncYouTubePlayer(false);
                 return;
             }
@@ -5857,6 +5886,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
             const elQualitySelect = document.getElementById("quality-select");
 
             updateVolumeUI();
+            updateSkipVoteButtonUI();
             updateSeekTimeline();
             const sharedSeekSlider = document.getElementById("song-seek-slider");
             if (sharedSeekSlider) {
@@ -6611,13 +6641,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                     showKbToast("ยังไม่มีเพลงที่กำลังเล่น");
                     return;
                 }
-                const canSkip = isCurrentTrackController(state.nowPlaying) || state.nowPlaying.isAutoDj;
-                if (canSkip) {
-                    showKbToast("⏭ กำลังข้ามเพลง...");
-                    advanceTrack(state.nowPlaying.instanceId);
-                } else {
-                    showKbToast(`🔒 เพลงนี้คุมโดย ${state.nowPlaying.addedBy}`);
-                }
+                toggleSkipVote(state.nowPlaying);
                 return;
             }
 
