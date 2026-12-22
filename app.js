@@ -3334,7 +3334,20 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
             try { safeSetStorage(AUTODJ_SHUFFLE_LOCAL_PREFIX + lang, JSON.stringify(value)); } catch { }
         }
 
-        function normalizeAutoDjShuffleState(current, poolIds) {
+        function spotifyDitherShuffleIds(poolIds, byId) {
+            const groups = new Map();
+            for (const id of poolIds || []) { const artist = getPrimaryArtistKey(byId?.get(id)); const key = artist || String(id); if (!groups.has(key)) groups.set(key, []); groups.get(key).push(id); }
+            const ranked = [];
+            for (const ids of groups.values()) { const shuffled = shuffleArrayFisherYates(ids); const n = shuffled.length; const io = Math.random(); shuffled.forEach((id,k) => ranked.push({id,value:(k+io+(Math.random()*0.2-0.1))/n})); }
+            ranked.sort((a,b)=>a.value-b.value); return ranked.map(x=>x.id);
+        }
+        function buildFreshSpotifyShuffleBag(poolIds, byId, recentPlayedIds = []) {
+            const recent = new Map(); const latest = [...new Set(recentPlayedIds || [])].slice(-40); latest.forEach((id,i)=>recent.set(id,40-latest.length+i));
+            let best = null, bestScore = -Infinity;
+            for(let i=0;i<6;i++){const order=spotifyDitherShuffleIds(poolIds,byId);let penalty=0;order.forEach((id,pos)=>{const rank=recent.get(id)||0;if(rank)penalty+=(40-rank)/(pos+1);});if(-penalty>bestScore){bestScore=-penalty;best=order;}}
+            return best || shuffleArrayFisherYates(poolIds);
+        }
+        function normalizeAutoDjShuffleState(current, poolIds, byId = null, recentPlayedIds = []) {
             const poolSet = new Set(poolIds);
             const hasSavedCycle = Boolean(current && (current.version === 2 || current.version === 3)
                 && Array.isArray(current.bag) && Array.isArray(current.cyclePlayedIds));
@@ -3347,12 +3360,12 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
             if (!hasSavedCycle) {
                 // Fisher-Yates is applied to the very first cycle as well as each reset.
                 cyclePlayedIds = [];
-                bag = shuffleArrayFisherYates(poolIds);
+                bag = byId ? buildFreshSpotifyShuffleBag(poolIds, byId, recentPlayedIds) : shuffleArrayFisherYates(poolIds);
             } else {
                 const inBag = new Set(bag);
                 const newlyAddedIds = poolIds.filter((id) => !cyclePlayedIds.includes(id) && !inBag.has(id));
                 // A playlist can grow mid-cycle; randomize only its new additions.
-                bag.push(...shuffleArrayFisherYates(newlyAddedIds));
+                for (const id of shuffleArrayFisherYates(newlyAddedIds)) bag.splice(Math.floor(Math.random()*(bag.length+1)),0,id);
                 if (!bag.length && poolIds.length) {
                     cyclePlayedIds = [];
                     bag = shuffleArrayFisherYates(poolIds);
@@ -3379,7 +3392,8 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
             const byId = new Map(pool.filter(item => item?.videoId).map(item => [String(item.videoId), item]));
             const poolIds = [...byId.keys()];
             if (!poolIds.length) return { state: current, item: null };
-            const next = normalizeAutoDjShuffleState(current, poolIds);
+            const recentPlayedIds=[...(state.history||[]).slice(-40).map(x=>x?.videoId).filter(Boolean),...sessionPlayedIds.slice(-40)];
+            const next = normalizeAutoDjShuffleState(current, poolIds, byId, recentPlayedIds);
             const recentSet = recentIds instanceof Set ? recentIds : new Set(recentIds || []);
             const artistsInPool = new Set(pool.map(getPrimaryArtistKey).filter(Boolean));
             const latestArtist = next.recentArtists[0] || "";
@@ -3463,10 +3477,10 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                 const ids = [...new Set(items.map(item => item.videoId))];
                 if (db) {
                     try {
-                        const tx = await runTransaction(ref(db, "room/autoDjShuffleState/" + lang), current => normalizeAutoDjShuffleState(current, ids));
+                        const tx = await runTransaction(ref(db, "room/autoDjShuffleState/" + lang), current => normalizeAutoDjShuffleState(current, ids, new Map(items.map(item=>[String(item.videoId),item])), [...(state.history||[]).slice(-40).map(x=>x?.videoId).filter(Boolean),...sessionPlayedIds.slice(-40)]));
                         if (tx.committed && tx.snapshot && tx.snapshot.exists()) saveAutoDjShuffleState(lang, tx.snapshot.val());
                     } catch (error) { console.warn("[TermQ] Shuffle bag refresh failed:", lang, error); }
-                } else saveAutoDjShuffleState(lang, normalizeAutoDjShuffleState(readAutoDjShuffleState(lang), ids));
+                } else saveAutoDjShuffleState(lang, normalizeAutoDjShuffleState(readAutoDjShuffleState(lang), ids, new Map(items.map(item=>[String(item.videoId),item])), [...(state.history||[]).slice(-40).map(x=>x?.videoId).filter(Boolean),...sessionPlayedIds.slice(-40)]));
             }
         }
 
