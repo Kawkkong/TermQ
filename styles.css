@@ -3194,3 +3194,12 @@ button.status-pill:active { transform: scale(0.97); }
 .yt-search-sticky.is-collapsed:not(.is-expanded-manual) .search-collapse-btn{opacity:1;transform:translateY(-50%) scale(1);pointer-events:auto}
 .yt-search-sticky.is-expanded-manual .search-collapse-btn{opacity:0;transform:translateY(-50%) scale(.88);pointer-events:none}
 .yt-search-sticky.is-expanded-manual .yt-search-box{opacity:1;transform:scaleX(1) translate3d(0,0,0);pointer-events:auto}
+
+
+/* Search control: opacity-only crossfade; keep both elements at fixed geometry. */
+.yt-search-box{transform:none!important;transform-origin:initial;will-change:opacity;transition:opacity 520ms ease,border-color var(--dur) ease,box-shadow var(--dur) ease!important}
+.yt-search-sticky.is-collapsed:not(.is-expanded-manual) .yt-search-box{opacity:0;transform:none!important;pointer-events:none}
+.yt-search-sticky.is-expanded-manual .yt-search-box{opacity:1;transform:none!important;pointer-events:auto}
+.search-collapse-btn{transform:translateY(-50%)!important;transition:opacity 520ms ease!important}
+.yt-search-sticky.is-collapsed:not(.is-expanded-manual) .search-collapse-btn{opacity:1;transform:translateY(-50%)!important;pointer-events:auto}
+.yt-search-sticky.is-expanded-manual .search-collapse-btn{opacity:0;transform:translateY(-50%)!important;pointer-events:none}
