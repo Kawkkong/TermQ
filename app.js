@@ -10,7 +10,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         const MIN_AUTODJ_DURATION_SEC = 75; // กันคลิป YouTube Shorts (<= 60-74 วิ)
         const MIN_SEARCH_DURATION_SEC = 65; // กรองคลิป Short ออกจากการค้นหาด้วย
         const MAX_AUTODJ_DURATION_SEC = 7 * 60; // ไม่สุ่มเพลงที่ยาวเกิน 7 นาที (420 วินาที)
-        const LOCAL_CACHE_KEY = "termq_yt_search_cache_v7";
+        const LOCAL_CACHE_KEY = "termq_yt_search_cache_v8";
         const LOCAL_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
         const SHARED_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
         const AUTODJ_CACHE_TTL_MS = 6 * 60 * 60 * 1000; // รีเฟรชคลัง Auto-DJ ทุก 6 ชม. ไม่ซ้ำวน
@@ -2626,7 +2626,10 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
     "Valentina Ploy", "WIM", "LANDOKMAI", "Serious Bacon", "No One Else", "THE TOYS",
     "Billkin", "PP Krit", "MILLI", "AUTTA", "Saran", "TaitosmitH", "Paper Planes",
     "Only Monday", "Zom Marie", "Mirrr", "Telex Telexs", "Moving and Cut", "H 3 F",
-    "Yented", "Slapkiss", "bamm", "ATLAS", "PERSES", "LYKN", "DICE"
+    "Yented", "Slapkiss", "bamm", "ATLAS", "PERSES", "LYKN", "DICE",
+    "Silly Fools", "Big Ass", "Clash", "Loso", "Paradox", "Labanoon", "Klear",
+    "Zeal", "RSFRIENDS", "GMM GRAMMY OFFICIAL", "Moderndog", "Retrospect",
+    "Sweet Mullet", "Lomosonic", "Pongsit", "Carabao"
 ];
 function detectAutoDjLanguage(track = {}, metadata = {}) {
     const title = String(track.title || metadata.title || "");
@@ -2850,7 +2853,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
         async function readSharedSearchCache(queryKey, ttlMs = SHARED_CACHE_TTL_MS) {
             if (!db) return null;
             try {
-                const snap = await get(ref(db, `room/searchCacheV2/${queryKey}`));
+                const snap = await get(ref(db, `room/searchCacheV3/${queryKey}`));
                 const val = snap.val();
                 if (!val || !Array.isArray(val.items)) return null;
                 if (getServerNow() - (val.ts || 0) > ttlMs) return null;
@@ -2863,7 +2866,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
         async function writeSharedSearchCache(queryKey, items) {
             if (!db || !Array.isArray(items) || !items.length) return;
             try {
-                await set(ref(db, `room/searchCacheV2/${queryKey}`), {
+                await set(ref(db, `room/searchCacheV3/${queryKey}`), {
                     ts: getServerNow(),
                     items
                 });
@@ -2955,52 +2958,133 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
 
         function normalizeSearchText(value) { return String(value||'').normalize('NFKC').toLocaleLowerCase('th-TH').replace(/[\[\](){}【】「」『』]/g,' ').replace(/[^\p{L}\p{N}\s]/gu,' ').replace(/\s+/g,' ').trim(); }
         function tokenizeSearchText(value) { return normalizeSearchText(value).split(/\s+/u).filter(Boolean); }
-        function levenshteinDistanceBounded(a,b,maxDist=2) { if(a===b)return 0;if(Math.abs(a.length-b.length)>maxDist)return maxDist+1;let prev=Array.from({length:b.length+1},(_,i)=>i);for(let i=1;i<=a.length;i++){const cur=[i];let min=i;for(let j=1;j<=b.length;j++){const v=Math.min(cur[j-1]+1,prev[j]+1,prev[j-1]+(a[i-1]===b[j-1]?0:1));cur[j]=v;min=Math.min(min,v);}if(min>maxDist)return maxDist+1;prev=cur;}return prev[b.length]; }
-        function detectSearchQueryIntent(rawQuery) { const q=normalizeSearchText(rawQuery);return {wantsCover:/\bcover\b|คัฟเวอร์/.test(q),wantsKaraoke:/karaoke|คาราโอเกะ/.test(q),wantsLive:/\blive\b|สด|คอนเสิร์ต/.test(q),wantsRemix:/remix|รีมิกซ์|slowed|nightcore|instrumental|reaction|รีแอค/.test(q),wantsAcoustic:/acoustic|อะคูสติก/.test(q),wantsLyric:/lyrics?|lyric video|เนื้อเพลง/.test(q),wantsLongCompilation:/1 hour|10 hours?|full album|รวมเพลง|non stop|medley/.test(q)}; }
+        function compactSearchText(value) { return normalizeSearchText(value).replace(/\s+/g, ""); }
+        function levenshteinDistanceBounded(a, b, maxDist = 2) {
+            if (a === b) return 0;
+            if (Math.abs(a.length - b.length) > maxDist) return maxDist + 1;
+            const d = Array.from({ length: a.length + 1 }, () => Array(b.length + 1).fill(0));
+            for (let i = 0; i <= a.length; i++) d[i][0] = i;
+            for (let j = 0; j <= b.length; j++) d[0][j] = j;
+            for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) {
+                const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+                let v = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + cost);
+                if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) v = Math.min(v, d[i - 2][j - 2] + 1);
+                d[i][j] = v;
+            }
+            return d[a.length][b.length] <= maxDist ? d[a.length][b.length] : maxDist + 1;
+        }
+        function isFuzzyTokenMatch(token, word) {
+            const a = compactSearchText(token), b = compactSearchText(word);
+            if (!a || !b) return false;
+            if (a === b || b.startsWith(a)) return true;
+            if (a.length >= 5 && a.length === b.length && [...a].sort().join("") === [...b].sort().join("")) return true;
+            const limit = a.length >= 6 ? 2 : 1;
+            return a.length >= 3 && b.length >= 3 && levenshteinDistanceBounded(a, b, limit) <= limit;
+        }
+        function resolveCorrectedSearchQuery(rawQuery) {
+            const raw = String(rawQuery || "").trim(), candidates = new Map();
+            const add = value => {
+                const label = String(value || "").replace(/\s*[-–—]\s*Topic$/i, "").trim();
+                const normalized = normalizeSearchText(label);
+                if (normalized.length >= 3 && /[a-z]/i.test(label)) candidates.set(normalized, label);
+            };
+            AUTODJ_THAI_WHITELIST.forEach(add);
+            const pool = typeof autoDjPoolItems !== "undefined" && Array.isArray(autoDjPoolItems) ? autoDjPoolItems : [];
+            [...pool, ...(Array.isArray(state.history) ? state.history : [])].forEach(item => { add(item?.artist); add(item?.channel); });
+            const entries = [...candidates.entries()].map(([normalized, label]) => ({ compact: compactSearchText(normalized), label, words: tokenizeSearchText(normalized) }));
+            const effectiveQuery = tokenizeSearchText(raw).map(token => {
+                for (const entry of entries) {
+                    if (entry.compact === token) return entry.label;
+                    if (!entry.words.includes(token) && (isFuzzyTokenMatch(token, entry.compact) || entry.words.some(word => isFuzzyTokenMatch(token, word)))) return entry.label;
+                }
+                return token;
+            }).join(" ");
+            return { effectiveQuery, corrected: effectiveQuery.toLowerCase() !== raw.toLowerCase() };
+        }
+        function detectSearchQueryIntent(rawQuery) {
+            const q = normalizeSearchText(rawQuery);
+            return {
+                wantsCover: /\bcover\b|คัฟเวอร์/.test(q), wantsKaraoke: /karaoke|คาราโอเกะ/.test(q),
+                wantsLive: /\blive\b|สด|คอนเสิร์ต/.test(q),
+                wantsRemix: /remix|รีมิกซ์|slowed|reverb|nightcore|instrumental|reaction|รีแอค/.test(q),
+                wantsAcoustic: /acoustic|อะคูสติก/.test(q), wantsLyric: /lyrics?|lyric video|เนื้อเพลง/.test(q),
+                wantsLongCompilation: /1 hour|10 hours?|full album|รวมเพลง|non stop|medley/.test(q),
+                wantsSlowed: /slowed/.test(q), wantsReverb: /reverb/.test(q), wantsNightcore: /nightcore/.test(q),
+                wantsInstrumental: /instrumental/.test(q), wantsReaction: /reaction|รีแอค/.test(q)
+            };
+        }
         function getRoomHistoryMap() { return new Map((state.history||[]).filter(x=>x?.videoId).map(x=>[String(x.videoId),x])); }
-                function scoreLocalMusicMatch(item, rawQuery, historyMap = null) {
-            const title=normalizeSearchText(item?.title), channel=normalizeSearchText(item?.channel), query=normalizeSearchText(rawQuery);
-            const tokens=tokenizeSearchText(rawQuery), hay=title+' '+channel+' '+normalizeSearchText(item?.artist);
-            if(!tokens.length)return 0;let score=0;
-            if(title===query)score+=42;if(title.startsWith(query))score+=28;if(channel===query||channel.startsWith(query))score+=24;
-            if(tokens.every(t=>title.includes(t)))score+=22;else if(tokens.every(t=>hay.includes(t)))score+=14;
-            if(tokens.some(t=>hay.includes(t)))score+=8;
-            if(tokens.some(t=>t.length>=3&&title.split(/\s+/).some(w=>levenshteinDistanceBounded(t,w,2)<=2)))score+=6;
-            const intent=detectSearchQueryIntent(rawQuery),patterns=[['wantsCover',/cover|คัฟเวอร์/i],['wantsKaraoke',/karaoke|คาราโอเกะ/i],['wantsLive',/\blive\b|คอนเสิร์ต/i],['wantsRemix',/remix|slowed|nightcore|instrumental|reaction|รีแอค/i],['wantsAcoustic',/acoustic/i],['wantsLyric',/lyrics?|เนื้อเพลง/i],['wantsLongCompilation',/1\s*hour|10\s*hours?|full album|รวมเพลง|medley/i]];
-            const raw=normalizeSearchText(rawQuery);
-            for(const [key,re] of patterns){if(re.test(item?.title||'')){const requested=Boolean(intent[key])||(key==='wantsRemix'&&/reaction|รีแอค/.test(raw));score+=requested?20:-44;}}
-            const h=historyMap?.get?.(String(item?.videoId||''))||{};
-            score+=Math.max(-12,Math.min(18,(Number(h.completeCount||0)*3)+(Math.min(Number(h.playCount||0),6))-(Number(h.skipCount||0)*5)));
-            score+=Math.min(20,Math.log10(Number(item?.viewCount||0)+1)*2);
+        function scoreLocalMusicMatch(item, rawQuery, historyMap = null) {
+            const title = normalizeSearchText(item?.title), channel = normalizeSearchText(item?.channel), artist = normalizeSearchText(item?.artist);
+            const query = normalizeSearchText(rawQuery), tokens = tokenizeSearchText(rawQuery);
+            if (!tokens.length) return 0;
+            const hay = [title, channel, artist].join(" "), compactHay = compactSearchText(hay), words = tokenizeSearchText(hay);
+            const matchedTokens = tokens.filter(t => compactHay.includes(compactSearchText(t)) || hay.includes(t) || words.some(w => isFuzzyTokenMatch(t, w))).length;
+            if (matchedTokens === 0) return 0;
+            let score = 0;
+            if (title === query) score += 42;
+            if (title.startsWith(query)) score += 28;
+            if (channel === query || channel.startsWith(query)) score += 24;
+            if (compactSearchText(title).includes(compactSearchText(query))) score += 18;
+            if (compactSearchText(channel + artist).includes(compactSearchText(query))) score += 14;
+            score += matchedTokens * 8;
+            if (matchedTokens === tokens.length) score += 30;
+            if (tokens.some(t => words.some(w => isFuzzyTokenMatch(t, w)))) score += 8;
+            const intent = detectSearchQueryIntent(rawQuery);
+            const variants = [["wantsCover",/cover|คัฟเวอร์/i],["wantsKaraoke",/karaoke|คาราโอเกะ/i],["wantsLive",/\blive\b|คอนเสิร์ต/i],["wantsRemix",/remix|slowed|reverb|nightcore|instrumental|reaction|รีแอค/i],["wantsAcoustic",/acoustic/i],["wantsLyric",/lyrics?|เนื้อเพลง/i],["wantsLongCompilation",/1\s*hour|10\s*hours?|full album|รวมเพลง|medley/i]];
+            for (const [key, re] of variants) if (re.test(item?.title || "")) score += intent[key] ? 20 : -44;
+            const hist = historyMap?.get?.(String(item?.videoId || "")) || {};
+            score += Math.max(-12, Math.min(18, Number(hist.completeCount || 0) * 3 + Math.min(Number(hist.playCount || 0), 6) - Number(hist.skipCount || 0) * 5));
+            score += Math.min(20, Math.log10(Number(item?.viewCount || 0) + 1) * 2);
             return score;
         }
-                function scoreYouTubeSearchItem(item, query, apiIndex = 0, historyMap = null) {
-            const title=normalizeSearchText(item?.title), channel=normalizeSearchText(item?.channel), raw=normalizeSearchText(query);
-            const tokens=tokenizeSearchText(query), hay=title+" "+channel, intent=detectSearchQueryIntent(query);
-            const history=historyMap?.get?.(String(item?.videoId||""))||{};
-            let score=Math.max(0,26-apiIndex*0.8);
-            if(title===raw)score+=42;if(title.startsWith(raw))score+=28;if(channel===raw||channel.startsWith(raw))score+=24;
-            if(tokens.length>1&&tokens.every(t=>title.includes(t)))score+=14;
-            if(tokens.length>1&&tokens.every(t=>channel.includes(t)))score+=11;
-            if(tokens.some(t=>hay.includes(t)))score+=8;
-            if(tokens.some(t=>t.length>=3&&title.split(/\s+/).some(w=>levenshteinDistanceBounded(t,w,2)<=2)))score+=6;
-            if(tokens.length&&tokens.every(t=>hay.includes(t)))score+=22;
-            let cursor=-1,ordered=true;for(const token of tokens){const at=hay.indexOf(token,cursor+1);if(at<0){ordered=false;break;}cursor=at;}if(ordered&&tokens.length>1)score+=8;
-            const rawTitle=String(item?.title||""),rawChannel=String(item?.channel||"");
-            const official=/official|vevo|topic/i.test(rawChannel)||/official\s*(music\s*)?(video|mv|audio)/i.test(rawTitle);
-            const intentPatterns=[["wantsCover",/cover|คัฟเวอร์/i],["wantsKaraoke",/karaoke|คาราโอเกะ/i],["wantsLive",/\blive\b|คอนเสิร์ต/i],["wantsRemix",/remix|slowed|nightcore|instrumental/i],["wantsAcoustic",/acoustic/i],["wantsLyric",/lyrics?|เนื้อเพลง/i],["wantsLongCompilation",/1\s*hour|10\s*hours?|full album|รวมเพลง|non.?stop|medley/i]];
-            for(const [key,re] of intentPatterns){if(re.test(rawTitle)){if(intent[key])score+=20;else if(!official)score-=44;}}
-            if(/-\s*topic\b|\bvevo\b|official/i.test(rawChannel)||/official\s*(music\s*)?(video|mv|audio)/i.test(rawTitle))score+=34;
-            if(/genierock|gmm|what the duck|smallroom|loveis|boxx music|genelab|spicydisc|muzik move|wayfer|high cloud|yupp|grammy|big ass|bodyslam|potato|three man down|tilly birds|cocktail|ink waruntorn|tattoo colour|illslick|p9d/i.test(rawChannel))score+=14;
-            if(String(item?.categoryId||"")==="10")score+=10;
-            if(Number(item?.durationSec)>=105&&Number(item?.durationSec)<=390)score+=10;
-            if(Number(item?.durationSec)>600&&!intent.wantsLongCompilation)score-=28;
-            const views=Number(item?.viewCount||0),likes=Number(item?.likeCount||0);
-            if(views>0)score+=Math.min(50,Math.log10(views+1)*6.2);
-            if(views>=5000&&likes>0)score+=Math.min(12,(likes/views)*280);
-            score+=Math.max(-12,Math.min(18,Number(history.completeCount||0)*3+Math.min(Number(history.playCount||0),6)-Number(history.skipCount||0)*5));
-            if(typeof autoDjPoolItems!=="undefined"&&autoDjPoolItems.some(x=>x?.videoId===item?.videoId))score+=6;
+
+        function scoreYouTubeSearchItem(item, query, apiIndex = 0, historyMap = null) {
+            const title = normalizeSearchText(item?.title), channel = normalizeSearchText(item?.channel);
+            const titleCompact = compactSearchText(title), channelCompact = compactSearchText(channel);
+            const raw = normalizeSearchText(query), tokens = tokenizeSearchText(query), hay = title + " " + channel;
+            const words = tokenizeSearchText(hay), intent = detectSearchQueryIntent(query);
+            const history = historyMap?.get?.(String(item?.videoId || "")) || {};
+            let score = Math.max(0, 26 - apiIndex * 0.8);
+            if (title === raw) score += 42;
+            if (title.startsWith(raw)) score += 28;
+            if (channel === raw || channel.startsWith(raw)) score += 24;
+            const matched = tokens.filter(t => title.includes(t) || channel.includes(t) || titleCompact.includes(compactSearchText(t)) || channelCompact.includes(compactSearchText(t)) || words.some(w => isFuzzyTokenMatch(t, w))).length;
+            if (tokens.length > 1 && matched === tokens.length) score += 24;
+            else score += matched * 5;
+            if (matched === tokens.length && tokens.length) score += 22;
+            if (tokens.some(t => words.some(w => isFuzzyTokenMatch(t, w)))) score += 8;
+
+            const rawTitle = String(item?.title || ""), rawChannel = String(item?.channel || "");
+            const compactChannel = compactSearchText(rawChannel);
+            const trusted = ["GMM GRAMMY OFFICIAL","genierock","RSFRIENDS","Whattheduck","Smallroom","LOVEiS","Boxx Music","GeneLab","Spicydisc","Muzik Move","Tero Music","White Music","Me Records","Warner Music","Sony Music","Universal Music","YUPP","High Cloud","XOXO","Kicks Records","LIT Entertainment","Parinam","Home Run"];
+            const isVerifiedMusicChannel = /-\s*Topic\s*$/i.test(rawChannel) || /\bVEVO\b/i.test(rawChannel) || trusted.some(x => compactChannel.includes(compactSearchText(x)));
+            const hasOfficialMvBadge = /official\s*(mv|music\s*video|audio|visualizer)|【\s*official\s*mv\s*】|\[\s*official\s*mv\s*\]/i.test(rawTitle);
+            const variants = [
+                ["wantsCover",/cover|คัฟเวอร์/i],["wantsKaraoke",/karaoke|คาราโอเกะ/i],
+                ["wantsLyric",/lyrics?|lyric video|เนื้อเพลง/i],["wantsLive",/\blive\b|คอนเสิร์ต|ร้องสด/i],
+                ["wantsRemix",/remix/i],["wantsSlowed",/slowed/i],["wantsReverb",/reverb/i],
+                ["wantsNightcore",/nightcore/i],["wantsInstrumental",/instrumental/i],
+                ["wantsReaction",/reaction|รีแอค/i],["wantsLongCompilation",/1\s*hour|10\s*hours?|รวมเพลง|full album/i]
+            ];
+            const isUnofficialVariant = /cover|คัฟเวอร์|karaoke|คาราโอเกะ|เนื้อเพลง|\blyrics?\b|\blive\b|คอนเสิร์ต|ร้องสด|remix|slowed|reverb|nightcore|instrumental|reaction|1\s*hour|รวมเพลง/i.test(rawTitle);
+            if (isVerifiedMusicChannel && hasOfficialMvBadge && !isUnofficialVariant) score += 85;
+            else if ((isVerifiedMusicChannel || hasOfficialMvBadge) && !isUnofficialVariant) score += 55;
+            if (isUnofficialVariant) score += variants.some(([key,re]) => re.test(rawTitle) && intent[key]) ? 25 : -55;
+            if (String(item?.categoryId || "") === "10") score += 10;
+            if (Number(item?.durationSec) >= 105 && Number(item?.durationSec) <= 390) score += 10;
+            if (Number(item?.durationSec) > 600 && !intent.wantsLongCompilation) score -= 28;
+            const views = Number(item?.viewCount || 0), likes = Number(item?.likeCount || 0);
+            if (views > 0) score += Math.min(38, Math.log10(views + 1) * 4.8);
+            if (views >= 5000 && likes > 0) score += Math.min(12, (likes / views) * 280);
+            score += Math.max(-12, Math.min(18, Number(history.completeCount || 0) * 3 + Math.min(Number(history.playCount || 0), 6) - Number(history.skipCount || 0) * 5));
+            if (typeof autoDjPoolItems !== "undefined" && autoDjPoolItems.some(x => x?.videoId === item?.videoId)) score += 6;
             return score;
+        }
+        function rankYouTubeSearchItems(items, query) {
+            const hist = getRoomHistoryMap();
+            return (Array.isArray(items) ? items : []).map((item,index)=>({item,index,score:scoreYouTubeSearchItem(item,query,index,hist)}))
+                .sort((x,y)=>y.score-x.score||x.index-y.index).map(x=>x.item);
         }
 
         async function callYouTubeSearchApi(q, maxResults = 50, options = {}) {
@@ -6178,40 +6262,45 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                     const meta = await fetchYouTubeOEmbed(directId);
                     if (!isCurrent()) return;
                     elCatalogLabel.textContent = "พบลิงก์ YouTube";
-                    lastFullSearchQuery = q;
+                    lastFullSearchQuery = searchQuery
                     renderSearchItems([meta], check.ok);
                     return;
                 }
-                const qKey = safeKey(q);
-                const localHit = forceRefresh ? null : readLocalSearchCache(qKey);
+                const { effectiveQuery, corrected } = resolveCorrectedSearchQuery(q);
+                const searchQuery = effectiveQuery || q;
+                const correctedLabel = count => `ผลการค้นหาสำหรับ "${searchQuery}" (${count})`;
+                const qKey = safeKey(searchQuery);
+                const localHitRaw = forceRefresh ? null : readLocalSearchCache(qKey);
+                const localHit = Array.isArray(localHitRaw) ? rankYouTubeSearchItems(localHitRaw, searchQuery) : localHitRaw;
                 const localCacheIsStale = Array.isArray(localHit) && localHit.length > 0 && localHit.length < 5;
                 if (Array.isArray(localHit) && localHit.length >= 5) {
                     if (!isCurrent()) return;
                     elCacheBadge.hidden = true;
                     if (elCacheRefreshBtn) elCacheRefreshBtn.hidden = false;
                     if (!localHit.length) showStatus("ไม่พบเพลงที่ตรงกับคำค้นหา");
-                    else { elCatalogLabel.textContent = `ผลการค้นหาจากแคชในเครื่อง (${localHit.length})`; lastFullSearchQuery = q;
+                    else { elCatalogLabel.textContent = corrected ? correctedLabel(localHit.length) : `ผลการค้นหาจากแคชในเครื่อง (${localHit.length})`; lastFullSearchQuery = searchQuery;
                     renderSearchItems(localHit, check.ok); }
                     return;
                 }
-                const sharedHit = forceRefresh || localCacheIsStale ? null : await readSharedSearchCache(qKey);
+                const sharedHitRaw = forceRefresh || localCacheIsStale ? null : await readSharedSearchCache(qKey);
+                const sharedHit = Array.isArray(sharedHitRaw) ? rankYouTubeSearchItems(sharedHitRaw, searchQuery) : sharedHitRaw;
                 if (!isCurrent()) return;
                 if (Array.isArray(sharedHit) && sharedHit.length >= 5) {
                     writeLocalSearchCache(qKey, sharedHit);
                     elCacheBadge.hidden = true;
                     if (elCacheRefreshBtn) elCacheRefreshBtn.hidden = false;
                     if (!sharedHit.length) showStatus("ไม่พบเพลงที่ตรงกับคำค้นหา");
-                    else { elCatalogLabel.textContent = `ผลการค้นหาจากแคชส่วนกลาง (${sharedHit.length})`; lastFullSearchQuery = q;
+                    else { elCatalogLabel.textContent = corrected ? correctedLabel(sharedHit.length) : `ผลการค้นหาจากแคชส่วนกลาง (${sharedHit.length})`; lastFullSearchQuery = searchQuery;
                     renderSearchItems(sharedHit, check.ok); }
                     return;
                 }
                 const showLocalFallback = () => {
-                    const fallback = searchLocalSuggestions(q);
+                    const fallback = searchLocalSuggestions(searchQuery);
                     if (fallback.length) {
                         if (elCacheRefreshBtn) elCacheRefreshBtn.hidden = q.length < 2 || Boolean(extractYouTubeId(q));
-                        elCatalogLabel.textContent = `ผลการค้นหาจากประวัติ/คลังเพลง (${fallback.length})`;
+                        elCatalogLabel.textContent = corrected ? correctedLabel(fallback.length) : `ผลการค้นหาจากประวัติ/คลังเพลง (${fallback.length})`;
                         elCacheBadge.hidden = true;
-                        lastFullSearchQuery = q;
+                        lastFullSearchQuery = searchQuery
                     renderSearchItems(fallback, check.ok);
                         return true;
                     }
@@ -6222,7 +6311,8 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                     else if (!showLocalFallback()) showStatus("โควตาค้นหา YouTube วันนี้เต็มแล้ว — วางลิงก์ YouTube ในช่องค้นหาได้โดยตรง");
                     return;
                 }
-                const items = await callYouTubeSearchApi(q, 50, { forAutoDj: false, signal: controller.signal });
+                const apiItems = await callYouTubeSearchApi(searchQuery, 50, { forAutoDj: false, signal: controller.signal });
+                const items = Array.isArray(apiItems) ? rankYouTubeSearchItems(apiItems, searchQuery) : apiItems;
                 if (!isCurrent()) return;
                 if (!Array.isArray(items) || !items.length) {
                     if (forceRefresh) {
@@ -6237,8 +6327,8 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                 writeLocalSearchCache(qKey, items);
                 writeSharedSearchCache(qKey, items);
                 if (!isCurrent()) return;
-                elCatalogLabel.textContent = `ผลการค้นหาใหม่จาก YouTube (${items.length})`;
-                lastFullSearchQuery = q;
+                elCatalogLabel.textContent = corrected ? correctedLabel(items.length) : `ผลการค้นหาใหม่จาก YouTube (${items.length})`;
+                lastFullSearchQuery = searchQuery
                     renderSearchItems(items, check.ok);
             } catch (err) {
                 if (!isCurrent()) return;
@@ -6247,11 +6337,11 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                     showStatus("ค้นหาใหม่บน YouTube ไม่สำเร็จ — เชื่อมต่อไม่ได้ กรุณาลองอีกครั้ง");
                     currentSearchItems = [];
                 } else {
-                    const fallback = searchLocalSuggestions(q);
+                    const fallback = searchLocalSuggestions(searchQuery);
                     if (fallback.length) {
-                        elCatalogLabel.textContent = `ผลการค้นหาจากประวัติ/คลังเพลง (${fallback.length})`;
+                        elCatalogLabel.textContent = corrected ? correctedLabel(fallback.length) : `ผลการค้นหาจากประวัติ/คลังเพลง (${fallback.length})`;
                         elCacheBadge.hidden = true;
-                        lastFullSearchQuery = q;
+                        lastFullSearchQuery = searchQuery
                     renderSearchItems(fallback, check.ok);
                     } else {
                         showStatus(err?.message === "ค้นหาช้าเกินไป ลองกดค้นหาอีกครั้ง" ? err.message : (err?.message || "ค้นหาไม่สำเร็จ"));
