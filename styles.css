@@ -2891,3 +2891,9 @@ button.status-pill:active { transform: scale(0.97); }
     z-index: 10000;
     overflow: visible;
 }
+
+
+/* Vote-to-skip count states; additive only, preserving existing glass/background styling. */
+.skip-btn.has-vote-count { position: relative; }
+.skip-vote-count { display: inline-flex; align-items: center; justify-content: center; min-width: 2.2em; margin-left: 5px; font-size: 10px; font-weight: 800; line-height: 1; opacity: .82; }
+.skip-btn.is-voted { outline: 1px solid currentColor; }
