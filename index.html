@@ -51,7 +51,7 @@ document.documentElement.setAttribute("data-perf", "battery");
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="./styles.css?v=100">
+<link rel="stylesheet" href="./styles.css?v=101">
 </head>
 <body>
 <div class="bg-backdrop" aria-hidden="true">
@@ -93,8 +93,8 @@ fill="#FFFFFF" />
 <button type="button" class="status-pill room-pill" id="room-pill" title="สลับห้อง: แตะเพื่อเปิดรายการ หรือปัด/ลาก/หมุนล้อเพื่อเปลี่ยนห้อง" aria-label="ห้องหลัก สลับห้อง" aria-haspopup="dialog"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 10 9-7 9 7"/><path d="M5 9v11h14V9M9 20v-6h6v6"/></svg><span id="room-pill-label">ห้องหลัก</span></button>
 <button type="button" class="status-pill members-pill" id="members-pill" title="ดูสมาชิกในห้อง" aria-label="ดูสมาชิกในห้อง" aria-haspopup="dialog"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg><span id="members-count">0</span></button>
 <button type="button" class="status-pill user-pill" id="user-pill" title="เปลี่ยนชื่อเล่น" aria-label="เปลี่ยนชื่อเล่น"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M5 21a7 7 0 0 1 14 0"/></svg><span class="sr-only" id="current-user-label">ตั้งชื่อเล่น</span></button>
-<button type="button" class="status-pill toggle-pill" id="theme-toggle-btn" title="สลับโหมดมืด / สว่าง" aria-label="เปลี่ยนเป็นโหมดมืด"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/></svg></button>
 <button type="button" class="status-pill toggle-pill" id="perf-toggle-btn" title="สลับโหมดปกติ / ประหยัดแบต" aria-label="เปิดโหมดประหยัดแบต"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 10-13h-7z"/></svg></button>
+<button type="button" class="status-pill toggle-pill" id="theme-toggle-btn" title="สลับโหมดมืด / สว่าง" aria-label="เปลี่ยนเป็นโหมดมืด"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/></svg></button>
 <span class="status-pill quota-pill" id="quota-indicator">0 / 10 เพลง</span>
 </div>
 </div>
@@ -103,6 +103,7 @@ fill="#FFFFFF" />
 <div class="yt-search-sticky" id="search-sticky">
 <div class="yt-search-sticky-inner">
 <div class="yt-search-area" id="search-area">
+<button type="button" class="search-collapse-btn" id="search-collapse-btn" aria-label="เปิดช่องค้นหา" title="ค้นหา"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-4-4"></path></svg></button>
 <div class="yt-search-box">
 <input type="text" inputmode="search" enterkeyhint="search" id="song-search-input"
 class="yt-search-input" placeholder="ค้นหาชื่อเพลง หรือวางลิงก์..." autocomplete="off">
@@ -254,28 +255,14 @@ placeholder="วางลิ้งค์ที่นี่">
 <!-- Room switch / create / join -->
 <div class="modal-backdrop room-modal" id="room-modal" role="dialog" aria-modal="true" aria-labelledby="room-modal-title">
 <div class="modal-sheet">
-<div class="modal-header">
-<h3 class="modal-title" id="room-modal-title">ห้อง</h3>
-<button type="button" class="icon-btn" data-close data-autofocus aria-label="ปิด">✕</button>
-</div>
-<div class="room-share">
-<div class="room-qr" id="room-modal-qr" role="img" aria-label="QR code สำหรับเข้าห้องนี้"></div>
-<p class="room-code-hint" id="room-code-hint"></p>
-<button type="button" class="btn btn-soft" id="room-copy-btn">คัดลอกลิงก์</button>
-</div>
-<form class="room-join" id="room-join-form" novalidate>
-<label class="sr-only" for="room-code-input">เลขห้อง 6 หลัก</label>
-<input type="text" class="input" id="room-code-input" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="เลขห้อง 6 หลัก">
-<button type="submit" class="btn btn-primary">เข้าห้อง</button>
-</form>
+<div class="modal-header"><h3 class="modal-title" id="room-modal-title">ห้อง</h3><button type="button" class="icon-btn" data-close data-autofocus aria-label="ปิด">✕</button></div>
+<div class="room-share"><div class="room-qr" id="room-modal-qr" role="img" aria-label="QR code สำหรับเข้าห้องนี้"></div><p class="room-code-hint" id="room-code-hint"></p><button type="button" class="btn btn-soft" id="room-copy-btn">คัดลอกลิงก์</button></div>
+<form class="room-join" id="room-join-form" novalidate><label class="sr-only" for="room-code-input">เลขห้อง 6 หลัก</label><input type="text" class="input" id="room-code-input" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="เลขห้อง 6 หลัก"><button type="submit" class="btn btn-primary">เข้าห้อง</button></form>
 <p class="form-error" id="room-error" role="alert" hidden></p>
-<div class="room-switch">
-<h4>สลับห้อง</h4>
-<div class="room-switch-list" id="room-switch-list"></div>
-</div>
-<label class="sr-only" for="room-name-input">ตั้งชื่อห้อง (ไม่บังคับ)</label><input class="input room-name-input" id="room-name-input" type="text" maxlength="24" placeholder="ตั้งชื่อห้อง (ไม่บังคับ)" autocomplete="off"><button type="button" class="btn btn-soft" id="room-create-btn">+ สร้างห้องใหม่</button><button type="button" class="btn btn-danger room-delete-btn" id="room-delete-btn" hidden>ลบห้องนี้</button><button type="button" class="btn btn-soft" id="room-existing-open-btn" hidden>ไปยังห้องเดิม</button>
-</div>
-</div>
+<button type="button" class="btn btn-soft" id="room-existing-open-btn" hidden>ไปยังห้องเดิม</button>
+<div class="room-manage"><label class="sr-only" for="room-name-input">ตั้งชื่อห้อง (ไม่บังคับ)</label><input class="input room-name-input" id="room-name-input" type="text" maxlength="24" placeholder="ตั้งชื่อห้อง (ไม่บังคับ)" autocomplete="off"><div class="room-manage-actions"><button type="button" class="btn btn-soft" id="room-create-btn">+ สร้างห้องใหม่</button><button type="button" class="btn btn-danger room-delete-btn" id="room-delete-btn" hidden>ลบห้องนี้</button></div></div>
+<div class="room-switch"><h4>สลับห้อง</h4><div class="room-switch-list" id="room-switch-list"></div></div>
+</div></div>
 <!-- Room members -->
 <div class="modal-backdrop room-modal" id="members-modal" role="dialog" aria-modal="true" aria-labelledby="members-title">
 <div class="modal-sheet">
@@ -317,6 +304,7 @@ fill="#FFFFFF" />
 </p>
 </div>
 <form class="form-stack" id="name-form" novalidate>
+<div class="profile-avatar-editor"><div class="profile-avatar-preview" id="user-avatar-preview" aria-label="ตัวอย่างรูปโปรไฟล์">?</div><div class="profile-avatar-actions"><input type="file" id="user-avatar-input" accept="image/*" hidden><button type="button" class="btn btn-soft" id="user-avatar-pick-btn">เลือกรูปโปรไฟล์</button><button type="button" class="btn btn-soft" id="user-avatar-remove-btn" hidden>ลบรูป</button></div></div>
 <div class="field">
 <label for="user-name-input">ชื่อเล่นของคุณ</label>
 <input type="text" id="user-name-input" class="input" placeholder="เช่น ข้าวกล้อง, มิว, พีท..."
@@ -365,6 +353,6 @@ placeholder="วางลิ้งค์ที่นี่" required autocomplet
 <!-- Firebase + Battery-Friendly Precision Sync + Keyboard-Only Control + Auto-DJ (<= 7 min) + Daily Reset Chat -->
 <script src="./vendor/qrcode.js"></script>
 <script src="./visuals.js?v=82"></script>
-<script type="module" src="./app.js?v=102"></script>
+<script type="module" src="./app.js?v=103"></script>
 </body>
 </html>
