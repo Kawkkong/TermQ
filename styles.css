@@ -422,9 +422,9 @@ button, input, select, textarea { font: inherit; color: inherit; }
 }
 
 /* Closed modals stay in the DOM at opacity 0 — don't pay for their blur. */
-.modal-backdrop:not(.open) .modal-sheet{visibility:hidden;transition:transform 200ms var(--ease-smooth),opacity 200ms var(--ease-smooth),visibility 0s linear 200ms}
-.modal-sheet{-webkit-backdrop-filter:var(--tq-blur);backdrop-filter:var(--tq-blur);will-change:transform,opacity;transition:transform 200ms var(--ease-smooth),opacity 200ms var(--ease-smooth),visibility 0s linear 0s;transform:translate3d(0,14px,0) scale(.985);opacity:0}
-.modal-backdrop.open .modal-sheet{visibility:visible;transition-delay:0s;transform:translate3d(0,0,0) scale(1);opacity:1}
+.modal-backdrop:not(.open) .modal-sheet{visibility:hidden;transition:transform 200ms var(--ease-smooth),visibility 0s linear 200ms}
+.modal-sheet{-webkit-backdrop-filter:var(--tq-blur);backdrop-filter:var(--tq-blur);will-change:transform,opacity;transition:transform 200ms var(--ease-smooth),visibility 0s linear 0s;transform:translate3d(0,14px,0) scale(.985)}
+.modal-backdrop.open .modal-sheet{visibility:visible;transition-delay:0s;transform:translate3d(0,0,0) scale(1)}
 
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
     .glass, .yt-header, .yt-search-box, .search-popover, .modal-sheet, .autodj-pool-sheet {
@@ -3128,11 +3128,12 @@ button.status-pill:active { transform: scale(0.97); }
 
 .search-collapse-btn{display:none;width:42px;height:42px;min-width:42px;align-items:center;justify-content:center;border:1px solid var(--glass-edge);border-radius:50%;background:var(--glass-bg-soft);color:var(--ink);box-shadow:var(--glass-rim-soft);cursor:pointer}
 .yt-search-sticky.is-collapsed:not(.is-expanded-manual) .yt-search-area{justify-content:flex-start;width:42px;min-width:42px}
-.yt-search-sticky.is-collapsed:not(.is-expanded-manual) .yt-search-box{display:none}
+.yt-search-sticky.is-collapsed:not(.is-expanded-manual) .yt-search-box{flex:0 0 0;width:0;min-width:0;height:42px;min-height:42px;opacity:0;overflow:hidden;pointer-events:none;padding:0;border-width:0}
 .yt-search-sticky.is-collapsed:not(.is-expanded-manual) .search-collapse-btn{display:inline-flex}
 .yt-search-sticky.is-expanded-manual .yt-search-area{width:100%;min-width:0}
-.yt-search-sticky.is-expanded-manual .yt-search-box{display:flex}
+.yt-search-sticky.is-expanded-manual .yt-search-box{flex:1 1 auto;width:auto;opacity:1;pointer-events:auto}
 .yt-search-sticky.is-expanded-manual .search-collapse-btn{display:none}
+.yt-search-box{transition:flex-basis 200ms var(--ease-smooth),width 200ms var(--ease-smooth),opacity 160ms ease,border-color var(--dur) ease,box-shadow var(--dur) ease}
 .yt-search-area{transition:width 200ms var(--ease-smooth),min-width 200ms var(--ease-smooth)}
 .room-switch-list{display:flex;flex-wrap:nowrap;overflow-x:auto;gap:8px;padding:2px 2px 6px;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;scrollbar-width:thin}
 .room-switch-btn{flex:0 0 auto;scroll-snap-align:start;white-space:nowrap}
