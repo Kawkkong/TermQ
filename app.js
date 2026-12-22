@@ -2829,9 +2829,10 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                 if (!item || !item.videoId || seen.has(item.videoId)) return;
                 if (SHORT_TITLE_RE.test(item.title || "")) return;
                 if (typeof item.durationSec === "number" && item.durationSec > 0 && item.durationSec < MIN_SEARCH_DURATION_SEC) return;
-                if (rawQuery && scoreLocalMusicMatch(item, rawQuery, historyMap) <= 0) return;
+                const score = rawQuery ? scoreLocalMusicMatch(item, rawQuery, historyMap) : 0;
+                if (rawQuery && score <= 0) return;
                 seen.add(item.videoId);
-                matches.push({ videoId: item.videoId, title: item.title, channel: item.channel, durationSec: item.durationSec, viewCount: item.viewCount || 0 });
+                matches.push({ videoId: item.videoId, title: item.title, channel: item.channel, durationSec: item.durationSec, viewCount: item.viewCount || 0, score });
             };
 
             // แสดงเพลงที่เล่นล่าสุดก่อน โดยประวัติห้องเรียงจากเก่าไปใหม่
@@ -2843,7 +2844,8 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                 if (matches.length >= 50) return;
                 if (entry && Array.isArray(entry.items)) entry.items.forEach(addIfMatch);
             });
-            return matches.slice(0, 50);
+            if (rawQuery) matches.sort((a, b) => b.score - a.score);
+            return matches.slice(0, 50).map(({ score, ...item }) => item);
         }
         async function readSharedSearchCache(queryKey, ttlMs = SHARED_CACHE_TTL_MS) {
             if (!db) return null;
@@ -2981,14 +2983,14 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
             if(tokens.length>1&&tokens.every(t=>title.includes(t)))score+=14;
             if(tokens.length>1&&tokens.every(t=>channel.includes(t)))score+=11;
             if(tokens.some(t=>hay.includes(t)))score+=8;
-            if(tokens.some(t=>t.length>=3&&title.split(/\\s+/).some(w=>levenshteinDistanceBounded(t,w,2)<=2)))score+=6;
+            if(tokens.some(t=>t.length>=3&&title.split(/\s+/).some(w=>levenshteinDistanceBounded(t,w,2)<=2)))score+=6;
             if(tokens.length&&tokens.every(t=>hay.includes(t)))score+=22;
             let cursor=-1,ordered=true;for(const token of tokens){const at=hay.indexOf(token,cursor+1);if(at<0){ordered=false;break;}cursor=at;}if(ordered&&tokens.length>1)score+=8;
             const rawTitle=String(item?.title||""),rawChannel=String(item?.channel||"");
-            const official=/official|vevo|topic/i.test(rawChannel)||/official\\s*(music\\s*)?(video|mv|audio)/i.test(rawTitle);
-            const intentPatterns=[["wantsCover",/cover|คัฟเวอร์/i],["wantsKaraoke",/karaoke|คาราโอเกะ/i],["wantsLive",/\\blive\\b|คอนเสิร์ต/i],["wantsRemix",/remix|slowed|nightcore|instrumental/i],["wantsAcoustic",/acoustic/i],["wantsLyric",/lyrics?|เนื้อเพลง/i],["wantsLongCompilation",/1\\s*hour|10\\s*hours?|full album|รวมเพลง|non.?stop|medley/i]];
+            const official=/official|vevo|topic/i.test(rawChannel)||/official\s*(music\s*)?(video|mv|audio)/i.test(rawTitle);
+            const intentPatterns=[["wantsCover",/cover|คัฟเวอร์/i],["wantsKaraoke",/karaoke|คาราโอเกะ/i],["wantsLive",/\blive\b|คอนเสิร์ต/i],["wantsRemix",/remix|slowed|nightcore|instrumental/i],["wantsAcoustic",/acoustic/i],["wantsLyric",/lyrics?|เนื้อเพลง/i],["wantsLongCompilation",/1\s*hour|10\s*hours?|full album|รวมเพลง|non.?stop|medley/i]];
             for(const [key,re] of intentPatterns){if(re.test(rawTitle)){if(intent[key])score+=20;else if(!official)score-=44;}}
-            if(/-\\s*topic\\b|\\bvevo\\b|official/i.test(rawChannel)||/official\\s*(music\\s*)?(video|mv|audio)/i.test(rawTitle))score+=34;
+            if(/-\s*topic\b|\bvevo\b|official/i.test(rawChannel)||/official\s*(music\s*)?(video|mv|audio)/i.test(rawTitle))score+=34;
             if(/genierock|gmm|what the duck|smallroom|loveis|boxx music|genelab|spicydisc|muzik move|wayfer|high cloud|yupp|grammy|big ass|bodyslam|potato|three man down|tilly birds|cocktail|ink waruntorn|tattoo colour|illslick|p9d/i.test(rawChannel))score+=14;
             if(String(item?.categoryId||"")==="10")score+=10;
             if(Number(item?.durationSec)>=105&&Number(item?.durationSec)<=390)score+=10;
@@ -3088,6 +3090,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                         ? normalizeAutoDjSongTitle(entry.item.title || "") : normalizeSearchText(entry.item.title || "");
                     const count = titleCounts.get(titleKey) || 0;
                     if (count < 2) { top.push(entry.item); titleCounts.set(titleKey, count + 1); }
+                    else { tail.push(entry.item); }
                 });
                 items = [...top, ...tail];
             }
@@ -3427,6 +3430,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
             if (!poolIds.length) return { state: current, item: null };
             const recentPlayedIds=[...(state.history||[]).slice(-40).map(x=>x?.videoId).filter(Boolean),...sessionPlayedIds.slice(-40)];
             const next = normalizeAutoDjShuffleState(current, poolIds, byId, recentPlayedIds);
+            const historyMap = getRoomHistoryMap();
             const recentSet = recentIds instanceof Set ? recentIds : new Set(recentIds || []);
             const artistsInPool = new Set(pool.map(getPrimaryArtistKey).filter(Boolean));
             const latestArtist = next.recentArtists[0] || "";
@@ -3445,6 +3449,8 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                 else if (artist && next.recentArtists.slice(1, 3).includes(artist)) score -= 55;
                 if (channel && next.lastChannel && channel === next.lastChannel) score -= 20;
                 score += recentSet.has(id) ? -35 : 25;
+                const h = historyMap.get(String(id));
+                if (h) score += Math.max(-25, Math.min(22, (Number(h.completeCount || 0) * 4) + (Math.min(Number(h.playCount || 0), 8) * 1.5) - (Number(h.skipCount || 0) * 7)));
                 if (skippedGenres.has(genre) || (artist && skippedArtists.has(artist))) score -= 40;
                 score += Math.random() * 14;
                 return { id, item, artist, score, mood };
@@ -3746,7 +3752,6 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                     if (db) writePresence().catch((err) => console.warn("[TermQ] Presence heartbeat failed:", err));
                 }, 10000);
                 if (presenceUnsubscribe) presenceUnsubscribe();
-                onValue(ref(db, "room/skipVotes"), snap => { roomSkipVotes = snap.val() || null; evaluateSkipVotes(); updateSkipVoteButtonUI(); }, handleFirebaseListenerError("room/skipVotes"));
                 presenceUnsubscribe = onValue(ref(db, "room/presence"), (snap) => {
                     const now = getServerNow();
                     let activeCount = 0;
@@ -4079,7 +4084,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
             evaluateSkipVotes();updateSkipVoteButtonUI();
         }
         function evaluateSkipVotes(){const track=state.nowPlaying;if(!track||!roomSkipVotes||roomSkipVotes.instanceId!==track.instanceId)return;const summary=getSkipVoteSummary(track);if(summary.count>=summary.required)advanceTrack(track.instanceId,{votePassed:true});}
-        function updateSkipVoteButtonUI(){const btn=document.getElementById('owner-skip-btn');if(!btn)return;const summary=getSkipVoteSummary();btn.classList.toggle('has-vote-count',!summary.isOwner&&summary.required>1);btn.classList.toggle('is-voted',summary.voted);let count=btn.querySelector('.skip-vote-count');if(!count){count=document.createElement('span');count.className='skip-vote-count';btn.appendChild(count);}count.textContent=summary.count+'/'+summary.required;btn.title=summary.isOwner?'ข้ามเพลง (เจ้าของเพลง)':summary.required<=1?'ข้ามเพลง':'โหวตข้ามเพลง';}
+        function updateSkipVoteButtonUI(){const btn=document.getElementById('owner-skip-btn');if(!btn)return;const summary=getSkipVoteSummary();const showVoteCount=!summary.isOwner&&summary.required>1;btn.classList.toggle('has-vote-count',showVoteCount);btn.classList.toggle('is-voted',summary.voted);let count=btn.querySelector('.skip-vote-count');if(!count){count=document.createElement('span');count.className='skip-vote-count';btn.appendChild(count);}count.hidden=!showVoteCount;count.textContent=summary.count+'/'+summary.required;btn.title=summary.isOwner?'ข้ามเพลง (เจ้าของเพลง)':summary.required<=1?'ข้ามเพลง':'โหวตข้ามเพลง';}
         async function advanceTrack(expectedInstanceId, { naturalEnd = false, votePassed = false } = {}) {
             if (!db || !state.nowPlaying || isAdvancing) return;
             if (!naturalEnd && !votePassed && !isCurrentTrackAdvancer(state.nowPlaying)) return;
@@ -7033,6 +7038,12 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                     scheduleNextSyncTick();
                 }
             }, handleFirebaseListenerError(".info/connected"));
+
+            onValue(ref(db, "room/skipVotes"), snap => {
+                roomSkipVotes = snap.val() || null;
+                evaluateSkipVotes();
+                updateSkipVoteButtonUI();
+            }, handleFirebaseListenerError("room/skipVotes"));
 
             onValue(ref(db, "room/nowPlaying"), (snap) => {
                 const previous = state.nowPlaying;
