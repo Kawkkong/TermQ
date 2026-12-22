@@ -422,9 +422,9 @@ button, input, select, textarea { font: inherit; color: inherit; }
 }
 
 /* Closed modals stay in the DOM at opacity 0 — don't pay for their blur. */
-.modal-backdrop:not(.open) .modal-sheet{visibility:hidden}
-.modal-sheet{-webkit-backdrop-filter:var(--tq-blur);backdrop-filter:var(--tq-blur);will-change:transform,opacity;transition:transform 200ms var(--ease-smooth),opacity 200ms var(--ease-smooth);transform:translate3d(0,14px,0) scale(.985);opacity:0}
-.modal-backdrop.open .modal-sheet{transform:translate3d(0,0,0) scale(1);opacity:1}
+.modal-backdrop:not(.open) .modal-sheet{visibility:hidden;transition:transform 200ms var(--ease-smooth),opacity 200ms var(--ease-smooth),visibility 0s linear 200ms}
+.modal-sheet{-webkit-backdrop-filter:var(--tq-blur);backdrop-filter:var(--tq-blur);will-change:transform,opacity;transition:transform 200ms var(--ease-smooth),opacity 200ms var(--ease-smooth),visibility 0s linear 0s;transform:translate3d(0,14px,0) scale(.985);opacity:0}
+.modal-backdrop.open .modal-sheet{visibility:visible;transition-delay:0s;transform:translate3d(0,0,0) scale(1);opacity:1}
 
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
     .glass, .yt-header, .yt-search-box, .search-popover, .modal-sheet, .autodj-pool-sheet {
@@ -3139,5 +3139,13 @@ button.status-pill:active { transform: scale(0.97); }
 .chat-messages{contain:layout style;overflow-anchor:auto}.chat-msg{contain:layout style}
 .chat-media-img{min-height:120px;aspect-ratio:4/3;object-fit:contain;background:var(--surface-soft)}
 .room-manage{display:flex;flex-direction:column;gap:10px}.room-manage-actions{display:flex;flex-wrap:wrap;gap:8px}.room-switch{margin-top:4px}
-.autodj-pool-sheet{gap:14px}.autodj-pool-search{min-height:44px;border-radius:14px;padding-inline:14px}.autodj-pool-item{padding:12px 10px;gap:12px;border-radius:14px}.autodj-pool-info{min-width:0;line-height:1.45}.autodj-playlist-add{gap:9px;padding:10px;border-radius:16px}.autodj-playlist-add input{min-height:44px;min-width:0}
+.autodj-pool-sheet{gap:14px}
+.autodj-pool-search-wrap{display:block;width:100%}
+.autodj-pool-search{width:100%;min-height:44px;border-radius:14px;padding-inline:14px;font-size:16px}
+.autodj-pool-item{padding:12px 10px;gap:12px;border-radius:14px}
+.autodj-pool-info{min-width:0;line-height:1.45}
+.autodj-pool-actions button,.autodj-pool-item button{min-height:44px;min-width:44px}
+.autodj-playlist-add{gap:9px;padding:10px;border-radius:16px}
+.autodj-playlist-add input{min-height:44px;min-width:0;font-size:16px}
+.autodj-playlist-add button{min-height:44px}
 @media(max-width:719px){.lyrics-lines{height:138px;max-height:138px;padding:0 14px}.lyrics-line{min-height:46px;padding:8px 4px;font-size:15.5px;line-height:1.45}}
