@@ -1,365 +1,382 @@
 <!doctype html>
 <html lang="th">
-
-<head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-    <meta name="referrer" content="strict-origin-when-cross-origin">
-    <title>เติมQ — ห้องต่อคิวเพลงสุดน่ารัก</title>
-
-    <script>
-        // Firebase project configuration (apiKey และ appId อยู่ใน object นี้)
-        window.TERMQ_FIREBASE_CONFIG = {
-            apiKey: "AIzaSyDAYFhUK9sszZvxfNy42txYseb0OF4OrJU",
-            authDomain: "termq-party.firebaseapp.com",
-            databaseURL: "https://termq-party-default-rtdb.asia-southeast1.firebasedatabase.app",
-            projectId: "termq-party",
-            storageBucket: "termq-party.firebasestorage.app",
-            messagingSenderId: "806091431228",
-            appId: "1:806091431228:web:9dfca407cf76db38319239"
-        };
-
-        // ใส่ค่า YouTube Data API v3 Key ตรงบรรทัดที่ 21
-        window.TERMQ_YOUTUBE_API_KEY = "AIzaSyCBjWCUFdRGSO8Ks-MWcwGh8HB9Uw-PBRA";
-    </script>
-
-    <script>
-        // Apply saved appearance before the first paint to prevent a theme/background flash.
-        (function () {
-            try {
-                var root = document.documentElement;
-                var isIpad = /iPad/i.test(navigator.userAgent || "") || ((/Macintosh|MacIntel/i.test(navigator.platform || navigator.userAgent || "")) && (navigator.maxTouchPoints || 0) > 1);
-                var isSmartTv = /SMART-TV|SmartTV|Tizen|Web0S|WebOS|BRAVIA|HbbTV|NetCast|Viera|GoogleTV|Android TV/i.test(navigator.userAgent || "");
-                if (isIpad) root.classList.add("is-ipad");
-                if (isSmartTv) root.classList.add("is-smart-tv");
-                var theme = localStorage.getItem("termq_theme");
-                root.setAttribute("data-theme", theme === "dark" ? "dark" : "light");
-
-                var perf = localStorage.getItem("termq_perf_mode");
-                if (perf !== "normal" && perf !== "battery") {
-                    var finePointer = window.matchMedia && window.matchMedia("(hover: hover) and (pointer: fine)").matches;
-                    var mobileUa = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || "");
-                    var isSmartTv = /SMART-TV|SmartTV|Tizen|Web0S|WebOS|BRAVIA|HbbTV|NetCast|Viera|GoogleTV|Android TV/i.test(navigator.userAgent || "");
-                    perf = finePointer && !mobileUa && !isSmartTv ? "normal" : "battery";
-                }
-                root.setAttribute("data-perf", perf);
-            } catch (error) {
-                document.documentElement.setAttribute("data-theme", "light");
-                document.documentElement.setAttribute("data-perf", "battery");
-            }
-        })();
-    </script>
-
-        <link rel="preconnect" href="https://www.youtube.com">
-    <link rel="preconnect" href="https://i.ytimg.com">
-    <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="./styles.css?v=98">
+​<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>เติมQ — ห้องต่อคิวเพลงสุดน่ารัก</title>
+​<script>
+// Firebase project configuration (apiKey และ appId อยู่ใน object นี้)
+window.TERMQ_FIREBASE_CONFIG = {
+apiKey: "AIzaSyDAYFhUK9sszZvxfNy42txYseb0OF4OrJU",
+authDomain: "termq-party.firebaseapp.com",
+databaseURL: "https://termq-party-default-rtdb.asia-southeast1.firebasedatabase.app",
+projectId: "termq-party",
+storageBucket: "termq-party.firebasestorage.app",
+messagingSenderId: "806091431228",
+appId: "1:806091431228:web:9dfca407cf76db38319239"
+};
+//ใส่ค่า YouTube Data API v3 Key ตรงบรรทัดที่ 21
+window.TERMQ_YOUTUBE_API_KEY = "AIzaSyCBjWCUFdRGSO8Ks-MWcwGh8HB9Uw-PBRA";
+</script>
+​<script>
+// Apply saved appearance before the first paint to prevent a theme/background flash.
+(function () {
+try {
+var root = document.documentElement;
+var isIpad = /iPad/i.test(navigator.userAgent || "") || ((/Macintosh|MacIntel/i.test(navigator.platform || navigator.userAgent || "")) && (navigator.maxTouchPoints || 0) > 1);
+var isSmartTv = /SMART-TV|SmartTV|Tizen|Web0S|WebOS|BRAVIA|HbbTV|NetCast|Viera|GoogleTV|Android TV/i.test(navigator.userAgent || "");
+if (isIpad) root.classList.add("is-ipad");
+if (isSmartTv) root.classList.add("is-smart-tv");
+var theme = localStorage.getItem("termq_theme");
+root.setAttribute("data-theme", theme === "dark" ? "dark" : "light");
+var perf = localStorage.getItem("termq_perf_mode");
+if (perf !== "normal" && perf !== "battery") {
+var finePointer = window.matchMedia && window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+var mobileUa = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || "");
+var isSmartTv = /SMART-TV|SmartTV|Tizen|Web0S|WebOS|BRAVIA|HbbTV|NetCast|Viera|GoogleTV|Android TV/i.test(navigator.userAgent || "");
+perf = finePointer && !mobileUa && !isSmartTv ? "normal" : "battery";
+}
+root.setAttribute("data-perf", perf);
+} catch (error) {
+document.documentElement.setAttribute("data-theme", "light");
+document.documentElement.setAttribute("data-perf", "battery");
+}
+})();
+</script>
+​<link rel="preconnect" href="https://www.youtube.com">
+<link rel="preconnect" href="https://i.ytimg.com">
+<link rel="preconnect" href="https://www.gstatic.com" crossorigin>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Prompt:wght@700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="./styles.css?v=99">
 </head>
-
-<body>
-    <div class="bg-backdrop" aria-hidden="true">
-        <canvas id="termq-liquid-canvas" class="termq-liquid-canvas" aria-hidden="true"></canvas>
-        <div class="bg-music-aura"></div>
-        <canvas class="termq-ambient-canvas" id="termq-ambient-canvas" aria-hidden="true"></canvas>
-        <div class="termq-genre-fx" id="termq-genre-fx"></div>
-        
-        
-        
-    </div>
-
-    <!-- Header -->
-    <div class="app-scroll-shell" id="app-scroll-shell">
-    <header class="yt-header">
-        <div class="yt-header-inner">
-            <div class="brand-bar">
-                <div class="brand-lockup">
-                    <span class="brand-badge" aria-hidden="true">
-                        <svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
-                            <defs>
-                                <linearGradient id="termq-grad-sm" x1="6" y1="4" x2="58" y2="60"
-                                    gradientUnits="userSpaceOnUse">
-                                    <stop offset="0%" stop-color="#FF6B9D" />
-                                    <stop offset="55%" stop-color="#C07BFF" />
-                                    <stop offset="100%" stop-color="#60A5FA" />
-                                </linearGradient>
-                            </defs>
-                            <rect x="2" y="2" width="60" height="60" rx="18" fill="url(#termq-grad-sm)" />
-                            <ellipse cx="22" cy="14" rx="14" ry="7" fill="rgba(255,255,255,0.22)" />
-                            <circle cx="30" cy="33" r="15" stroke="#FFFFFF" stroke-width="6.5" />
-                            <path d="M40 43L48 51" stroke="#FFFFFF" stroke-width="6.5" stroke-linecap="round" />
-                            <path
-                                d="M27 27.6v10.8a1.2 1.2 0 0 0 1.84 1.02l8.6-5.4a1.2 1.2 0 0 0 0-2.04l-8.6-5.4A1.2 1.2 0 0 0 27 27.6z"
-                                fill="#FFFFFF" />
-                            <circle cx="50" cy="15" r="9" fill="#FFF7F4" />
-                            <path d="M50 11v8M46 15h8" stroke="#FF6B9D" stroke-width="2.8" stroke-linecap="round" />
-                        </svg>
-                    </span>
-                    <h1 class="app-title">เติม<span class="app-title-q">Q</span></h1>
-                </div>
-
-                <div class="status-pills">
-                    <button type="button" class="status-pill user-pill" id="user-name-pill" title="เปลี่ยนชื่อเล่น">
-                        <span>🎀</span>
-                        <span id="current-user-label">ตั้งชื่อเล่น</span>
-                    </button>
-                    <button type="button" class="status-pill toggle-pill" id="theme-toggle-pill"
-                        title="สลับโหมดมืด / สว่าง">☀️ สว่าง</button>
-                    <button type="button" class="status-pill toggle-pill" id="perf-toggle-pill"
-                        title="สลับโหมดปกติ (อะนิเมชันจัดเต็ม) / ประหยัดแบต">⚡ โหมดปกติ</button>
-                    <span class="status-pill quota-pill" id="quota-indicator">0 / 10 เพลง</span>
-                </div>
-            </div>
-
-        </div>
-    </header>
-
-    <div class="yt-search-sticky" id="search-sticky">
-        <div class="yt-search-sticky-inner">
-            <div class="yt-search-area" id="search-area">
-                <div class="yt-search-box">
-                    <input type="text" inputmode="search" enterkeyhint="search" id="song-search-input"
-                        class="yt-search-input" placeholder="ค้นหาชื่อเพลง หรือวางลิงก์..." autocomplete="off">
-                    <button type="button" class="yt-search-clear" id="search-clear-btn" aria-label="ล้างข้อความ"
-                        hidden>✕</button>
-                    <button type="button" class="yt-search-submit" id="search-submit-btn" aria-label="ค้นหา" title="ค้นหา"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-4-4"></path></svg></button>
-                </div>
-
-                <div class="search-popover" id="search-popover" hidden>
-                    <div class="popover-head">
-                        <span class="popover-label" id="catalog-label">พิมพ์ชื่อเพลงเพื่อค้นหา
-                            หรือเลือกเพลงที่เคยเล่น</span>
-                        <span class="cache-badge" id="cache-badge" hidden aria-hidden="true"></span><button type="button" class="search-cache-refresh" id="cache-refresh-btn" title="ค้นหาใหม่จาก YouTube API" aria-label="ค้นหาใหม่จาก YouTube API" hidden><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg></button>
-                        <button type="button" class="search-popover-close" id="search-popover-close"
-                            aria-label="ปิดหน้าค้นหา">✕</button>
-                    </div>
-                    <p class="form-error" id="search-quota-error" role="alert" hidden></p>
-                    <ul class="search-results" id="search-results"></ul>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <div class="system-banner" id="system-banner" role="alert" hidden></div>
-
-    <!-- Main Content -->
-    <main class="watch-shell">
-        <div class="main-column">
-            <section>
-                <div class="now-playing-card glass" id="now-playing-card">
-                    <div class="section-header-row np-heading-row" style="margin-bottom:0;">
-                        <h2 class="section-header">กำลังเล่นอยู่</h2>
-                        <div class="np-heading-actions">
-                            <button type="button" class="sync-indicator-btn" id="manual-sync-btn"
-                                title="กำลังตรวจสอบการซิงก์" aria-label="กำลังตรวจสอบการซิงก์"><span
-                                    class="sync-dot checking" id="sync-dot" aria-hidden="true"></span><span
-                                    class="sr-only" id="sync-status">กำลังตรวจสอบ</span></button>
-                        </div>
-                    </div>
-                    <div class="player-stage-wrap">
-                        <div class="player-pulse-aura"></div>
-                        <div class="player-stage">
-                            <div class="thumb-placeholder">
-                                <span style="font-size:32px;">🎵</span>
-                                <span style="font-size:13px;font-weight:700;">ยังไม่มีเพลงกำลังเล่น</span>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </section>
-
-            <!-- Room Chat (Daily Reset) -->
-            <section class="chat-panel glass" id="chat-panel">
-                <div class="section-header-row" style="margin-bottom:0;">
-                    <h2 class="section-header">แชท</h2>
-                    <span class="section-sub-badge" id="chat-date-badge"></span>
-                </div>
-
-                <button type="button" class="chat-new-messages" id="chat-new-messages" hidden>
-                    <span class="chat-new-dot" aria-hidden="true"></span>
-                    <span id="chat-new-messages-label">1 ข้อความใหม่</span>
-                </button>
-                <div class="chat-messages" id="chat-messages">
-                    <div class="chat-empty">ยังไม่มีข้อความของวันนี้ — ทักทายหรือส่งรูป/วิดีโอให้เพื่อนในห้องได้เลย!
-                    </div>
-                </div>
-
-                <div class="chat-attachment-preview" id="chat-attachment-preview" hidden>
-                    <img class="chat-preview-thumb" id="chat-preview-img" src="" alt="ตัวอย่างไฟล์" hidden>
-                    <video class="chat-preview-thumb" id="chat-preview-video" muted playsinline hidden></video>
-                    <div class="chat-preview-info" id="chat-preview-label">พร้อมส่ง</div>
-                    <button type="button" class="icon-btn" id="chat-remove-media-btn" aria-label="ลบไฟล์แนบ"
-                        style="width:28px;height:28px;font-size:12px;">✕</button>
-                </div>
-
-                <p class="form-error" id="chat-error" hidden></p>
-
-                <form class="chat-form" id="chat-form" autocomplete="off">
-                    <input type="file" id="chat-file-input" accept="image/*,video/*" hidden>
-                    <button type="button" class="chat-media-btn" id="chat-media-btn"
-                        aria-label="แนบรูปภาพหรือวิดีโอ" title="แนบรูปภาพหรือวิดีโอ"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.4 11.1-8.5 8.5a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5"></path></svg></button>
-                    <input type="text" id="chat-text-input" class="chat-input"
-                        placeholder="กด 1 เพื่อพิมพ์แชท หรือวางรูป..." maxlength="500">
-                    <button type="submit" class="btn btn-primary" id="chat-send-btn"
-                        aria-label="ส่งข้อความ" title="ส่งข้อความ"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m22 2-7 20-4-9-9-4Z"></path><path d="M22 2 11 13"></path></svg></button>
-                </form>
-            </section>
-        </div>
-
-        <aside class="queue-panel glass" id="queue-panel">
-            <div class="section-header-row">
-                <h2 class="section-header">คิวเพลง</h2>
-                <button type="button" class="btn btn-soft autodj-pool-open" id="autodj-pool-open" aria-label="คลังเพลงสุ่ม" title="คลังเพลงสุ่ม"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="16 3 21 3 21 8"></polyline><line x1="4" y1="20" x2="21" y2="3"></line><polyline points="21 16 21 21 16 21"></polyline><line x1="15" y1="15" x2="21" y2="21"></line><line x1="4" y1="4" x2="9" y2="9"></line></svg></button>
-            </div>
-            <ol class="queue-list" id="queue-list"></ol>
-            <div class="queue-empty" id="queue-empty">ยังไม่มีเพลงในคิว</div>
-        </aside>
-    </main>
-
-    <!-- Keyboard Shortcut Hint Bar (Auto-hidden on touch-only devices) -->
-    <footer class="kb-bar" aria-label="คีย์ลัดควบคุมไร้เมาส์">
-        <div class="kb-bar-inner">
-            <span class="kb-hint"><kbd class="kbd">/</kbd> ค้นหา</span>
-            <span class="kb-hint"><kbd class="kbd">↑</kbd><kbd class="kbd">↓</kbd> เลือกเพลง</span>
-            <span class="kb-hint"><kbd class="kbd">Enter</kbd> ค้นหา / ต่อคิว</span>
-            <span class="kb-hint"><kbd class="kbd">←</kbd> ซิงก์เสียง</span>
-            <span class="kb-hint"><kbd class="kbd">→</kbd> ข้ามเพลง</span>
-            <span class="kb-hint"><kbd class="kbd">1</kbd> พิมพ์แชท</span>
-            <span class="kb-hint"><kbd class="kbd">2</kbd> วางลิงก์</span>
-            <span class="kb-hint"><kbd class="kbd">+</kbd><kbd class="kbd">-</kbd> ระดับเสียง</span>
-            <span class="kb-hint"><kbd class="kbd">M</kbd> ปิดเสียง</span>
-            <span class="kb-hint"><kbd class="kbd">F</kbd> เต็มจอ</span>
-            <span class="kb-hint"><kbd class="kbd">Esc</kbd> ออกช่องพิมพ์</span>
-        </div>
-    </footer>
-    </div>
-
-    <!-- Lightweight Keyboard Action Toast -->
-    <div class="kb-toast" id="kb-toast" role="status" aria-live="polite" hidden></div>
-
-    <!-- Image Lightbox -->
-    <div class="lightbox-backdrop" id="image-lightbox" hidden>
-        <img id="lightbox-img" src="" alt="รูปภาพขนาดเต็ม">
-    </div>
-
-    <!-- Auto-DJ Pool Drawer -->
-    <div class="autodj-pool-backdrop" id="autodj-pool-modal" hidden>
-        <section class="autodj-pool-sheet" role="dialog" aria-modal="true" aria-labelledby="autodj-pool-title">
-            <header class="autodj-pool-head">
-                <div>
-                    <h2 class="autodj-pool-title" id="autodj-pool-title">คลังเพลงสุ่ม</h2>
-                    <p class="autodj-pool-count" id="autodj-pool-count">กำลังโหลดคลัง…</p>
-                </div>
-                <button type="button" class="icon-btn" id="autodj-pool-close" aria-label="ปิดคลังเพลง">✕</button>
-            </header>
-            <label class="autodj-pool-search-wrap" for="autodj-pool-search">
-                <span class="sr-only">ค้นหาเพลงหรือศิลปินในคลัง</span>
-                <input id="autodj-pool-search" class="autodj-pool-search" type="search" autocomplete="off"
-                    placeholder="ค้นหาเพลงหรือศิลปินในคลัง...">
-            </label>
-            <div class="autodj-pool-summary" id="autodj-pool-summary" hidden></div>
-            <div class="autodj-pool-quota" id="autodj-pool-quota" role="status" aria-live="polite" hidden></div>
-            <form class="autodj-playlist-add" id="autodj-playlist-form">
-                <input id="autodj-playlist-input" type="text" inputmode="url" autocomplete="off"
-                    placeholder="วางลิ้งค์ที่นี่">
-                <button type="submit" class="btn btn-soft" id="autodj-playlist-add-btn">+ เพิ่มเพลย์ลิสต์</button>
-            </form>
-            <div class="autodj-pool-list" id="autodj-pool-list">
-                <div class="autodj-pool-loading">กำลังอ่านคลังเพลง…</div>
-            </div>
-        </section>
-    </div>
-
-    <!-- Welcome Name Modal -->
-    <div class="modal-backdrop" id="name-modal" role="dialog" aria-modal="true">
-        <div class="modal-sheet">
-            <div class="welcome-hero">
-                <div class="welcome-icon" aria-hidden="true">
-                    <svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
-                        <defs>
-                            <linearGradient id="termq-grad-lg" x1="6" y1="4" x2="58" y2="60"
-                                gradientUnits="userSpaceOnUse">
-                                <stop offset="0%" stop-color="#FF6B9D" />
-                                <stop offset="55%" stop-color="#C07BFF" />
-                                <stop offset="100%" stop-color="#60A5FA" />
-                            </linearGradient>
-                        </defs>
-                        <rect x="2" y="2" width="60" height="60" rx="18" fill="url(#termq-grad-lg)" />
-                        <ellipse cx="22" cy="14" rx="14" ry="7" fill="rgba(255,255,255,0.22)" />
-                        <circle cx="30" cy="33" r="15" stroke="#FFFFFF" stroke-width="6.5" />
-                        <path d="M40 43L48 51" stroke="#FFFFFF" stroke-width="6.5" stroke-linecap="round" />
-                        <path
-                            d="M27 27.6v10.8a1.2 1.2 0 0 0 1.84 1.02l8.6-5.4a1.2 1.2 0 0 0 0-2.04l-8.6-5.4A1.2 1.2 0 0 0 27 27.6z"
-                            fill="#FFFFFF" />
-                        <circle cx="50" cy="15" r="9" fill="#FFF7F4" />
-                        <path d="M50 11v8M46 15h8" stroke="#FF6B9D" stroke-width="2.8" stroke-linecap="round" />
-                    </svg>
-                </div>
-                <h2 class="modal-title">ยินดีต้อนรับสู่ เติมQ!</h2>
-                <p class="welcome-sub">ใส่ชื่อเล่นก่อนเริ่มต่อคิวเพลง เพิ่มได้ปกติ 10 เพลง และสำรองได้อีก 5 เพลงเมื่อไม่มีคนอื่นต่อคิว ลบได้เฉพาะเพลงของตัวเองนะ
-                </p>
-            </div>
-
-            <form class="form-stack" id="name-form" novalidate>
-                <div class="field">
-                    <label for="user-name-input">ชื่อเล่นของคุณ</label>
-                    <input type="text" id="user-name-input" class="input" placeholder="เช่น ข้าวกล้อง, มิว, พีท..."
-                        maxlength="24" autocomplete="off" required>
-                </div>
-                <p class="form-error" id="name-error" hidden></p>
-                <div class="modal-actions">
-                    <button type="button" class="btn btn-soft" id="cancel-name-btn" hidden>ยกเลิก</button>
-                    <button type="submit" class="btn btn-primary" style="flex: 1;">เข้าห้องเพลงเลย</button>
-                </div>
-            </form>
-        </div>
-    </div>
-
-    <aside class="pim-love-card" id="pim-love-card" role="status" aria-live="polite" hidden>
-        <button class="pim-love-close" id="pim-love-close" type="button" aria-label="ปิดการ์ด">×</button>
-        <span class="pim-love-emoji" aria-hidden="true">🐷</span>
-        <span class="pim-love-message">รักนะอ้วน</span>
-    </aside>
-
-    <!-- Custom Link-Only Modal -->
-    <div class="modal-backdrop" id="custom-modal" role="dialog" aria-modal="true">
-        <div class="modal-sheet">
-            <div class="modal-header">
-                <h3 class="modal-title">เพิ่มเพลงด้วยลิงก์ YouTube</h3>
-                <button type="button" class="icon-btn" id="close-modal-btn">✕</button>
-            </div>
-
-            <form class="form-stack" id="add-song-form" novalidate>
-                <div class="field">
-                    <label for="yt-url">วางลิ้งค์ที่นี่</label>
-                    <input type="text" id="yt-url" class="input"
-                        placeholder="วางลิ้งค์ที่นี่" required autocomplete="off">
-                </div>
-
-                <div class="preview-strip" id="yt-preview" hidden>
-                    <img class="preview-thumb" id="yt-preview-img" src="" alt="ภาพปกเพลง">
-                    <div class="preview-text" id="yt-preview-status">กำลังดึงชื่อเพลง...</div>
-                </div>
-
-                <p class="form-error" id="form-error" hidden></p>
-
-                <div class="modal-actions">
-                    <button type="button" class="btn btn-soft" id="cancel-modal-btn">ยกเลิก</button>
-                    <button type="submit" class="btn btn-primary" id="submit-song-btn" aria-label="เพิ่มเข้าคิว" title="เพิ่มเข้าคิว"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h12"></path><path d="M4 11h12"></path><path d="M4 16h7"></path><path d="M18 13v6"></path><path d="M15 16h6"></path></svg></button>
-                </div>
-            </form>
-        </div>
-    </div>
-
-    <!-- YouTube IFrame Player API -->
-    <script src="https://www.youtube.com/iframe_api"></script>
-
-    <!-- Firebase + Battery-Friendly Precision Sync + Keyboard-Only Control + Auto-DJ (<= 7 min) + Daily Reset Chat -->
-    <script src="./visuals.js?v=82"></script>
-    <script type="module" src="./app.js?v=100"></script>
+​<body>
+<div class="bg-backdrop" aria-hidden="true">
+<canvas id="termq-liquid-canvas" class="termq-liquid-canvas" aria-hidden="true"></canvas>
+<div class="bg-music-aura"></div>
+<canvas class="termq-ambient-canvas" id="termq-ambient-canvas" aria-hidden="true"></canvas>
+<div class="termq-genre-fx" id="termq-genre-fx"></div>
+​</div>
+​<!-- Header -->
+<div class="app-scroll-shell" id="app-scroll-shell">
+<header class="yt-header">
+<div class="yt-header-inner">
+<div class="brand-bar">
+<div class="brand-lockup">
+<span class="brand-badge" aria-hidden="true">
+<svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+<defs>
+<linearGradient id="termq-grad-sm" x1="6" y1="4" x2="58" y2="60"
+gradientUnits="userSpaceOnUse">
+<stop offset="0%" stop-color="#FF6B9D" />
+<stop offset="55%" stop-color="#C07BFF" />
+<stop offset="100%" stop-color="#60A5FA" />
+</linearGradient>
+</defs>
+<rect x="2" y="2" width="60" height="60" rx="18" fill="url(#termq-grad-sm)" />
+<ellipse cx="22" cy="14" rx="14" ry="7" fill="rgba(255,255,255,0.22)" />
+<circle cx="30" cy="33" r="15" stroke="#FFFFFF" stroke-width="6.5" />
+<path d="M40 43L48 51" stroke="#FFFFFF" stroke-width="6.5" stroke-linecap="round" />
+<path
+d="M27 27.6v10.8a1.2 1.2 0 0 0 1.84 1.02l8.6-5.4a1.2 1.2 0 0 0 0-2.04l-8.6-5.4A1.2 1.2 0 0 0 27 27.6z"
+fill="#FFFFFF" />
+<circle cx="50" cy="15" r="9" fill="#FFF7F4" />
+<path d="M50 11v8M46 15h8" stroke="#FF6B9D" stroke-width="2.8" stroke-linecap="round" />
+</svg>
+</span>
+<h1 class="app-title">เติม<span class="app-title-q">Q</span></h1>
+</div>
+​<div class="status-pills">
+<button type="button" class="status-pill room-pill" id="room-pill" title="สลับ สร้าง หรือเข้าห้อง" aria-haspopup="dialog">
+<span aria-hidden="true">🏠</span>
+<span id="room-pill-label">ห้องหลัก</span>
+<span class="room-pill-qr">QR</span>
+</button>
+<button type="button" class="status-pill members-pill" id="members-pill" title="ดูว่ามีใครอยู่ในห้อง" aria-haspopup="dialog">
+<span aria-hidden="true">👥</span>
+<span id="members-count">0 คน</span>
+</button>
+<button type="button" class="status-pill user-pill" id="user-name-pill" title="เปลี่ยนชื่อเล่น">
+<span>🎀</span>
+<span id="current-user-label">ตั้งชื่อเล่น</span>
+</button>
+<button type="button" class="status-pill toggle-pill" id="theme-toggle-pill"
+title="สลับโหมดมืด / สว่าง">☀️ สว่าง</button>
+<button type="button" class="status-pill toggle-pill" id="perf-toggle-pill"
+title="สลับโหมดปกติ (อะนิเมชันจัดเต็ม) / ประหยัดแบต">⚡ โหมดปกติ</button>
+<span class="status-pill quota-pill" id="quota-indicator">0 / 10 เพลง</span>
+</div>
+</div>
+​</div>
+</header>
+​<div class="yt-search-sticky" id="search-sticky">
+<div class="yt-search-sticky-inner">
+<div class="yt-search-area" id="search-area">
+<div class="yt-search-box">
+<input type="text" inputmode="search" enterkeyhint="search" id="song-search-input"
+class="yt-search-input" placeholder="ค้นหาชื่อเพลง หรือวางลิงก์..." autocomplete="off">
+<button type="button" class="yt-search-clear" id="search-clear-btn" aria-label="ล้างข้อความ"
+hidden>✕</button>
+<button type="button" class="yt-search-submit" id="search-submit-btn" aria-label="ค้นหา" title="ค้นหา"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-4-4"></path></svg></button>
+</div>
+​<div class="search-popover" id="search-popover" hidden>
+<div class="popover-head">
+<span class="popover-label" id="catalog-label">พิมพ์ชื่อเพลงเพื่อค้นหา
+หรือเลือกเพลงที่เคยเล่น</span>
+<span class="cache-badge" id="cache-badge" hidden aria-hidden="true"></span><button type="button" class="search-cache-refresh" id="cache-refresh-btn" title="ค้นหาใหม่จาก YouTube API" aria-label="ค้นหาใหม่จาก YouTube API" hidden><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg></button>
+<button type="button" class="search-popover-close" id="search-popover-close"
+aria-label="ปิดหน้าค้นหา">✕</button>
+</div>
+<p class="form-error" id="search-quota-error" role="alert" hidden></p>
+<ul class="search-results" id="search-results"></ul>
+</div>
+</div>
+</div>
+</div>
+​<div class="system-banner" id="system-banner" role="alert" hidden></div>
+​<!-- Main Content -->
+<main class="watch-shell">
+<div class="main-column">
+<section>
+<div class="now-playing-card glass" id="now-playing-card">
+<div class="section-header-row np-heading-row" style="margin-bottom:0;">
+<h2 class="section-header">กำลังเล่นอยู่</h2>
+<div class="np-heading-actions">
+<button type="button" class="sync-indicator-btn" id="manual-sync-btn"
+title="กำลังตรวจสอบการซิงก์" aria-label="กำลังตรวจสอบการซิงก์"><span
+class="sync-dot checking" id="sync-dot" aria-hidden="true"></span><span
+class="sr-only" id="sync-status">กำลังตรวจสอบ</span></button>
+</div>
+</div>
+<div class="player-stage-wrap">
+<div class="player-pulse-aura"></div>
+<div class="player-stage">
+<div class="thumb-placeholder">
+<span style="font-size:32px;">🎵</span>
+<span style="font-size:13px;font-weight:700;">ยังไม่มีเพลงกำลังเล่น</span>
+</div>
+</div>
+</div>
+</div>
+</section>
+​<!-- Room Chat (Daily Reset) -->
+<section class="chat-panel glass" id="chat-panel">
+<div class="section-header-row" style="margin-bottom:0;">
+<h2 class="section-header">แชท</h2>
+<span class="section-sub-badge" id="chat-date-badge"></span>
+</div>
+​<button type="button" class="chat-new-messages" id="chat-new-messages" hidden>
+<span class="chat-new-dot" aria-hidden="true"></span>
+<span id="chat-new-messages-label">1 ข้อความใหม่</span>
+</button>
+<div class="chat-messages" id="chat-messages">
+<div class="chat-empty">ยังไม่มีข้อความของวันนี้ — ทักทายหรือส่งรูป/วิดีโอให้เพื่อนในห้องได้เลย!
+</div>
+</div>
+​<div class="chat-attachment-preview" id="chat-attachment-preview" hidden>
+<img class="chat-preview-thumb" id="chat-preview-img" src="" alt="ตัวอย่างไฟล์" hidden>
+<video class="chat-preview-thumb" id="chat-preview-video" muted playsinline hidden></video>
+<div class="chat-preview-info" id="chat-preview-label">พร้อมส่ง</div>
+<button type="button" class="icon-btn" id="chat-remove-media-btn" aria-label="ลบไฟล์แนบ"
+style="width:28px;height:28px;font-size:12px;">✕</button>
+</div>
+​<p class="form-error" id="chat-error" hidden></p>
+​<form class="chat-form" id="chat-form" autocomplete="off">
+<input type="file" id="chat-file-input" accept="image/*,video/*" hidden>
+<button type="button" class="chat-media-btn" id="chat-media-btn"
+aria-label="แนบรูปภาพหรือวิดีโอ" title="แนบรูปภาพหรือวิดีโอ"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.4 11.1-8.5 8.5a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5"></path></svg></button>
+<input type="text" id="chat-text-input" class="chat-input"
+placeholder="กด 1 เพื่อพิมพ์แชท หรือวางรูป..." maxlength="500">
+<button type="submit" class="btn btn-primary" id="chat-send-btn"
+aria-label="ส่งข้อความ" title="ส่งข้อความ"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m22 2-7 20-4-9-9-4Z"></path><path d="M22 2 11 13"></path></svg></button>
+</form>
+</section>
+</div>
+​<div class="side-column">
+<button type="button" class="room-card glass" id="room-card" aria-label="เปิดหน้าต่างห้อง">
+<span class="room-qr" id="room-card-qr" aria-hidden="true"></span>
+<span class="room-card-text">
+<strong id="room-card-title">ห้องหลัก</strong>
+<span>สแกน QR เพื่อเข้าห้องนี้</span>
+</span>
+</button>
+<aside class="queue-panel glass" id="queue-panel">
+<div class="section-header-row">
+<h2 class="section-header">คิวเพลง</h2>
+<button type="button" class="btn btn-soft autodj-pool-open" id="autodj-pool-open" aria-label="คลังเพลงสุ่ม" title="คลังเพลงสุ่ม"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="16 3 21 3 21 8"></polyline><line x1="4" y1="20" x2="21" y2="3"></line><polyline points="21 16 21 21 16 21"></polyline><line x1="15" y1="15" x2="21" y2="21"></line><line x1="4" y1="4" x2="9" y2="9"></line></svg></button>
+</div>
+<ol class="queue-list" id="queue-list"></ol>
+<div class="queue-empty" id="queue-empty">ยังไม่มีเพลงในคิว</div>
+</aside>
+</div>
+</main>
+​<!-- Keyboard Shortcut Hint Bar (Auto-hidden on touch-only devices) -->
+<footer class="kb-bar" aria-label="คีย์ลัดควบคุมไร้เมาส์">
+<div class="kb-bar-inner">
+<span class="kb-hint"><kbd class="kbd">/</kbd> ค้นหา</span>
+<span class="kb-hint"><kbd class="kbd">↑</kbd><kbd class="kbd">↓</kbd> เลือกเพลง</span>
+<span class="kb-hint"><kbd class="kbd">Enter</kbd> ค้นหา / ต่อคิว</span>
+<span class="kb-hint"><kbd class="kbd">←</kbd> ซิงก์เสียง</span>
+<span class="kb-hint"><kbd class="kbd">→</kbd> ข้ามเพลง</span>
+<span class="kb-hint"><kbd class="kbd">1</kbd> พิมพ์แชท</span>
+<span class="kb-hint"><kbd class="kbd">2</kbd> วางลิงก์</span>
+<span class="kb-hint"><kbd class="kbd">+</kbd><kbd class="kbd">-</kbd> ระดับเสียง</span>
+<span class="kb-hint"><kbd class="kbd">M</kbd> ปิดเสียง</span>
+<span class="kb-hint"><kbd class="kbd">F</kbd> เต็มจอ</span>
+<span class="kb-hint"><kbd class="kbd">Esc</kbd> ออกช่องพิมพ์</span>
+</div>
+</footer>
+</div>
+​<!-- Lightweight Keyboard Action Toast -->
+<div class="kb-toast" id="kb-toast" role="status" aria-live="polite" hidden></div>
+​<!-- Image Lightbox -->
+<div class="lightbox-backdrop" id="image-lightbox" hidden>
+<img id="lightbox-img" src="" alt="รูปภาพขนาดเต็ม">
+</div>
+​<!-- Auto-DJ Pool Drawer -->
+<div class="autodj-pool-backdrop" id="autodj-pool-modal" hidden>
+<section class="autodj-pool-sheet" role="dialog" aria-modal="true" aria-labelledby="autodj-pool-title">
+<header class="autodj-pool-head">
+<div>
+<h2 class="autodj-pool-title" id="autodj-pool-title">คลังเพลงสุ่ม</h2>
+<p class="autodj-pool-count" id="autodj-pool-count">กำลังโหลดคลัง…</p>
+</div>
+<button type="button" class="icon-btn" id="autodj-pool-close" aria-label="ปิดคลังเพลง">✕</button>
+</header>
+<label class="autodj-pool-search-wrap" for="autodj-pool-search">
+<span class="sr-only">ค้นหาเพลงหรือศิลปินในคลัง</span>
+<input id="autodj-pool-search" class="autodj-pool-search" type="search" autocomplete="off"
+placeholder="ค้นหาเพลงหรือศิลปินในคลัง...">
+</label>
+<div class="autodj-pool-summary" id="autodj-pool-summary" hidden></div>
+<div class="autodj-pool-quota" id="autodj-pool-quota" role="status" aria-live="polite" hidden></div>
+<form class="autodj-playlist-add" id="autodj-playlist-form">
+<input id="autodj-playlist-input" type="text" inputmode="url" autocomplete="off"
+placeholder="วางลิ้งค์ที่นี่">
+<button type="submit" class="btn btn-soft" id="autodj-playlist-add-btn">+ เพิ่มเพลย์ลิสต์</button>
+</form>
+<div class="autodj-pool-list" id="autodj-pool-list">
+<div class="autodj-pool-loading">กำลังอ่านคลังเพลง…</div>
+</div>
+</section>
+</div>
+​<!-- Room switch / create / join -->
+<div class="modal-backdrop room-modal" id="room-modal" role="dialog" aria-modal="true" aria-labelledby="room-modal-title">
+<div class="modal-sheet">
+<div class="modal-header">
+<h3 class="modal-title" id="room-modal-title">ห้อง</h3>
+<button type="button" class="icon-btn" data-close data-autofocus aria-label="ปิด">✕</button>
+</div>
+<div class="room-share">
+<div class="room-qr" id="room-modal-qr" role="img" aria-label="QR code สำหรับเข้าห้องนี้"></div>
+<p class="room-code-hint" id="room-code-hint"></p>
+<button type="button" class="btn btn-soft" id="room-copy-btn">คัดลอกลิงก์</button>
+</div>
+<form class="room-join" id="room-join-form" novalidate>
+<label class="sr-only" for="room-code-input">เลขห้อง 6 หลัก</label>
+<input type="text" class="input" id="room-code-input" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="เลขห้อง 6 หลัก">
+<button type="submit" class="btn btn-primary">เข้าห้อง</button>
+</form>
+<p class="form-error" id="room-error" role="alert" hidden></p>
+<div class="room-switch">
+<h4>สลับห้อง</h4>
+<div class="room-switch-list" id="room-switch-list"></div>
+</div>
+<button type="button" class="btn btn-soft" id="room-create-btn">+ สร้างห้องใหม่</button>
+</div>
+</div>
+​<!-- Room members -->
+<div class="modal-backdrop room-modal" id="members-modal" role="dialog" aria-modal="true" aria-labelledby="members-title">
+<div class="modal-sheet">
+<div class="modal-header">
+<h3 class="modal-title" id="members-title">ใครอยู่ในห้องนี้</h3>
+<button type="button" class="icon-btn" data-close data-autofocus aria-label="ปิด">✕</button>
+</div>
+<ul class="members-list" id="members-list"></ul>
+<p class="members-empty" id="members-empty">ยังไม่พบใครในห้อง</p>
+</div>
+</div>
+​<!-- Welcome Name Modal -->
+<div class="modal-backdrop" id="name-modal" role="dialog" aria-modal="true">
+<div class="modal-sheet">
+<div class="welcome-hero">
+<div class="welcome-icon" aria-hidden="true">
+<svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+<defs>
+<linearGradient id="termq-grad-lg" x1="6" y1="4" x2="58" y2="60"
+gradientUnits="userSpaceOnUse">
+<stop offset="0%" stop-color="#FF6B9D" />
+<stop offset="55%" stop-color="#C07BFF" />
+<stop offset="100%" stop-color="#60A5FA" />
+</linearGradient>
+</defs>
+<rect x="2" y="2" width="60" height="60" rx="18" fill="url(#termq-grad-lg)" />
+<ellipse cx="22" cy="14" rx="14" ry="7" fill="rgba(255,255,255,0.22)" />
+<circle cx="30" cy="33" r="15" stroke="#FFFFFF" stroke-width="6.5" />
+<path d="M40 43L48 51" stroke="#FFFFFF" stroke-width="6.5" stroke-linecap="round" />
+<path
+d="M27 27.6v10.8a1.2 1.2 0 0 0 1.84 1.02l8.6-5.4a1.2 1.2 0 0 0 0-2.04l-8.6-5.4A1.2 1.2 0 0 0 27 27.6z"
+fill="#FFFFFF" />
+<circle cx="50" cy="15" r="9" fill="#FFF7F4" />
+<path d="M50 11v8M46 15h8" stroke="#FF6B9D" stroke-width="2.8" stroke-linecap="round" />
+</svg>
+</div>
+<h2 class="modal-title">ยินดีต้อนรับสู่ เติมQ!</h2>
+<p class="welcome-sub">ใส่ชื่อเล่นก่อนเริ่มต่อคิวเพลง เพิ่มได้ปกติ 10 เพลง และสำรองได้อีก 5 เพลงเมื่อไม่มีคนอื่นต่อคิว ลบได้เฉพาะเพลงของตัวเองนะ
+</p>
+</div>
+​<form class="form-stack" id="name-form" novalidate>
+<div class="field">
+<label for="user-name-input">ชื่อเล่นของคุณ</label>
+<input type="text" id="user-name-input" class="input" placeholder="เช่น ข้าวกล้อง, มิว, พีท..."
+maxlength="24" autocomplete="off" required>
+</div>
+<p class="form-error" id="name-error" hidden></p>
+<div class="modal-actions">
+<button type="button" class="btn btn-soft" id="cancel-name-btn" hidden>ยกเลิก</button>
+<button type="submit" class="btn btn-primary" style="flex: 1;">เข้าห้องเพลงเลย</button>
+</div>
+</form>
+</div>
+</div>
+​<aside class="pim-love-card" id="pim-love-card" role="status" aria-live="polite" hidden>
+<button class="pim-love-close" id="pim-love-close" type="button" aria-label="ปิดการ์ด">×</button>
+<span class="pim-love-emoji" aria-hidden="true">🐷</span>
+<span class="pim-love-message">รักนะอ้วน</span>
+</aside>
+​<!-- Custom Link-Only Modal -->
+<div class="modal-backdrop" id="custom-modal" role="dialog" aria-modal="true">
+<div class="modal-sheet">
+<div class="modal-header">
+<h3 class="modal-title">เพิ่มเพลงด้วยลิงก์ YouTube</h3>
+<button type="button" class="icon-btn" id="close-modal-btn">✕</button>
+</div>
+​<form class="form-stack" id="add-song-form" novalidate>
+<div class="field">
+<label for="yt-url">วางลิ้งค์ที่นี่</label>
+<input type="text" id="yt-url" class="input"
+placeholder="วางลิ้งค์ที่นี่" required autocomplete="off">
+</div>
+​<div class="preview-strip" id="yt-preview" hidden>
+<img class="preview-thumb" id="yt-preview-img" src="" alt="ภาพปกเพลง">
+<div class="preview-text" id="yt-preview-status">กำลังดึงชื่อเพลง...</div>
+</div>
+​<p class="form-error" id="form-error" hidden></p>
+​<div class="modal-actions">
+<button type="button" class="btn btn-soft" id="cancel-modal-btn">ยกเลิก</button>
+<button type="submit" class="btn btn-primary" id="submit-song-btn" aria-label="เพิ่มเข้าคิว" title="เพิ่มเข้าคิว"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h12"></path><path d="M4 11h12"></path><path d="M4 16h7"></path><path d="M18 13v6"></path><path d="M15 16h6"></path></svg></button>
+</div>
+</form>
+</div>
+</div>
+​<!-- YouTube IFrame Player API -->
+<script src="https://www.youtube.com/iframe_api"></script>
+​<!-- Firebase + Battery-Friendly Precision Sync + Keyboard-Only Control + Auto-DJ (<= 7 min) + Daily Reset Chat -->
+<script src="./vendor/qrcode.js"></script>
+<script src="./visuals.js?v=82"></script>
+<script type="module" src="./app.js?v=101"></script>
 </body>
-
-</html>
+​</html>

@@ -9,8 +9,8 @@ initializeApp({
 
 const REGION = "asia-southeast1";
 const ACTIVE_WINDOW_MS = 35_000;
-const PRESENCE_PATH = "/room/presence";
-const NOW_PLAYING_PATH = "/room/nowPlaying";
+// ห้องหลักคือ "/room" ห้องอื่นคือ "/room/rooms/{roomId}"
+const MAIN_ROOM = "/room";
 
 function countActivePresence(snapshot, now) {
   let count = 0;
@@ -21,16 +21,16 @@ function countActivePresence(snapshot, now) {
   return count;
 }
 
-async function pauseIfRoomIsEmpty(reason) {
+async function pauseIfRoomIsEmpty(roomPath, reason) {
   const db = getDatabase();
   const now = Date.now();
-  const presenceSnapshot = await db.ref(PRESENCE_PATH).get();
+  const presenceSnapshot = await db.ref(`${roomPath}/presence`).get();
 
   if (countActivePresence(presenceSnapshot, now) > 0) {
     return { paused: false, reason: "listeners-online" };
   }
 
-  const trackRef = db.ref(NOW_PLAYING_PATH);
+  const trackRef = db.ref(`${roomPath}/nowPlaying`);
   const result = await trackRef.transaction((current) => {
     if (!current || current.isPlaying !== true) return;
 
@@ -62,7 +62,14 @@ async function pauseIfRoomIsEmpty(reason) {
 exports.pauseWhenPresenceChanges = onValueWritten(
   { ref: "/room/presence/{presenceId}", region: REGION },
   async () => {
-    await pauseIfRoomIsEmpty("presence-changed");
+    await pauseIfRoomIsEmpty(MAIN_ROOM, "presence-changed");
+  }
+);
+
+exports.pauseWhenSubRoomPresenceChanges = onValueWritten(
+  { ref: "/room/rooms/{roomId}/presence/{presenceId}", region: REGION },
+  async (event) => {
+    await pauseIfRoomIsEmpty(`${MAIN_ROOM}/rooms/${event.params.roomId}`, "presence-changed");
   }
 );
 
@@ -71,6 +78,12 @@ exports.pauseWhenPresenceChanges = onValueWritten(
 exports.reconcileRoomPresence = onSchedule(
   { schedule: "every 1 minutes", timeZone: "Asia/Bangkok", region: REGION },
   async () => {
-    await pauseIfRoomIsEmpty("scheduled-presence-reconciliation");
+    const reason = "scheduled-presence-reconciliation";
+    const rooms = await getDatabase().ref(`${MAIN_ROOM}/rooms`).get();
+    const paths = [MAIN_ROOM];
+    rooms.forEach((child) => {
+      if (child.key) paths.push(`${MAIN_ROOM}/rooms/${child.key}`);
+    });
+    await Promise.allSettled(paths.map((roomPath) => pauseIfRoomIsEmpty(roomPath, reason)));
   }
 );
