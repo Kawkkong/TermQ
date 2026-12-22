@@ -2771,7 +2771,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
         }
 
         function searchLocalSuggestions(q = "", { livePreview = true } = {}) {
-            const rawQuery=String(q||"").trim(), normalizedQuery=normalizeSearchText(rawQuery), compactQuery=compactSearchText(rawQuery), tokens=tokenizeSearchText(rawQuery), historyMap=getRoomHistoryMap(), seen=new Set(), fastMatches=[], fuzzyCandidates=[];
+            const rawQuery=String(q||"").trim(), compactQuery=compactSearchText(rawQuery), tokens=tokenizeSearchText(rawQuery), historyMap=getRoomHistoryMap(), seen=new Set(), fastMatches=[], fuzzyCandidates=[];
             const addCandidate=item=>{
                 if(!item?.videoId||seen.has(item.videoId)||SHORT_TITLE_RE.test(item.title||""))return;
                 if(typeof item.durationSec==="number"&&item.durationSec>0&&item.durationSec<MIN_SEARCH_DURATION_SEC)return;
@@ -2785,7 +2785,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
             if(typeof autoDjPoolItems!=="undefined"&&Array.isArray(autoDjPoolItems))autoDjPoolItems.forEach(addCandidate);
             Object.values(readAllLocalCacheMap()).forEach(entry=>{if(entry&&Array.isArray(entry.items))entry.items.forEach(addCandidate)});
             let results=fastMatches;
-            if(rawQuery&&fastMatches.length<8&&fuzzyCandidates.length){const fuzzy=fuzzyCandidates.map(item=>({...item,score:scoreLocalMusicMatch(item,rawQuery,historyMap)})).filter(item=>item.score>0);results=fastMatches.concat(fuzzy).sort((a,b)=>(b.score||0)-(a.score||0));}
+            if(rawQuery&&fastMatches.length<8&&fuzzyCandidates.length){const fuzzy=fuzzyCandidates.map(item=>({...item,score:scoreLocalMusicMatch(item,rawQuery,historyMap)})).filter(item=>item.score>0);results=fastMatches.concat(fuzzy.sort((a,b)=>(b.score||0)-(a.score||0)));}
             return results.slice(0,livePreview?12:50).map(({score,...item})=>item);
         }
         async function readSharedSearchCache(queryKey, ttlMs = SHARED_CACHE_TTL_MS) {
@@ -6244,7 +6244,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                     return;
                 }
                 const showLocalFallback = () => {
-                    const fallback = searchLocalSuggestions(q);
+                    const fallback = searchLocalSuggestions(q, {livePreview:false});
                     if (fallback.length) {
                         if (elCacheRefreshBtn) elCacheRefreshBtn.hidden = q.length < 2 || Boolean(extractYouTubeId(q));
                         elCatalogLabel.textContent = `ผลการค้นหาจากประวัติ/คลังเพลง (${fallback.length})`;
@@ -6287,7 +6287,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                     currentSearchItems = [];
                 } else {
                     const fallbackQuery = q;
-                    const fallback = searchLocalSuggestions(q);
+                    const fallback = searchLocalSuggestions(q, {livePreview:false});
                     if (fallback.length) {
                         elCatalogLabel.textContent = `ผลการค้นหาจากประวัติ/คลังเพลง (${fallback.length})`;
                         elCacheBadge.hidden = true;
