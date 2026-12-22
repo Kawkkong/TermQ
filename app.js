@@ -2,6 +2,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         import {
             getDatabase, ref, set, update, get, push, remove, onValue, onDisconnect, runTransaction, query, limitToLast, serverTimestamp
         } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
+        import { ROOM_ID, ROOM_ROOT, roomStorageKey, initRoomUI, ensureCurrentRoom, connectRooms, missingRoomCode } from "./rooms.js?v=1";
 
         const MAX_QUOTA = 10;
         const BONUS_QUOTA = 5;
@@ -241,7 +242,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
 
         async function calibratePreciseServerClock() {
             if (!db || !termqPresenceId) return false;
-            const ownRef = ref(db, "room/presence/" + termqPresenceId);
+            const ownRef = ref(db, ROOM_ROOT + "/presence/" + termqPresenceId);
             let bestSample = null;
             for (let i = 0; i < 4; i++) {
                 const t0 = performance.now();
@@ -634,7 +635,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 setTimeout(() => {
                     if (!db || !state.nowPlaying || state.nowPlaying.instanceId !== track.instanceId) return;
                     const now = getServerNow();
-                    runTransaction(ref(db, "room/nowPlaying"), cur => {
+                    runTransaction(ref(db, ROOM_ROOT + "/nowPlaying"), cur => {
                         if (!cur || cur.instanceId !== track.instanceId) return;
                         return {
                             ...cur, basePosition: 0, updatedAt: now,
@@ -874,7 +875,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     const legacyKey = safeUserKey(previousName);
                     const legacyRecord = state.users[legacyKey];
                     if (legacyRecord) {
-                        const migration = await runTransaction(ref(db, `room/users/${getMyUserKey()}`), cur => cur || { ...legacyRecord, displayName: name });
+                        const migration = await runTransaction(ref(db, `${ROOM_ROOT}/users/${getMyUserKey()}`), cur => cur || { ...legacyRecord, displayName: name });
                         if (migration.snapshot && migration.snapshot.exists()) state.users[getMyUserKey()] = migration.snapshot.val();
                     }
                 } catch (error) {
@@ -884,17 +885,17 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             if (db && previousName !== name) {
                 try {
                     const ownedQueue = state.queue.filter(track => track.addedById === termqClientId && track.key);
-                    await Promise.all(ownedQueue.map(track => set(ref(db, `room/queue/${track.key}/addedBy`), name)));
+                    await Promise.all(ownedQueue.map(track => set(ref(db, `${ROOM_ROOT}/queue/${track.key}/addedBy`), name)));
                     if (!state.nowPlaying?.isAutoDj && state.nowPlaying?.addedById === termqClientId) {
-                        await runTransaction(ref(db, "room/nowPlaying"), cur => {
+                        await runTransaction(ref(db, ROOM_ROOT + "/nowPlaying"), cur => {
                             if (!cur || cur.isAutoDj || cur.addedById !== termqClientId) return;
                             return { ...cur, addedBy: name };
                         });
                     }
                     state.queue.forEach(track => { if (track.addedById === termqClientId) track.addedBy = name; });
                     if (!state.nowPlaying?.isAutoDj && state.nowPlaying?.addedById === termqClientId) state.nowPlaying.addedBy = name;
-                    await set(ref(db, `room/users/${getMyUserKey()}/displayName`), name);
-                    await set(ref(db, `room/presence/${termqPresenceId}/userName`), name);
+                    await set(ref(db, `${ROOM_ROOT}/users/${getMyUserKey()}/displayName`), name);
+                    await set(ref(db, `${ROOM_ROOT}/presence/${termqPresenceId}/userName`), name);
                     renderQueue();
                     renderNowPlaying(false);
                 } catch (error) {
@@ -983,7 +984,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     seekById: termqClientId,
                     seekToken: makeInstanceId()
                 };
-                await set(ref(db, "room/nowPlaying"), sharedSeekPayload);
+                await set(ref(db, ROOM_ROOT + "/nowPlaying"), sharedSeekPayload);
                 if (state.nowPlaying && state.nowPlaying.instanceId === track.instanceId) {
                     state.nowPlaying = sharedSeekPayload;
                 }
@@ -2194,16 +2195,16 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         async function cleanupOldChatDays(todayKey) {
             if (!db) return;
             try {
-                const snap = await get(ref(db, "room/chatByDay"));
+                const snap = await get(ref(db, ROOM_ROOT + "/chatByDay"));
                 const val = snap.val();
                 if (val && typeof val === "object") {
                     Object.keys(val).forEach((dayKey) => {
                         if (dayKey !== todayKey) {
-                            remove(ref(db, `room/chatByDay/${dayKey}`)).catch(() => { });
+                            remove(ref(db, `${ROOM_ROOT}/chatByDay/${dayKey}`)).catch(() => { });
                         }
                     });
                 }
-                remove(ref(db, "room/chat")).catch(() => { });
+                remove(ref(db, ROOM_ROOT + "/chat")).catch(() => { });
             } catch { }
         }
 
@@ -2224,7 +2225,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             state.chatMessages = [];
             renderChat();
 
-            const todayChatRef = query(ref(db, `room/chatByDay/${todayKey}`), limitToLast(MAX_CHAT_HISTORY));
+            const todayChatRef = query(ref(db, `${ROOM_ROOT}/chatByDay/${todayKey}`), limitToLast(MAX_CHAT_HISTORY));
             unsubscribeChatListener = onValue(todayChatRef, (snap) => {
                 const msgs = [];
                 snap.forEach((child) => {
@@ -2550,7 +2551,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     payload.mediaData = media.data;
                 }
 
-                const newMsgRef = push(ref(db, `room/chatByDay/${todayKey}`));
+                const newMsgRef = push(ref(db, `${ROOM_ROOT}/chatByDay/${todayKey}`));
                 await set(newMsgRef, payload);
 
                 elChatTextInput.value = "";
@@ -2560,7 +2561,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 if (state.chatMessages.length > MAX_CHAT_HISTORY) {
                     const overflow = state.chatMessages.slice(0, state.chatMessages.length - MAX_CHAT_HISTORY);
                     overflow.forEach((old) => {
-                        if (old.key) remove(ref(db, `room/chatByDay/${todayKey}/${old.key}`)).catch(() => { });
+                        if (old.key) remove(ref(db, `${ROOM_ROOT}/chatByDay/${todayKey}/${old.key}`)).catch(() => { });
                     });
                 }
             } catch {
@@ -3415,8 +3416,8 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
 
         // Persistent Fisher-Yates shuffle bag: one Firebase transaction reserves each track
         // globally across the room. LocalStorage is the offline fallback and UI status mirror.
-        const AUTODJ_SHUFFLE_LOCAL_PREFIX = "termq_autodj_shuffle_v1_";
-        const AUTODJ_PLAYED_LOCAL_KEY = "termq_autodj_played_v1";
+        const AUTODJ_SHUFFLE_LOCAL_PREFIX = roomStorageKey("termq_autodj_shuffle_v1_");
+        const AUTODJ_PLAYED_LOCAL_KEY = roomStorageKey("termq_autodj_played_v1");
         const autoDjShuffleStates = Object.create(null);
 
         function shuffleArrayFisherYates(items) {
@@ -3585,7 +3586,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
             };
             try {
                 if (db) {
-                    const tx = await runTransaction(ref(db, "room/autoDjShuffleState/" + lang), update);
+                    const tx = await runTransaction(ref(db, ROOM_ROOT + "/autoDjShuffleState/" + lang), update);
                     if (tx.committed && tx.snapshot?.exists()) saveAutoDjShuffleState(lang, tx.snapshot.val());
                 } else saveAutoDjShuffleState(lang, update(readAutoDjShuffleState(lang)));
             } catch (error) {
@@ -3601,7 +3602,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                 const ids = [...new Set(items.map(item => item.videoId))];
                 if (db) {
                     try {
-                        const tx = await runTransaction(ref(db, "room/autoDjShuffleState/" + lang), current => normalizeAutoDjShuffleState(current, ids, new Map(items.map(item=>[String(item.videoId),item])), [...(state.history||[]).slice(-AUTODJ_NO_REPEAT_WINDOW).map(x=>x?.videoId).filter(Boolean),...sessionPlayedIds.slice(-AUTODJ_NO_REPEAT_WINDOW)]));
+                        const tx = await runTransaction(ref(db, ROOM_ROOT + "/autoDjShuffleState/" + lang), current => normalizeAutoDjShuffleState(current, ids, new Map(items.map(item=>[String(item.videoId),item])), [...(state.history||[]).slice(-AUTODJ_NO_REPEAT_WINDOW).map(x=>x?.videoId).filter(Boolean),...sessionPlayedIds.slice(-AUTODJ_NO_REPEAT_WINDOW)]));
                         if (tx.committed && tx.snapshot && tx.snapshot.exists()) saveAutoDjShuffleState(lang, tx.snapshot.val());
                     } catch (error) { console.warn("[TermQ] Shuffle bag refresh failed:", lang, error); }
                 } else saveAutoDjShuffleState(lang, normalizeAutoDjShuffleState(readAutoDjShuffleState(lang), ids, new Map(items.map(item=>[String(item.videoId),item])), [...(state.history||[]).slice(-AUTODJ_NO_REPEAT_WINDOW).map(x=>x?.videoId).filter(Boolean),...sessionPlayedIds.slice(-AUTODJ_NO_REPEAT_WINDOW)]));
@@ -3614,7 +3615,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
             if (db) {
                 try {
                     let selectedId = "";
-                    const tx = await runTransaction(ref(db, "room/autoDjShuffleState/" + lang), (current) => {
+                    const tx = await runTransaction(ref(db, ROOM_ROOT + "/autoDjShuffleState/" + lang), (current) => {
                         const result = chooseAutoDjFromShuffleState(current, uniquePool, preferredGenre, recentIds, context);
                         if (!result.item) return;
                         selectedId = result.item.videoId;
@@ -3704,7 +3705,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                 lastPlayedAt: getServerNow()
             };
             if (dur !== null) data.durationSec = dur;
-            runTransaction(ref(db, `room/history/${track.videoId}`), current => ({ ...(current || {}), ...data, playCount: Number(current?.playCount || 0) + (countPlay && !completed && !quickSkipped ? 1 : 0), completeCount: Number(current?.completeCount || 0) + (completed ? 1 : 0), skipCount: Number(current?.skipCount || 0) + (quickSkipped ? 1 : 0) })).catch(() => { });
+            runTransaction(ref(db, `${ROOM_ROOT}/history/${track.videoId}`), current => ({ ...(current || {}), ...data, playCount: Number(current?.playCount || 0) + (countPlay && !completed && !quickSkipped ? 1 : 0), completeCount: Number(current?.completeCount || 0) + (completed ? 1 : 0), skipCount: Number(current?.skipCount || 0) + (quickSkipped ? 1 : 0) })).catch(() => { });
         }
 
         // Quota & Cooldown
@@ -3716,7 +3717,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                 : getRoomTimelineSec(track);
             const now = getServerNow();
             try {
-                await runTransaction(ref(db, "room/nowPlaying"), (cur) => {
+                await runTransaction(ref(db, ROOM_ROOT + "/nowPlaying"), (cur) => {
                     if (!cur || cur.instanceId !== track.instanceId || !cur.isPlaying) return;
                     return { ...cur, isPlaying: false, basePosition: position, updatedAt: now, pausedAt: now, pausedReason: "no-listeners" };
                 });
@@ -3744,7 +3745,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
             const pos = Math.max(0, rawPosition - getSharedAudioLatencySec());
             const nowServer = getServerNow();
             const instanceId = track.instanceId;
-            runTransaction(ref(db, "room/playbackCheckpoint"), (cur) => {
+            runTransaction(ref(db, ROOM_ROOT + "/playbackCheckpoint"), (cur) => {
                 if (!force && cur && cur.instanceId === instanceId && nowServer - Number(cur.updatedAt || 0) < 15000) return;
                 return { instanceId, position: pos, updatedAt: nowServer };
             }).catch(() => { });
@@ -3767,13 +3768,13 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                 // instead of extrapolating an abandoned timeline beyond the song duration.
                 let checkpoint = null;
                 try {
-                    const checkpointSnap = await get(ref(db, "room/playbackCheckpoint"));
+                    const checkpointSnap = await get(ref(db, ROOM_ROOT + "/playbackCheckpoint"));
                     checkpoint = checkpointSnap.exists() ? checkpointSnap.val() : null;
                 } catch (checkpointError) {
                     console.warn("[TermQ] Playback checkpoint read failed:", checkpointError);
                 }
 
-                await runTransaction(ref(db, "room/nowPlaying"), (cur) => {
+                await runTransaction(ref(db, ROOM_ROOT + "/nowPlaying"), (cur) => {
                     if (!cur || cur.instanceId !== track.instanceId) return;
                     const curPausedEmpty = cur.pausedReason === "no-listeners";
                     if (!curPausedEmpty && onlinePresenceCount > 1) return;
@@ -3833,7 +3834,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
 
         async function registerRoomPresence() {
             if (!db) return;
-            const ownRef = ref(db, `room/presence/${termqPresenceId}`);
+            const ownRef = ref(db, `${ROOM_ROOT}/presence/${termqPresenceId}`);
             try {
                 await onDisconnect(ownRef).remove();
                 const writePresence = () => {
@@ -3849,7 +3850,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                     if (db) writePresence().catch((err) => console.warn("[TermQ] Presence heartbeat failed:", err));
                 }, 10000);
                 if (presenceUnsubscribe) presenceUnsubscribe();
-                presenceUnsubscribe = onValue(ref(db, "room/presence"), (snap) => {
+                presenceUnsubscribe = onValue(ref(db, ROOM_ROOT + "/presence"), (snap) => {
                     const now = getServerNow();
                     let activeCount = 0;
                     snap.forEach((child) => {
@@ -3875,7 +3876,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                     } else if (previousCount > 0) {
                         pauseRoomForNoListeners();
                     }
-                }, handleFirebaseListenerError("room/presence"));
+                }, handleFirebaseListenerError(ROOM_ROOT + "/presence"));
             } catch (err) { console.warn("[TermQ] Presence registration failed:", err); }
         }
 
@@ -3883,7 +3884,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
             if (!db || !state.nowPlaying) return;
             const instanceId = state.nowPlaying.instanceId;
             try {
-                await runTransaction(ref(db, "room/nowPlaying"), (cur) => {
+                await runTransaction(ref(db, ROOM_ROOT + "/nowPlaying"), (cur) => {
                     if (!cur || cur.instanceId !== instanceId || cur.playStartedAt) return;
                     return { ...cur, playStartedAt: getServerNow(), pausedAt: null, pausedReason: null };
                 });
@@ -3923,7 +3924,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                 if (!record || Number(record.usedInCycle || 0) < MAX_QUOTA || Number(record.playedInCycle || 0) < MAX_QUOTA
                     || (record.cooldownUntil && getServerNow() < Number(record.cooldownUntil))) continue;
                 if (![...queuedOwnerKeys].some(key => key !== userKey)) continue;
-                runTransaction(ref(db, `room/users/${userKey}`), cur => {
+                runTransaction(ref(db, `${ROOM_ROOT}/users/${userKey}`), cur => {
                     if (!cur) return;
                     if (cur.cooldownUntil && getServerNow() >= Number(cur.cooldownUntil)) return { ...cur, usedInCycle: 0, playedInCycle: 0, cooldownUntil: null };
                     if (Number(cur.usedInCycle || 0) < MAX_QUOTA || Number(cur.playedInCycle || 0) < MAX_QUOTA
@@ -3940,7 +3941,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
             const key = getMyUserKey();
             const rec = state.users[key] || state.users[safeUserKey(state.currentUser)] || { usedInCycle: 0, playedInCycle: 0, cooldownUntil: null };
             if (rec.cooldownUntil && getServerNow() >= rec.cooldownUntil) {
-                if (db) set(ref(db, `room/users/${key}`), { usedInCycle: 0, playedInCycle: 0, cooldownUntil: null });
+                if (db) set(ref(db, `${ROOM_ROOT}/users/${key}`), { usedInCycle: 0, playedInCycle: 0, cooldownUntil: null });
                 return { usedInCycle: 0, playedInCycle: 0, cooldownUntil: null };
             }
             return rec;
@@ -4014,7 +4015,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
             }
 
             const userKey = getMyUserKey();
-            const userRef = ref(db, `room/users/${userKey}`);
+            const userRef = ref(db, `${ROOM_ROOT}/users/${userKey}`);
             const legacyUserRecord = state.users[safeUserKey(state.currentUser)] || null;
             let quotaReserved = false;
             try {
@@ -4070,13 +4071,13 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                     
                     preloadLyricsForTrack(firstPayload).then(result => applyPreloadedLyricsToCurrentTrack(firstPayload, result))
                         .catch(error => console.warn("[TermQ] Background lyrics preload failed:", error));
-                    await set(ref(db, "room/nowPlaying"), firstPayload);
+                    await set(ref(db, ROOM_ROOT + "/nowPlaying"), firstPayload);
                     // อัปเดตอุปกรณ์ผู้เพิ่มทันที ไม่ต้องรอรอบ listener ถัดไป
                     state.nowPlaying = firstPayload;
                     renderNowPlaying(false);
                     syncYouTubePlayer(false);
                 } else {
-                    const newRef = push(ref(db, "room/queue"));
+                    const newRef = push(ref(db, ROOM_ROOT + "/queue"));
                     await set(newRef, payload);
                 }
 
@@ -4139,7 +4140,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                         playStartedAt: null,
                         updatedAt: getServerNow() + 900
                     };
-                    const tx = await runTransaction(ref(db, "room/nowPlaying"), (cur) => {
+                    const tx = await runTransaction(ref(db, ROOM_ROOT + "/nowPlaying"), (cur) => {
                         if (cur !== null) return;
                         return payload;
                     });
@@ -4172,10 +4173,10 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
             const summary=getSkipVoteSummary(track);
             if(summary.isOwner||summary.required<=1){showKbToast('⏭ กำลังข้ามเพลง...');return advanceTrack(track.instanceId);}
             const voterId=String(termqClientId||'').replace(/_[^_]+_[^_]+$/,'');if(!voterId)return;
-            const voterRef=ref(db,'room/skipVotes/voters/'+voterId);
+            const voterRef=ref(db,ROOM_ROOT + '/skipVotes/voters/'+voterId);
             try{
-                await runTransaction(ref(db,'room/skipVotes'),current=>{const next=current&&current.instanceId===track.instanceId?{...current,voters:{...(current.voters||{})}}:{instanceId:track.instanceId,voters:{}};if(next.voters[voterId])delete next.voters[voterId];else next.voters[voterId]=true;return next;});
-                const snap=await get(ref(db,'room/skipVotes')),data=snap.val()||{};
+                await runTransaction(ref(db,ROOM_ROOT + '/skipVotes'),current=>{const next=current&&current.instanceId===track.instanceId?{...current,voters:{...(current.voters||{})}}:{instanceId:track.instanceId,voters:{}};if(next.voters[voterId])delete next.voters[voterId];else next.voters[voterId]=true;return next;});
+                const snap=await get(ref(db,ROOM_ROOT + '/skipVotes')),data=snap.val()||{};
                 if(data.instanceId===track.instanceId&&data.voters?.[voterId]){onDisconnect(voterRef).remove().catch(()=>{});showKbToast('โหวตข้ามเพลงแล้ว');}else showKbToast('ยกเลิกโหวตแล้ว');
             }catch(error){console.warn('[TermQ] Skip vote failed:',error);showKbToast('ส่งโหวตไม่สำเร็จ');}
             evaluateSkipVotes();updateSkipVoteButtonUI();
@@ -4221,18 +4222,18 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                         isPlaying: true, basePosition: 0, startedAt, updatedAt: startedAt, playStartedAt: null
                     };
                 }
-                const tx = await runTransaction(ref(db, "room/nowPlaying"), cur => {
+                const tx = await runTransaction(ref(db, ROOM_ROOT + "/nowPlaying"), cur => {
                     if (!cur || cur.instanceId !== targetId) return;
                     return nextPayload || null;
                 });
                 if (!tx.committed) return;
-                await remove(ref(db, 'room/skipVotes')).catch(() => {});
+                await remove(ref(db, ROOM_ROOT + '/skipVotes')).catch(() => {});
                 roomSkipVotes = null;
                 recordTrackHistory(finished, Number(ytPlayer && ytPlayerReady && ytPlayer.getDuration()) || finished.durationSec, { completed: Boolean(naturalEnd), countPlay: false });
                 if ((finished.addedById || finished.addedBy) && !finished.isAutoDj) {
                     const ownerKey = finished.addedById ? safeUserKey(finished.addedById) : safeUserKey(finished.addedBy);
                     const anotherPersonQueued = state.queue.some(item => safeUserKey(item.addedById || item.addedBy || "") !== ownerKey);
-                    await runTransaction(ref(db, `room/users/${ownerKey}`), cur => {
+                    await runTransaction(ref(db, `${ROOM_ROOT}/users/${ownerKey}`), cur => {
                         const data = cur || { usedInCycle: 1, playedInCycle: 0, cooldownUntil: null };
                         data.playedInCycle = Math.min(MAX_QUOTA, (data.playedInCycle || 0) + 1);
                         if ((data.usedInCycle || 0) >= MAX_QUOTA && data.playedInCycle >= MAX_QUOTA
@@ -4247,7 +4248,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                     preloadLyricsForTrack(nextPayload).then(result => applyPreloadedLyricsToCurrentTrack(nextPayload, result))
                         .catch(error => console.warn("[TermQ] Background lyrics preload failed:", error));
                     if (next) {
-                        await remove(ref(db, `room/queue/${next.key}`));
+                        await remove(ref(db, `${ROOM_ROOT}/queue/${next.key}`));
                         recordTrackHistory(nextPayload, next.durationSec);
                     } else recordTrackHistory(nextPayload, null);
                     autoDjRetryAttempts = 0;
@@ -4273,7 +4274,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
             if (!db || !state.nowPlaying || !isCurrentTrackOwner(state.nowPlaying)) return;
             lastOwnerWriteAt = performance.now();
             const now = getServerNow();
-            await set(ref(db, "room/nowPlaying"), {
+            await set(ref(db, ROOM_ROOT + "/nowPlaying"), {
                 ...state.nowPlaying,
                 isPlaying: Boolean(isPlaying),
                 basePosition: isPlaying
@@ -5377,7 +5378,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                             const playingDuration = Number(ytPlayer?.getDuration?.()) || 0;
                             if (playingDuration > 10 && activeTrack
                                 && (!activeTrack.durationSec || Math.abs(Number(activeTrack.durationSec) - playingDuration) > 5)) {
-                                runTransaction(ref(db, "room/nowPlaying"), cur => {
+                                runTransaction(ref(db, ROOM_ROOT + "/nowPlaying"), cur => {
                                     if (!cur || cur.instanceId !== activeTrack.instanceId || cur.durationSec) return;
                                     return { ...cur, durationSec: Math.round(playingDuration) };
                                 }).catch(error => console.warn("[TermQ] Track duration persistence failed:", error));
@@ -6132,9 +6133,9 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                             return;
                         }
                         try {
-                            await remove(ref(db, `room/queue/${track.key}`));
+                            await remove(ref(db, `${ROOM_ROOT}/queue/${track.key}`));
                             const ownerKey = track.addedById ? safeUserKey(track.addedById) : safeUserKey(track.addedBy);
-                            const quotaTx = await runTransaction(ref(db, `room/users/${ownerKey}`), (cur) => {
+                            const quotaTx = await runTransaction(ref(db, `${ROOM_ROOT}/users/${ownerKey}`), (cur) => {
                                 if (!cur) return cur;
                                 cur.usedInCycle = Math.max(0, (cur.usedInCycle || 0) - 1);
                                 return cur;
@@ -6871,6 +6872,9 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
         renderNowPlaying(false);
         renderQueue();
         renderChat();
+        initRoomUI();
+        const missingRoom = missingRoomCode();
+        if (missingRoom) showSystemBanner(`ไม่พบห้อง ${missingRoom} เลยพากลับห้องหลักให้`, false, 6000);
         if (state.currentUser) {
             closeNameModal();
             updateStatusUI();
@@ -7009,7 +7013,12 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
             }
 
             const fbApp = initializeApp(cfg);
-            db = getDatabase(fbApp);
+            const database = getDatabase(fbApp);
+            const fb = { ref, get, onValue, runTransaction, serverTimestamp };
+            // ห้องที่ไม่มีจริง: อย่าเขียนข้อมูลใด ๆ แล้วรอให้หน้าเปลี่ยนไปห้องหลัก
+            if (ROOM_ID && !(await ensureCurrentRoom(database, fb))) await new Promise(() => {});
+            db = database;
+            connectRooms({ db, fb, clientId: termqClientId, getServerNow, getUserName: () => state.currentUser });
 
             // Pre-warm the Auto-DJ pool in the background; do not block page startup.
 
@@ -7140,13 +7149,13 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                 }
             }, handleFirebaseListenerError(".info/connected"));
 
-            onValue(ref(db, "room/skipVotes"), snap => {
+            onValue(ref(db, ROOM_ROOT + "/skipVotes"), snap => {
                 roomSkipVotes = snap.val() || null;
                 evaluateSkipVotes();
                 updateSkipVoteButtonUI();
-            }, handleFirebaseListenerError("room/skipVotes"));
+            }, handleFirebaseListenerError(ROOM_ROOT + "/skipVotes"));
 
-            onValue(ref(db, "room/nowPlaying"), (snap) => {
+            onValue(ref(db, ROOM_ROOT + "/nowPlaying"), (snap) => {
                 const previous = state.nowPlaying;
                 state.nowPlaying = snap.val();
                 const changedTrackInstance = (previous && previous.instanceId) !== (state.nowPlaying && state.nowPlaying.instanceId);
@@ -7189,9 +7198,9 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                     }
                 }
                 scheduleNextSyncTick();
-            }, handleFirebaseListenerError("room/nowPlaying"));
+            }, handleFirebaseListenerError(ROOM_ROOT + "/nowPlaying"));
 
-            onValue(ref(db, "room/queue"), (snap) => {
+            onValue(ref(db, ROOM_ROOT + "/queue"), (snap) => {
                 const list = [];
                 snap.forEach((child) => {
                     list.push({ key: child.key, ...child.val() });
@@ -7200,18 +7209,18 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                 renderQueue();
                 refreshAutoDjPoolQuotaControls();
                 evaluateQueueTriggeredCooldowns();
-            }, handleFirebaseListenerError("room/queue"));
+            }, handleFirebaseListenerError(ROOM_ROOT + "/queue"));
 
-            onValue(ref(db, "room/history"), (snap) => {
+            onValue(ref(db, ROOM_ROOT + "/history"), (snap) => {
                 const val = snap.val() || {};
                 state.history = Object.values(val).sort((a, b) => (a.lastPlayedAt || 0) - (b.lastPlayedAt || 0));
-            }, handleFirebaseListenerError("room/history"));
+            }, handleFirebaseListenerError(ROOM_ROOT + "/history"));
 
-            onValue(ref(db, "room/users"), (snap) => {
+            onValue(ref(db, ROOM_ROOT + "/users"), (snap) => {
                 state.users = snap.val() || {};
                 updateStatusUI();
                 evaluateQueueTriggeredCooldowns();
-            }, handleFirebaseListenerError("room/users"));
+            }, handleFirebaseListenerError(ROOM_ROOT + "/users"));
 
             startPlaybackWatchdog();
             window.addEventListener("pagehide", () => {

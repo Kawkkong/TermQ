@@ -3016,3 +3016,99 @@ button.status-pill:active { transform: scale(0.97); }
 .volume-control-pill .volume-pct {
     transition: max-width 180ms var(--ease-smooth), opacity 150ms ease;
 }
+
+
+/* ============ ห้องเพลง: QR · สลับห้อง · สมาชิก ============ */
+.room-pill,
+.members-pill { cursor: pointer; font: inherit; color: var(--ink); }
+.room-pill-qr { font-size: 10px; font-weight: 700; color: var(--muted); }
+:root.shows-room-qr .room-pill-qr { display: none; }
+
+.side-column { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.room-card { display: none; }
+:root.shows-room-qr .room-card {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 12px;
+    border-radius: var(--radius-card);
+    font: inherit;
+    color: var(--ink);
+    text-align: left;
+    cursor: pointer;
+}
+/* QR ต้องเป็นดำบนขาวเสมอ เพื่อให้กล้องอ่านได้ทุกธีม */
+.room-qr { display: block; flex: 0 0 auto; background: #fff; border-radius: 12px; overflow: hidden; line-height: 0; }
+.room-qr svg { display: block; width: 100%; height: 100%; }
+.room-card .room-qr { width: 128px; height: 128px; }
+.room-card-text { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.room-card-text strong { font-size: 16px; }
+.room-card-text span { font-size: 12px; color: var(--muted); }
+:root.is-smart-tv .room-card .room-qr { width: 168px; height: 168px; }
+
+.room-modal .modal-sheet { max-height: 90vh; max-height: 90dvh; overflow-y: auto; }
+.room-share { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.room-share .room-qr { width: 200px; height: 200px; }
+.room-code-hint { margin: 0; color: var(--ink); font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.room-join { display: flex; gap: 8px; }
+.room-join .input { flex: 1; min-width: 0; }
+.room-join .btn,
+.room-switch-btn,
+#room-create-btn { min-height: 44px; }
+.room-switch h4 { margin: 0 0 8px; font-size: 12px; color: var(--muted); }
+.room-switch-list { display: flex; flex-wrap: wrap; gap: 8px; }
+.room-switch-btn[aria-current="true"] { border-color: var(--pink); }
+
+.members-list { list-style: none; margin: 0; padding: 0; }
+.member-row { display: flex; align-items: center; gap: 8px; padding: 10px 2px; color: var(--ink); }
+.member-row + .member-row { border-top: 1px solid var(--glass-edge); }
+.member-name { min-width: 0; overflow-wrap: anywhere; }
+.member-you { font-size: 11px; font-weight: 700; color: var(--muted); }
+.members-empty { margin: 0; color: var(--muted); }
+.members-empty[hidden] { display: none; }
+
+.room-fs-qr {
+    position: absolute;
+    right: 24px;
+    bottom: 24px;
+    z-index: 15;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    padding: 8px;
+    border-radius: 16px;
+    background: rgba(0, 0, 0, 0.66);
+    color: #fff;
+    font-size: 14px;
+    font-weight: 700;
+    pointer-events: none;
+}
+.room-fs-qr .room-qr { width: 120px; height: 120px; }
+
+@media (min-width: 960px) {
+    .side-column { position: sticky; top: 78px; }
+    .side-column .queue-panel { position: static; }
+}
+/* จอแคบกว่า 960px (เช่น iPad แนวตั้ง): ลอยมุมขวาล่างให้เห็นตลอด */
+@media (max-width: 959px) {
+    :root.shows-room-qr .room-card {
+        position: fixed;
+        right: max(12px, env(safe-area-inset-right));
+        bottom: max(12px, env(safe-area-inset-bottom));
+        z-index: 70;
+        flex-direction: column;
+        gap: 4px;
+        padding: 8px;
+    }
+    :root.shows-room-qr .room-card .room-qr { width: 104px; height: 104px; }
+    :root.shows-room-qr .room-card-text span { display: none; }
+    :root.shows-room-qr .room-card-text strong { font-size: 12px; }
+}
+/* กันที่ว่างไว้ให้ QR ที่ลอยอยู่ จะได้ไม่บังปุ่ม */
+@media (min-width: 600px) and (max-width: 959px) {
+    :root.shows-room-qr .watch-shell { padding-right: 144px; }
+}
+@media (max-width: 599px) {
+    :root.shows-room-qr .watch-shell { padding-bottom: 180px; }
+}
