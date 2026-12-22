@@ -15,8 +15,8 @@ projectId: "termq-party",
 storageBucket: "termq-party.firebasestorage.app",
 messagingSenderId: "806091431228",
 appId: "1:806091431228:web:9dfca407cf76db38319239"
-};​
-  // ใส่ค่า YouTube Data API v3 Key ตรงบรรทัดที่ 21
+};
+//ใส่ค่า YouTube Data API v3 Key ตรงบรรทัดที่ 21
 window.TERMQ_YOUTUBE_API_KEY = "AIzaSyCBjWCUFdRGSO8Ks-MWcwGh8HB9Uw-PBRA";
 </script>
 ​<script>
@@ -30,7 +30,7 @@ if (isIpad) root.classList.add("is-ipad");
 if (isSmartTv) root.classList.add("is-smart-tv");
 var theme = localStorage.getItem("termq_theme");
 root.setAttribute("data-theme", theme === "dark" ? "dark" : "light");
-​var perf = localStorage.getItem("termq_perf_mode");
+var perf = localStorage.getItem("termq_perf_mode");
 if (perf !== "normal" && perf !== "battery") {
 var finePointer = window.matchMedia && window.matchMedia("(hover: hover) and (pointer: fine)").matches;
 var mobileUa = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || "");
