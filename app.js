@@ -6029,7 +6029,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
         }
 
         const queuePanel=document.getElementById("queue-panel"),queueCollapseToggle=document.getElementById("queue-collapse-toggle"),queueCountBadge=document.getElementById("queue-count-badge");
-        queueCollapseToggle?.addEventListener("click",()=>{const collapsed=queuePanel?.classList.toggle("is-collapsed")||false;queueCollapseToggle.setAttribute("aria-expanded",String(!collapsed));if(state.perfMode==="battery"&&collapsed){const body=document.getElementById("queue-body");if(body){body.style.transitionDuration="0ms";requestAnimationFrame(()=>{body.style.transitionDuration="";});}}});
+        queueCollapseToggle?.addEventListener("click",()=>{const collapsed=queuePanel?.classList.toggle("is-collapsed")||false;queueCollapseToggle.setAttribute("aria-expanded",String(!collapsed));const body=document.getElementById("queue-body");if(body)body.style.transitionDuration=state.perfMode==="battery"?"0ms":"";});
         let hasRenderedQueueOnce = false;
         function renderQueue() {
             if(queueCountBadge){queueCountBadge.textContent=String(state.queue.length);queueCountBadge.hidden=state.queue.length===0;}
