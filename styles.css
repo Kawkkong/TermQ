@@ -3105,10 +3105,27 @@ button.status-pill:active { transform: scale(0.97); }
     :root.shows-room-qr .room-card-text span { display: none; }
     :root.shows-room-qr .room-card-text strong { font-size: 12px; }
 }
-/* กันที่ว่างไว้ให้ QR ที่ลอยอยู่ จะได้ไม่บังปุ่ม */
-@media (min-width: 600px) and (max-width: 959px) {
-    :root.shows-room-qr .watch-shell { padding-right: 144px; }
+
+/* Header anchoring, Android search geometry and responsive room QR */
+.yt-header { top:0; margin-top:0; }
+.yt-search-box { height:46px; min-height:46px; max-height:46px; box-sizing:border-box; border-width:1px; }
+.yt-search-box:focus-within { border-width:1px; }
+:root.is-android .yt-search-sticky { overflow-anchor:none; transform:none; }
+@media (hover:none) and (pointer:coarse) { :root.is-android .yt-search-input { font-size:16px; line-height:1.25; height:100%; padding:0 8px 0 18px; margin:0; box-sizing:border-box; } }
+.status-pill { gap:7px; } .status-pill > svg { display:block; flex:0 0 16px; }
+#user-pill,#theme-toggle-btn,#perf-toggle-btn { width:34px; min-width:34px; padding:0; justify-content:center; }
+#members-pill { min-width:48px; padding:0 10px; }
+#room-pill { touch-action:pan-y; user-select:none; -webkit-user-select:none; }
+#room-pill.room-swipe-next { animation:roomSwipeNext 180ms ease; } #room-pill.room-swipe-prev { animation:roomSwipePrev 180ms ease; }
+@keyframes roomSwipeNext { 50% { transform:translateX(-3px); } } @keyframes roomSwipePrev { 50% { transform:translateX(3px); } }
+.room-name-input { width:100%; min-height:44px; } .room-delete-btn { color:#b42318; border-color:rgba(180,35,24,.25); }
+.room-delete-btn[hidden],#room-existing-open-btn[hidden] { display:none!important; } .room-card { min-width:0; }
+@media (min-width:960px) { .side-column { display:contents; } .main-column { grid-column:1; grid-row:1 / span 2; } .room-card { grid-column:2; grid-row:1; align-self:start; } .side-column > .queue-panel { grid-column:2; grid-row:2; position:sticky; top:78px; } }
+@media (min-width:600px) and (max-width:959px) {
+ .main-column,.side-column { display:contents; } .watch-shell { display:grid; grid-template-columns:minmax(0,1fr); gap:16px; }
+ .watch-shell > .main-column > section:first-child { grid-column:1; grid-row:1; }
+ .watch-shell .room-card { grid-column:1; grid-row:2; position:static; display:flex; flex-direction:row; align-items:center; width:100%; gap:14px; padding:12px; }
+ .watch-shell .room-card .room-qr { width:88px; height:88px; } .watch-shell .room-card-text span { display:block; } .watch-shell .room-card-text strong { font-size:16px; }
+ .watch-shell .chat-panel { grid-column:1; grid-row:3; } .watch-shell .queue-panel { grid-column:1; grid-row:4; position:static; }
 }
-@media (max-width: 599px) {
-    :root.shows-room-qr .watch-shell { padding-bottom: 180px; }
-}
+@media (max-width:599px) { .room-card { display:none!important; } }
