@@ -2956,7 +2956,22 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
         function levenshteinDistanceBounded(a,b,maxDist=2) { if(a===b)return 0;if(Math.abs(a.length-b.length)>maxDist)return maxDist+1;let prev=Array.from({length:b.length+1},(_,i)=>i);for(let i=1;i<=a.length;i++){const cur=[i];let min=i;for(let j=1;j<=b.length;j++){const v=Math.min(cur[j-1]+1,prev[j]+1,prev[j-1]+(a[i-1]===b[j-1]?0:1));cur[j]=v;min=Math.min(min,v);}if(min>maxDist)return maxDist+1;prev=cur;}return prev[b.length]; }
         function detectSearchQueryIntent(rawQuery) { const q=normalizeSearchText(rawQuery);return {wantsCover:/\bcover\b|คัฟเวอร์/.test(q),wantsKaraoke:/karaoke|คาราโอเกะ/.test(q),wantsLive:/\blive\b|สด|คอนเสิร์ต/.test(q),wantsRemix:/remix|รีมิกซ์|slowed|nightcore|instrumental|reaction|รีแอค/.test(q),wantsAcoustic:/acoustic|อะคูสติก/.test(q),wantsLyric:/lyrics?|lyric video|เนื้อเพลง/.test(q),wantsLongCompilation:/1 hour|10 hours?|full album|รวมเพลง|non stop|medley/.test(q)}; }
         function getRoomHistoryMap() { return new Map((state.history||[]).filter(x=>x?.videoId).map(x=>[String(x.videoId),x])); }
-        function scoreLocalMusicMatch(item,rawQuery,historyMap=null) { const title=normalizeSearchText(item?.title),channel=normalizeSearchText(item?.channel),query=normalizeSearchText(rawQuery),tokens=tokenizeSearchText(rawQuery),hay=title+' '+channel+' '+normalizeSearchText(item?.artist);if(!tokens.length)return 0;let score=0;if(title===query)score+=42;if(title.startsWith(query))score+=28;if(channel===query||channel.startsWith(query))score+=24;if(tokens.every(t=>title.includes(t)))score+=22;else if(tokens.every(t=>hay.includes(t)))score+=14;if(tokens.some(t=>hay.includes(t)))score+=8;if(tokens.some(t=>t.length>=3&&title.split(/\s+/).some(w=>levenshteinDistanceBounded(t,w,2)<=2)))score+=6;const h=historyMap?.get?.(String(item?.videoId||''))||{};score+=Math.max(-12,Math.min(18,Number(h.completeCount||0)*3+Math.min(Number(h.playCount||0),6)-Number(h.skipCount||0)*5));score+=Math.min(20,Math.log10(Number(item?.viewCount||0)+1)*2);return score; }
+                function scoreLocalMusicMatch(item, rawQuery, historyMap = null) {
+            const title=normalizeSearchText(item?.title), channel=normalizeSearchText(item?.channel), query=normalizeSearchText(rawQuery);
+            const tokens=tokenizeSearchText(rawQuery), hay=title+' '+channel+' '+normalizeSearchText(item?.artist);
+            if(!tokens.length)return 0;let score=0;
+            if(title===query)score+=42;if(title.startsWith(query))score+=28;if(channel===query||channel.startsWith(query))score+=24;
+            if(tokens.every(t=>title.includes(t)))score+=22;else if(tokens.every(t=>hay.includes(t)))score+=14;
+            if(tokens.some(t=>hay.includes(t)))score+=8;
+            if(tokens.some(t=>t.length>=3&&title.split(/\s+/).some(w=>levenshteinDistanceBounded(t,w,2)<=2)))score+=6;
+            const intent=detectSearchQueryIntent(rawQuery),patterns=[['wantsCover',/cover|คัฟเวอร์/i],['wantsKaraoke',/karaoke|คาราโอเกะ/i],['wantsLive',/\blive\b|คอนเสิร์ต/i],['wantsRemix',/remix|slowed|nightcore|instrumental|reaction|รีแอค/i],['wantsAcoustic',/acoustic/i],['wantsLyric',/lyrics?|เนื้อเพลง/i],['wantsLongCompilation',/1\s*hour|10\s*hours?|full album|รวมเพลง|medley/i]];
+            const raw=normalizeSearchText(rawQuery);
+            for(const [key,re] of patterns){if(re.test(item?.title||'')){const requested=Boolean(intent[key])||(key==='wantsRemix'&&/reaction|รีแอค/.test(raw));score+=requested?20:-44;}}
+            const h=historyMap?.get?.(String(item?.videoId||''))||{};
+            score+=Math.max(-12,Math.min(18,(Number(h.completeCount||0)*3)+(Math.min(Number(h.playCount||0),6))-(Number(h.skipCount||0)*5)));
+            score+=Math.min(20,Math.log10(Number(item?.viewCount||0)+1)*2);
+            return score;
+        }
                 function scoreYouTubeSearchItem(item, query, apiIndex = 0, historyMap = null) {
             const title=normalizeSearchText(item?.title), channel=normalizeSearchText(item?.channel), raw=normalizeSearchText(query);
             const tokens=tokenizeSearchText(query), hay=title+" "+channel, intent=detectSearchQueryIntent(query);
@@ -3386,7 +3401,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                 for (const id of shuffleArrayFisherYates(newlyAddedIds)) bag.splice(Math.floor(Math.random()*(bag.length+1)),0,id);
                 if (!bag.length && poolIds.length) {
                     cyclePlayedIds = [];
-                    bag = shuffleArrayFisherYates(poolIds);
+                    bag = byId ? buildFreshSpotifyShuffleBag(poolIds, byId, recentPlayedIds) : shuffleArrayFisherYates(poolIds);
                 }
             }
 
@@ -3462,7 +3477,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
             let position = 0;
             try { position = ytPlayer && ytPlayerReady ? Number(ytPlayer.getCurrentTime()) || 0 : getTargetPlaybackSec(track); } catch { }
             if (position >= 30) return;
-            recordTrackHistory(track, null, { quickSkipped: true });
+            recordTrackHistory(track, null, { quickSkipped: true, countPlay: false });
             const profile = detectTrackProfile(track.title, track.channel, track.description, track.tags);
             const lang = track.lang || profile.lang, artist = getPrimaryArtistKey(track);
             const update = current => {
@@ -3553,7 +3568,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
             return reserveAutoDjShufflePick(languagePool, lockedLanguage, profile.genre, recentIds, { mood: profile.mood });
         }
 
-        function recordTrackHistory(track, knownDurationSec, { completed = false, quickSkipped = false } = {}) {
+        function recordTrackHistory(track, knownDurationSec, { completed = false, quickSkipped = false, countPlay = true } = {}) {
             if (!track || !track.videoId) return;
             if (!sessionPlayedIds.includes(track.videoId)) {
                 sessionPlayedIds.push(track.videoId);
@@ -3586,7 +3601,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                 lastPlayedAt: getServerNow()
             };
             if (dur !== null) data.durationSec = dur;
-            runTransaction(ref(db, `room/history/${track.videoId}`), current => ({ ...(current || {}), ...data, playCount: Number(current?.playCount || 0) + (completed || quickSkipped ? 0 : 1), completeCount: Number(current?.completeCount || 0) + (completed ? 1 : 0), skipCount: Number(current?.skipCount || 0) + (quickSkipped ? 1 : 0) })).catch(() => { });
+            runTransaction(ref(db, `room/history/${track.videoId}`), current => ({ ...(current || {}), ...data, playCount: Number(current?.playCount || 0) + (countPlay && !completed && !quickSkipped ? 1 : 0), completeCount: Number(current?.completeCount || 0) + (completed ? 1 : 0), skipCount: Number(current?.skipCount || 0) + (quickSkipped ? 1 : 0) })).catch(() => { });
         }
 
         // Quota & Cooldown
@@ -4112,7 +4127,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                 if (!tx.committed) return;
                 await remove(ref(db, 'room/skipVotes')).catch(() => {});
                 roomSkipVotes = null;
-                recordTrackHistory(finished, Number(ytPlayer && ytPlayerReady && ytPlayer.getDuration()) || finished.durationSec, { completed: Boolean(naturalEnd) });
+                recordTrackHistory(finished, Number(ytPlayer && ytPlayerReady && ytPlayer.getDuration()) || finished.durationSec, { completed: Boolean(naturalEnd), countPlay: false });
                 if ((finished.addedById || finished.addedBy) && !finished.isAutoDj) {
                     const ownerKey = finished.addedById ? safeUserKey(finished.addedById) : safeUserKey(finished.addedBy);
                     const anotherPersonQueued = state.queue.some(item => safeUserKey(item.addedById || item.addedBy || "") !== ownerKey);
