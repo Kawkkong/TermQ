@@ -3090,16 +3090,36 @@ button.status-pill:active { transform: scale(0.97); }
 .room-card-text span { font-size: 12px; color: var(--muted); }
 :root.is-smart-tv .room-card .room-qr { width: 168px; height: 168px; }
 
-.room-modal .modal-sheet { max-height: 90vh; max-height: 90dvh; overflow-y: auto; }
-.room-share { display: flex; flex-direction: column; align-items: center; gap: 8px; }
-.room-share .room-qr { width: 200px; height: 200px; }
-.room-code-hint { margin: 0; color: var(--ink); font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.room-modal .modal-sheet {
+    padding: 18px 20px;
+    gap: 10px;
+    max-height: 94vh;
+    max-height: 94dvh;
+    overflow-y: visible;
+}
+.room-share { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.room-share .room-qr {
+    width: clamp(140px, 22dvh, 168px);
+    height: clamp(140px, 22dvh, 168px);
+}
+.room-code-hint { margin: 0; color: var(--ink); font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .room-join { display: flex; gap: 8px; }
 .room-join .input { flex: 1; min-width: 0; }
 .room-join .btn,
 .room-switch-btn,
-#room-create-btn { min-height: 44px; }
-.room-switch h4 { margin: 0 0 8px; font-size: 12px; color: var(--muted); }
+#room-create-btn { min-height: 40px; }
+.room-switch h4 { margin: 0 0 4px; font-size: 12px; color: var(--muted); }
+
+@media (max-height: 700px) {
+    .room-modal .modal-sheet {
+        padding: 14px 16px;
+        overflow-y: auto;
+    }
+    .room-share .room-qr {
+        width: 132px;
+        height: 132px;
+    }
+}
 .room-switch-list{display:flex;flex-wrap:nowrap;overflow-x:auto;gap:8px;padding:2px 2px 6px;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;scrollbar-width:thin}.room-switch-btn{flex:0 0 auto;scroll-snap-align:start;white-space:nowrap}
 .room-switch-btn[aria-current="true"] { border-color: var(--pink); }
 
