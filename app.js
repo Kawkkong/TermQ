@@ -1503,7 +1503,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             const nextTop = Math.max(0, Math.min(container.scrollHeight - container.clientHeight, targetTop));
             if (Math.abs(container.scrollTop - nextTop) < 3) return;
             lyricsProgrammaticScrollUntil = performance.now() + 900;
-            container.scrollTo({ top: nextTop, behavior: forceScroll ? "auto" : "smooth" });
+            container.scrollTo({ top: nextTop, behavior: (isSmartTv || forceScroll) ? "auto" : "smooth" });
         }
 
         function syncActiveLyricsLine(videoId = activeLyricsVideoId, reqId = activeLyricsReqId, forceScroll = false) {
@@ -1522,7 +1522,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             stopLyricsTicker();
             if (!lyricsOpen) return;
             syncActiveLyricsLine(activeLyricsVideoId, activeLyricsReqId, true);
-            lyricsTicker = setInterval(() => syncActiveLyricsLine(activeLyricsVideoId, activeLyricsReqId), 100);
+            lyricsTicker = setInterval(() => syncActiveLyricsLine(activeLyricsVideoId, activeLyricsReqId), isSmartTv ? 300 : 100);
         }
 
         function extractLiriqoTimedRows(data) {
