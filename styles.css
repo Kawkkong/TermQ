@@ -3335,7 +3335,7 @@ button.status-pill:active { transform: scale(0.97); }
 }
 
 
-/* ============ 20 · ROOM GLASS + iPAD FIXED SEARCH OVERLAY ============ */
+/* ============ 20 · ROOM GLASS + iPAD SEARCH POSITION ============ */
 /* Normal-performance room/member modals match the app's translucent glass. */
 :root:not([data-theme="dark"]):not([data-perf="battery"]):not(.is-smart-tv) .room-modal .modal-sheet {
     background-color: var(--glass-bg-strong);
@@ -3354,30 +3354,17 @@ button.status-pill:active { transform: scale(0.97); }
     backdrop-filter: var(--tq-blur);
 }
 
-/* Fixed, non-blocking search overlay on iPad only. */
+/* iPad: keep the original sticky/in-flow search position, nudged slightly upward. */
 :root.is-ipad .yt-search-sticky {
-    position: fixed;
-    top: calc(env(safe-area-inset-top, 0px) + 58px);
-    left: 0;
-    right: 0;
-    z-index: 90;
-    pointer-events: none;
+    position: sticky;
+    top: 0;
+    transform: translateY(-6px);
 }
-:root.is-ipad .yt-search-sticky-inner,
-:root.is-ipad .yt-search-area {
-    pointer-events: none;
+:root.is-ipad .yt-search-box {
+    transition: opacity 400ms ease, border-color var(--dur) ease, box-shadow var(--dur) ease !important;
 }
-:root.is-ipad .yt-search-sticky:not(.is-collapsed) .yt-search-box,
-:root.is-ipad .yt-search-sticky.is-expanded-manual .yt-search-box,
-:root.is-ipad .yt-search-sticky.is-collapsed:not(.is-expanded-manual) .search-collapse-btn,
-:root.is-ipad .search-popover:not([hidden]) {
-    pointer-events: auto;
-}
-:root.is-ipad .watch-shell {
-    padding-top: 66px;
-}
-:root.is-ipad .app-scroll-shell:has(.player-stage.is-pseudo-fullscreen) .yt-search-sticky {
-    z-index: 1;
+:root.is-ipad .search-collapse-btn {
+    transition: opacity 400ms ease !important;
 }
 
 /* Keep opaque, high-contrast modal surfaces when blur is disabled. */
