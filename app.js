@@ -154,6 +154,46 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             videoQuality: savedQuality
         };
 
+        // Keep the display awake only while shared playback is actively running.
+        let screenWakeLockSentinel = null;
+        let wakeLockRequestInFlight = false;
+
+        function shouldHoldScreenWakeLock() {
+            return Boolean("wakeLock" in navigator && !document.hidden && state.nowPlaying && state.nowPlaying.isPlaying);
+        }
+
+        async function requestScreenWakeLock() {
+            if (!shouldHoldScreenWakeLock() || screenWakeLockSentinel || wakeLockRequestInFlight) return;
+            wakeLockRequestInFlight = true;
+            try {
+                const sentinel = await navigator.wakeLock.request("screen");
+                if (!shouldHoldScreenWakeLock()) {
+                    sentinel.release().catch(() => {});
+                    return;
+                }
+                screenWakeLockSentinel = sentinel;
+                sentinel.addEventListener("release", () => {
+                    if (screenWakeLockSentinel === sentinel) screenWakeLockSentinel = null;
+                });
+            } catch {
+                // Wake Lock may be unavailable or denied (for example, by Low Power Mode).
+            } finally {
+                wakeLockRequestInFlight = false;
+            }
+        }
+
+        async function releaseScreenWakeLock() {
+            if (!screenWakeLockSentinel) return;
+            const sentinel = screenWakeLockSentinel;
+            screenWakeLockSentinel = null;
+            try { await sentinel.release(); } catch { }
+        }
+
+        function syncScreenWakeLock() {
+            if (shouldHoldScreenWakeLock()) requestScreenWakeLock();
+            else releaseScreenWakeLock();
+        }
+
         let audioUnlocked = true;
         // Visitors join the shared timeline automatically; playback starts muted on this device.
         let listenerPlaybackEnabled = true;
@@ -5369,6 +5409,11 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                         if (latest && latest.isPlaying) scheduleTrackPlaybackRecovery(latest.instanceId);
                     },
                     onStateChange: (event) => {
+                        if (event.data === window.YT.PlayerState.PLAYING
+                            || event.data === window.YT.PlayerState.PAUSED
+                            || event.data === window.YT.PlayerState.ENDED) {
+                            syncScreenWakeLock();
+                        }
                         const tapOverlay = document.getElementById("tap-unmute-overlay");
                         if (event.data === window.YT.PlayerState.PLAYING) {
                             const playingVid = ytPlayer?.getVideoData?.()?.video_id;
@@ -7301,16 +7346,33 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
         }
         document.addEventListener("visibilitychange", () => {
             if (document.hidden) {
+                releaseScreenWakeLock();
                 savePlaybackCheckpointIfPlaying(true);
                 if (presenceInitialized && onlinePresenceCount <= 1) pauseRoomForNoListeners();
                 if (state.perfMode === "battery") stopSyncLoop();
                 return;
             }
+            syncScreenWakeLock();
             resyncAfterForegroundReturn();
         });
-        window.addEventListener("pageshow", event => { if (event.persisted) resyncAfterForegroundReturn(); }, { passive: true });
-        window.addEventListener("focus", resyncAfterForegroundReturn, { passive: true });
-        window.addEventListener("online", resyncAfterForegroundReturn, { passive: true });
+        window.addEventListener("pageshow", event => {
+            syncScreenWakeLock();
+            if (event.persisted) resyncAfterForegroundReturn();
+        }, { passive: true });
+        window.addEventListener("focus", () => {
+            syncScreenWakeLock();
+            resyncAfterForegroundReturn();
+        }, { passive: true });
+        window.addEventListener("online", () => {
+            syncScreenWakeLock();
+            resyncAfterForegroundReturn();
+        }, { passive: true });
+        document.addEventListener("pointerdown", () => {
+            if (shouldHoldScreenWakeLock() && !screenWakeLockSentinel) requestScreenWakeLock();
+        }, { passive: true });
+        document.addEventListener("keydown", () => {
+            if (shouldHoldScreenWakeLock() && !screenWakeLockSentinel) requestScreenWakeLock();
+        }, { passive: true });
         document.addEventListener("fullscreenchange", updatePulseState);
         document.addEventListener("webkitfullscreenchange", updatePulseState);
 
@@ -7483,6 +7545,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
             onValue(ref(db, ROOM_ROOT + "/nowPlaying"), (snap) => {
                 const previous = state.nowPlaying;
                 state.nowPlaying = snap.val();
+                syncScreenWakeLock();
                 const changedTrackInstance = (previous && previous.instanceId) !== (state.nowPlaying && state.nowPlaying.instanceId);
                 if (changedTrackInstance) {
                     clearTimeout(coordinatedStartTimer);
@@ -7549,6 +7612,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
 
             startPlaybackWatchdog();
             window.addEventListener("pagehide", () => {
+                releaseScreenWakeLock();
                 if (presenceInitialized && onlinePresenceCount <= 1) pauseRoomForNoListeners();
             });
         } catch (err) {
