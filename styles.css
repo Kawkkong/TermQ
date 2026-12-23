@@ -3246,3 +3246,91 @@ button.status-pill:active { transform: scale(0.97); }
 .search-collapse-btn{transform:translateY(-50%)!important;transition:opacity 520ms ease!important}
 .yt-search-sticky.is-collapsed:not(.is-expanded-manual) .search-collapse-btn{opacity:1;transform:translateY(-50%)!important;pointer-events:auto}
 .yt-search-sticky.is-expanded-manual .search-collapse-btn{opacity:0;transform:translateY(-50%)!important;pointer-events:none}
+
+
+/* === Precision queue, modal, voice ducking support and seamless ambient FX === */
+.queue-panel { gap: 0 !important; }
+.queue-body {
+    display: block;
+    overflow: hidden;
+    opacity: 1;
+    height: auto;
+    max-height: none !important;
+    visibility: visible !important;
+    transition: height 280ms var(--ease-smooth), opacity 240ms ease;
+    will-change: height, opacity;
+}
+.queue-body-inner { min-height: 0; padding-top: 12px; overflow: visible; }
+.queue-panel.is-collapsed .queue-body {
+    height: 0 !important;
+    max-height: none !important;
+    opacity: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    visibility: visible !important;
+    pointer-events: none;
+}
+.queue-panel.is-collapsed .section-header-row { margin-bottom: 0 !important; }
+:root[data-perf="battery"] .queue-body,
+:root.is-smart-tv .queue-body { transition: none !important; }
+
+.modal-backdrop {
+    opacity: 1 !important;
+    background: transparent !important;
+    transition: visibility 0s linear 150ms !important;
+}
+.modal-backdrop.open { opacity: 1 !important; transition-delay: 0s !important; }
+.modal-backdrop::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    background: rgba(24, 18, 40, 0.36);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 150ms ease-out;
+}
+.modal-backdrop.open::before { opacity: 1; transition: opacity 160ms ease; }
+.modal-backdrop:not(.open) .modal-sheet {
+    visibility: hidden;
+    opacity: 0;
+    transform: translate3d(0, 10px, 0) scale(.975);
+    transition: transform 150ms ease-out, opacity 150ms ease-out, visibility 0s linear 150ms;
+}
+.modal-backdrop.open .modal-sheet {
+    visibility: visible;
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+    transition: transform 180ms var(--ease-smooth), opacity 180ms var(--ease-smooth), visibility 0s linear 0s;
+}
+
+.ambient-fx-rain .termq-genre-fx {
+    background:
+        radial-gradient(ellipse 58% 48% at 18% 22%, rgba(99, 102, 241, .22), transparent 74%),
+        radial-gradient(ellipse 62% 54% at 82% 76%, rgba(56, 189, 248, .20), transparent 76%),
+        radial-gradient(ellipse 44% 42% at 52% 50%, rgba(147, 197, 253, .10), transparent 78%);
+}
+.ambient-fx-rain .termq-genre-fx::before {
+    background:
+        radial-gradient(ellipse 54% 48% at 76% 20%, rgba(191, 219, 254, .16), transparent 76%),
+        radial-gradient(ellipse 58% 52% at 20% 82%, rgba(129, 140, 248, .14), transparent 78%);
+}
+.ambient-fx-dance .termq-genre-fx {
+    background:
+        radial-gradient(ellipse 58% 50% at 18% 24%, rgba(217, 70, 239, .24), transparent 76%),
+        radial-gradient(ellipse 58% 54% at 82% 72%, rgba(45, 212, 191, .22), transparent 78%),
+        radial-gradient(ellipse 48% 44% at 52% 48%, rgba(34, 211, 238, .14), transparent 78%);
+}
+.ambient-fx-dance .termq-genre-fx::before {
+    background:
+        radial-gradient(ellipse 56% 48% at 78% 22%, rgba(236, 72, 153, .16), transparent 78%),
+        radial-gradient(ellipse 54% 50% at 22% 80%, rgba(34, 211, 238, .14), transparent 78%);
+}
+.termq-genre-fx { inset: -16% !important; }
+.bg-music-aura { inset: -16% !important; }
+#termq-liquid-canvas {
+    inset: -16px !important;
+    width: calc(100% + 32px) !important;
+    height: calc(100% + 32px) !important;
+    border: 0 !important;
+    outline: 0 !important;
+}
