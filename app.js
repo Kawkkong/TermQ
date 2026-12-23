@@ -6590,7 +6590,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                     if (forceRefresh) {
                         showStatus(items === null && state.apiQuotaExhausted
                             ? "ค้นหาใหม่บน YouTube ไม่สำเร็จ — โควตาค้นหาวันนี้เต็มแล้ว"
-                            : (items === null ? "ค้นหาใหม่บน YouTube ไม่สำเร็จ — เชื่อมต่อไม่ได้ กรุณาลองอีกครั้ง" : "ไม่พบเพลงใหม่ที่ตรงกับคำค้นหา"));
+                            : (items === null ? "ค้นหาใหม่บน YouTube ไม่สำเร็จ — เชื่อมต่อไม่ได้ กรุณาลองอีกครั้ง" : "ไม่พบเพลงที่ตรงกับคำค้นหานี้"));
                     } else if (!showLocalFallback()) {
                         showStatus(items === null && state.apiQuotaExhausted ? "โควตาค้นหา YouTube วันนี้เต็มแล้ว" : (items === null ? "ค้นหาเพลงไม่สำเร็จ ลองอีกครั้ง" : "ไม่พบเพลงที่ตรงกับคำค้นหานี้"));
                     }
