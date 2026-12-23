@@ -3571,11 +3571,11 @@ button.status-pill:active { transform: scale(0.97); }
     }
 }
 
-/* v117: isolate frequently updated cards from unrelated page layout. */
+/* Glass cards must remain in the same backdrop sampling context. */
 .now-playing-card,
 .queue-panel,
 .chat-panel {
-    contain: layout style;
+    contain: none;
 }
 
 /* v117: one measured-height transition for the chat panel, matching the queue. */
@@ -3742,4 +3742,37 @@ button.status-pill:active { transform: scale(0.97); }
     .chat-input-wrap { gap: 3px; padding-left: 9px; }
     .chat-input-wrap .chat-recording-indicator { gap: 4px; font-size: 11px; }
     .chat-input-wrap .chat-recording-indicator button { padding: 0 7px; font-size: 10px; }
+}
+
+
+/* Restore translucent frosted glass on normal PC, tablet, and mobile platforms. */
+:root:not([data-perf="battery"]):not(.is-smart-tv) {
+    --glass-bg-soft: rgba(255, 255, 255, 0.14);
+    --glass-bg: rgba(255, 255, 255, 0.18);
+    --glass-bg-strong: rgba(255, 255, 255, 0.28);
+}
+:root[data-theme="dark"]:not([data-perf="battery"]):not(.is-smart-tv) {
+    --glass-bg-soft: rgba(16, 14, 28, 0.16);
+    --glass-bg: rgba(16, 14, 28, 0.22);
+    --glass-bg-strong: rgba(16, 14, 28, 0.32);
+}
+:root:not([data-perf="battery"]):not(.is-smart-tv) .yt-search-box,
+:root:not([data-perf="battery"]):not(.is-smart-tv) .search-collapse-btn {
+    background-color: rgba(255, 255, 255, 0.44);
+}
+:root[data-theme="dark"]:not([data-perf="battery"]):not(.is-smart-tv) .yt-search-box,
+:root[data-theme="dark"]:not([data-perf="battery"]):not(.is-smart-tv) .search-collapse-btn {
+    background-color: rgba(18, 15, 32, 0.46);
+}
+:root:not([data-perf="battery"]):not(.is-smart-tv) .modal-sheet {
+    background-color: var(--glass-bg-strong);
+    -webkit-backdrop-filter: var(--tq-blur);
+    backdrop-filter: var(--tq-blur);
+}
+
+/* Android volume changes must not animate or resize composited controls. */
+:root.is-android .volume-control-pill,
+:root.is-android .volume-slider,
+:root.is-android .volume-pct {
+    transition: none !important;
 }
