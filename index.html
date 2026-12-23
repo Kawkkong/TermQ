@@ -154,9 +154,13 @@ class="sr-only" id="sync-status">กำลังตรวจสอบ</span></bu
 <!-- Room Chat (Daily Reset) -->
 <section class="chat-panel glass" id="chat-panel">
 <div class="section-header-row" style="margin-bottom:0;">
-<h2 class="section-header">แชท</h2>
+<button type="button" class="section-header chat-collapse-toggle" id="chat-collapse-toggle" aria-expanded="true" aria-controls="chat-body">
+<span>แชท</span>
 <span class="section-sub-badge" id="chat-date-badge"></span>
+<svg class="chat-chevron" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+</button>
 </div>
+<div class="chat-body" id="chat-body">
 <button type="button" class="chat-new-messages" id="chat-new-messages" hidden>
 <span class="chat-new-dot" aria-hidden="true"></span>
 <span id="chat-new-messages-label">1 ข้อความใหม่</span>
@@ -182,6 +186,7 @@ placeholder="กด 1 เพื่อพิมพ์แชท หรือวา
 <button type="submit" class="btn btn-primary" id="chat-send-btn"
 aria-label="ส่งข้อความ" title="ส่งข้อความ"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m22 2-7 20-4-9-9-4Z"></path><path d="M22 2 11 13"></path></svg></button>
 </form>
+</div>
 </section>
 </div>
 <div class="side-column">
