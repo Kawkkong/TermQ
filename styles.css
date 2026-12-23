@@ -3415,19 +3415,15 @@ button.status-pill:active { transform: scale(0.97); }
     opacity: 1;
     visibility: visible;
     transition: height 280ms var(--ease-smooth), opacity 240ms ease;
-    will-change: grid-template-rows, opacity;
+    will-change: height, opacity;
 }
 #chat-body-inner {
     min-height: 0;
     overflow: hidden;
 }
 .chat-panel.is-collapsed #chat-body {
-    grid-template-rows: minmax(0, 0fr);
     opacity: 0;
     pointer-events: none;
-}
-.chat-panel.is-collapsed #chat-body-inner {
-    min-height: 0;
 }
 .chat-messages {
     scrollbar-width: none;
@@ -3440,7 +3436,7 @@ button.status-pill:active { transform: scale(0.97); }
 }
 :root[data-perf="battery"] #chat-body,
 :root.is-smart-tv #chat-body {
-    transition: grid-template-rows 460ms cubic-bezier(0.22, 1, 0.36, 1), opacity 300ms ease !important;
+    transition: none !important;
 }
 
 
@@ -3613,4 +3609,10 @@ button.status-pill:active { transform: scale(0.97); }
 :root[data-perf="battery"] #chat-body,
 :root.is-smart-tv #chat-body {
     transition: none !important;
+}
+
+/* Preserve the pseudo-fullscreen stacking model and Smart TV lightweight rendering. */
+.now-playing-card:has(.player-stage.is-pseudo-fullscreen),
+:root.is-smart-tv .chat-panel {
+    contain: none;
 }
