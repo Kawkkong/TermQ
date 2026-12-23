@@ -1,6 +1,11 @@
 // TermQ v70 Visual Engine — iPad 1:1 Aspect Ratio Fix + Dynamic Artwork-Tinted FX in Light Mode + PC Cursor Parallax + 5 New FX (Stars, Bokeh, Petals, Snow, Caustics; No Bubbles)
 (function () {
     const isSmartTvDevice = /SMART-TV|SmartTV|Tizen|Web0S|WebOS|BRAVIA|HbbTV|NetCast|Viera|GoogleTV|Android TV/i.test(navigator.userAgent || "");
+    let lastUserScrollAt = 0;
+    const markVisualScroll = () => { lastUserScrollAt = performance.now(); };
+    window.addEventListener("scroll", markVisualScroll, { passive: true });
+    const visualScrollShell = document.getElementById("app-scroll-shell");
+    visualScrollShell?.addEventListener("scroll", markVisualScroll, { passive: true });
     const artworkPaletteCache = new Map();
     let artworkPaletteRequestId = 0;
     const liquidCanvasWidth = 160;
@@ -164,6 +169,10 @@
     function liquidBlobAnimationFrame(now) {
         liquidBlobFrame = 0;
         if (document.hidden || document.documentElement.dataset.perf !== "normal") return;
+        if (performance.now() - lastUserScrollAt < 120) {
+            liquidBlobFrame = requestAnimationFrame(liquidBlobAnimationFrame);
+            return;
+        }
         const minFrameInterval = isLiquidBlobIpad ? 1000 / 20 : 1000 / 50;
         if (liquidBlobLastRender && now - liquidBlobLastRender < minFrameInterval) {
             liquidBlobFrame = requestAnimationFrame(liquidBlobAnimationFrame);
@@ -336,15 +345,15 @@
             img.onload = () => {
                 try {
                     const canvas = document.createElement("canvas");
-                    canvas.width = 40;
-                    canvas.height = 40;
+                    canvas.width = 24;
+                    canvas.height = 24;
                     const ctx = canvas.getContext("2d", { willReadFrequently: true });
                     if (!ctx) throw new Error("Canvas unavailable");
 
                     const cropY = Math.round(img.naturalHeight * 0.13);
                     const cropH = Math.max(1, img.naturalHeight - cropY * 2);
-                    ctx.drawImage(img, 0, cropY, img.naturalWidth, cropH, 0, 0, 40, 40);
-                    const pixels = ctx.getImageData(0, 0, 40, 40).data;
+                    ctx.drawImage(img, 0, cropY, img.naturalWidth, cropH, 0, 0, 24, 24);
+                    const pixels = ctx.getImageData(0, 0, 24, 24).data;
                     const buckets = new Map();
                     const luminances = [];
                     let sampleCount = 0;
@@ -496,16 +505,28 @@
                 return Boolean(match) && Math.abs(Number(match[1]) - Number(match[2])) <= 4
                     && Math.abs(Number(match[2]) - Number(match[3])) <= 4;
             });
-            root.classList.toggle("artwork-monochrome", monochrome);
-            root.style.setProperty("--artwork-color-a", colors[0]);
-            root.style.setProperty("--artwork-color-b", colors[1]);
-            root.style.setProperty("--artwork-color-c", colors[2]);
-            root.style.setProperty("--artwork-color-d", colors[3] || colors[0]);
-            if (videoId) liquidBlobLastVideoId = videoId;
-            retargetAllLiquidBlobs(colors);
-            root.style.setProperty("--ambient-tint-a", colors[0]);
-            root.style.setProperty("--ambient-tint-b", colors[1]);
-            root.style.setProperty("--ambient-tint-c", colors[2]);
+            const applyPalette = () => {
+                if (requestId !== artworkPaletteRequestId || String(getCurrentVideoId() || "") !== videoId) return;
+                root.classList.toggle("artwork-monochrome", monochrome);
+                root.style.setProperty("--artwork-color-a", colors[0]);
+                root.style.setProperty("--artwork-color-b", colors[1]);
+                root.style.setProperty("--artwork-color-c", colors[2]);
+                root.style.setProperty("--artwork-color-d", colors[3] || colors[0]);
+                if (videoId) liquidBlobLastVideoId = videoId;
+                retargetAllLiquidBlobs(colors);
+                root.style.setProperty("--ambient-tint-a", colors[0]);
+                root.style.setProperty("--ambient-tint-b", colors[1]);
+                root.style.setProperty("--ambient-tint-c", colors[2]);
+            };
+            const schedulePalette = () => {
+                if (requestId !== artworkPaletteRequestId || String(getCurrentVideoId() || "") !== videoId) return;
+                if (performance.now() - lastUserScrollAt < 120) {
+                    window.setTimeout(schedulePalette, 120);
+                    return;
+                }
+                requestAnimationFrame(applyPalette);
+            };
+            schedulePalette();
         });
     }
 
@@ -635,6 +656,10 @@
         const draw = (time) => {
             if (!ambientCanvasMode || document.hidden || isFullscreenActive() || state.perfMode !== "normal" || !state.nowPlaying || !state.nowPlaying.isPlaying) {
                 ambientCanvasFrame = 0;
+                return;
+            }
+            if (performance.now() - lastUserScrollAt < 120) {
+                ambientCanvasFrame = requestAnimationFrame(draw);
                 return;
             }
             if (isIpadDevice && ambientCanvasLastTime && time - ambientCanvasLastTime < 32) {
