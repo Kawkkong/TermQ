@@ -51,7 +51,7 @@ document.documentElement.setAttribute("data-perf", "battery");
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="./styles.css?v=122">
+<link rel="stylesheet" href="./styles.css?v=123">
 </head>
 <body>
 <div class="bg-backdrop" aria-hidden="true">
@@ -222,14 +222,67 @@ aria-label="ส่งข้อความ" title="ส่งข้อควา�
 <span class="kb-hint"><kbd class="kbd">Enter</kbd> ค้นหา / ต่อคิว</span>
 <span class="kb-hint"><kbd class="kbd">←</kbd> ซิงก์เสียง</span>
 <span class="kb-hint"><kbd class="kbd">→</kbd> ข้ามเพลง</span>
-<span class="kb-hint"><kbd class="kbd">1</kbd> พิมพ์แชท</span>
+<span class="kb-hint"><kbd class="kbd">1</kbd> แชท</span>
 <span class="kb-hint"><kbd class="kbd">2</kbd> วางลิงก์</span>
+<span class="kb-hint"><kbd class="kbd">L</kbd> เนื้อเพลง</span>
+<span class="kb-hint"><kbd class="kbd">A</kbd> คลังเพลง</span>
+<span class="kb-hint"><kbd class="kbd">Q</kbd> คิว</span>
+<span class="kb-hint"><kbd class="kbd">C</kbd> แชท</span>
 <span class="kb-hint"><kbd class="kbd">+</kbd><kbd class="kbd">-</kbd> ระดับเสียง</span>
 <span class="kb-hint"><kbd class="kbd">M</kbd> ปิดเสียง</span>
 <span class="kb-hint"><kbd class="kbd">F</kbd> เต็มจอ</span>
-<span class="kb-hint"><kbd class="kbd">Esc</kbd> ออกช่องพิมพ์</span>
+<span class="kb-hint"><kbd class="kbd">Esc</kbd> ปิด / ออกจากช่องพิมพ์</span>
+<button type="button" class="kb-hint kb-help-trigger" id="kb-help-open"><kbd class="kbd">?</kbd> คีย์ลัดทั้งหมด</button>
 </div>
 </footer>
+</div>
+<!-- Keyboard Shortcuts Cheat Sheet -->
+<div class="modal-backdrop kb-help-modal" id="kb-help-modal" role="dialog" aria-modal="true" aria-labelledby="kb-help-title">
+<div class="modal-sheet">
+<div class="modal-header">
+<h3 class="modal-title" id="kb-help-title">คีย์ลัดควบคุม TermQ</h3>
+<button type="button" class="icon-btn" id="kb-help-close" aria-label="ปิดหน้าคีย์ลัด">✕</button>
+</div>
+<div class="kb-help-grid">
+<section class="kb-help-group">
+<h4>ค้นหา &amp; คลังเพลง</h4>
+<div class="kb-help-row"><kbd class="kbd">/</kbd><span>เปิดช่องค้นหาเพลง</span></div>
+<div class="kb-help-row"><kbd class="kbd">↑ ↓</kbd><span>เลือกผลการค้นหา / เลือกเพลงในคลัง</span></div>
+<div class="kb-help-row"><kbd class="kbd">Enter</kbd><span>เลือกผลค้นหา / เพิ่มเพลงที่เลือก</span></div>
+<div class="kb-help-row"><kbd class="kbd">2</kbd><span>เพิ่มเพลงด้วยลิงก์ YouTube</span></div>
+<div class="kb-help-row"><kbd class="kbd">A</kbd><span>เปิด / ปิดคลังเพลง Auto-DJ</span></div>
+</section>
+<section class="kb-help-group">
+<h4>ควบคุมเพลง &amp; เสียง</h4>
+<div class="kb-help-row"><kbd class="kbd">←</kbd><span>ซิงก์เสียงทันที</span></div>
+<div class="kb-help-row"><kbd class="kbd">→</kbd><span>ข้ามเพลง / โหวตข้าม</span></div>
+<div class="kb-help-row"><kbd class="kbd">J / K</kbd><span>เลื่อนเพลงย้อนหลัง / ไปข้างหน้า 10 วินาที</span></div>
+<div class="kb-help-row"><kbd class="kbd">+ / −</kbd><span>เพิ่ม / ลดเสียง</span></div>
+<div class="kb-help-row"><kbd class="kbd">M</kbd><span>ปิด / เปิดเสียง</span></div>
+<div class="kb-help-row"><kbd class="kbd">V</kbd><span>วนเปลี่ยนคุณภาพวิดีโอ</span></div>
+<div class="kb-help-row"><kbd class="kbd">F</kbd><span>เข้า / ออกจากเต็มจอ</span></div>
+<div class="kb-help-row"><kbd class="kbd">Space</kbd><span>เล่น / หยุดเพลง (เจ้าของเพลง)</span></div>
+</section>
+<section class="kb-help-group">
+<h4>แชท &amp; คิวเพลง</h4>
+<div class="kb-help-row"><kbd class="kbd">1</kbd><span>เปิดแชทและโฟกัสช่องพิมพ์</span></div>
+<div class="kb-help-row"><kbd class="kbd">R</kbd><span>บันทึก / หยุดข้อความเสียง</span></div>
+<div class="kb-help-row"><kbd class="kbd">C</kbd><span>ย่อ / ขยายแผงแชท</span></div>
+<div class="kb-help-row"><kbd class="kbd">Q</kbd><span>ย่อ / ขยายคิวเพลง</span></div>
+<div class="kb-help-row"><kbd class="kbd">L</kbd><span>เปิด / ปิดเนื้อเพลง</span></div>
+</section>
+<section class="kb-help-group">
+<h4>ห้อง &amp; ตั้งค่า</h4>
+<div class="kb-help-row"><kbd class="kbd">G</kbd><span>เปิด / ปิดหน้าต่างห้อง</span></div>
+<div class="kb-help-row"><kbd class="kbd">U</kbd><span>เปิด / ปิดรายชื่อสมาชิก</span></div>
+<div class="kb-help-row"><kbd class="kbd">N</kbd><span>เปิดโปรไฟล์ / ตั้งชื่อ</span></div>
+<div class="kb-help-row"><kbd class="kbd">T</kbd><span>สลับธีมมืด / สว่าง</span></div>
+<div class="kb-help-row"><kbd class="kbd">B</kbd><span>สลับโหมดปกติ / ประหยัดแบต</span></div>
+<div class="kb-help-row"><kbd class="kbd">H / ?</kbd><span>เปิด / ปิดหน้าคีย์ลัด</span></div>
+<div class="kb-help-row"><kbd class="kbd">Esc</kbd><span>ปิดหน้าต่าง / ออกจากช่องพิมพ์</span></div>
+</section>
+</div>
+</div>
 </div>
 <!-- Lightweight Keyboard Action Toast -->
 <div class="kb-toast" id="kb-toast" role="status" aria-live="polite" hidden></div>
@@ -365,6 +418,6 @@ placeholder="วางลิ้งค์ที่นี่" required autocomplet
 <!-- Firebase + Battery-Friendly Precision Sync + Keyboard-Only Control + Auto-DJ (<= 7 min) + Daily Reset Chat -->
 <script src="./vendor/qrcode.js"></script>
 <script src="./visuals.js?v=87"></script>
-<script type="module" src="./app.js?v=116"></script>
+<script type="module" src="./app.js?v=117"></script>
 </body>
 </html>
