@@ -672,10 +672,32 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             return `<svg viewBox="-1 -1 26 26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${base}<path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M18.36 5.64a9 9 0 0 1 0 12.73"/><path d="M21.18 2.82a13 13 0 0 1 0 18.36"/></svg>`;
         }
 
-        let lastAppliedPlayerVolume=null;
+        let lastAppliedPlayerVolume = null;
+        let voiceDuckActive = false;
         function applyVolumeToPlayer() {
             if (!ytPlayer || !ytPlayerReady) return;
-            try { if(state.isMuted||state.volume<=0){if(!ytPlayer.isMuted?.())ytPlayer.mute?.();return;} if(ytPlayer.isMuted?.())ytPlayer.unMute?.(); if(lastAppliedPlayerVolume!==state.volume){ytPlayer.setVolume?.(state.volume);lastAppliedPlayerVolume=state.volume;} } catch { }
+            try {
+                if (state.isMuted || state.volume <= 0) {
+                    if (!ytPlayer.isMuted?.()) ytPlayer.mute?.();
+                    return;
+                }
+                const targetVol = voiceDuckActive
+                    ? Math.min(state.volume, Math.max(8, Math.round(state.volume * 0.15)))
+                    : state.volume;
+                if (lastAppliedPlayerVolume !== targetVol) {
+                    ytPlayer.setVolume?.(targetVol);
+                    lastAppliedPlayerVolume = targetVol;
+                }
+                if (ytPlayer.isMuted?.()) ytPlayer.unMute?.();
+            } catch { }
+        }
+
+        function syncVoiceDuckingState() {
+            const playing = Array.from(document.querySelectorAll(".chat-voice-audio"))
+                .some((audio) => !audio.paused && !audio.ended);
+            if (playing === voiceDuckActive) return;
+            voiceDuckActive = playing;
+            applyVolumeToPlayer();
         }
 
         function updateVolumeUI() {
@@ -2406,6 +2428,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             const previousKeys=new Set(existing.keys()),wanted=new Set(state.chatMessages.map(msg=>String(msg.key||(String(msg.ts||"")+"_"+String(msg.user||"")))));
             const added=state.chatMessages.reduce((n,msg)=>n+(previousKeys.has(String(msg.key||(String(msg.ts||"")+"_"+String(msg.user||""))))?0:1),0);
             existing.forEach((node,key)=>{if(!wanted.has(key))node.remove();});
+            syncVoiceDuckingState();
             const empty=elChatMessages.querySelector(".chat-empty");
             if(!state.chatMessages.length){if(!empty){elChatMessages.querySelectorAll(".chat-msg").forEach(node=>node.remove());const placeholder=document.createElement("div");placeholder.className="chat-empty";placeholder.textContent="ยังไม่มีข้อความของวันนี้ — ทักทายหรือส่งรูป/วิดีโอให้เพื่อนในห้องได้เลย!";elChatMessages.appendChild(placeholder);}updateChatUnreadIndicator();return;}
             empty?.remove();
@@ -2419,7 +2442,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 const bubble=document.createElement("div");bubble.className="chat-bubble";
                 const imageList=msg.mediaType==="images"&&Array.isArray(msg.mediaList)?msg.mediaList:(msg.mediaType==="image"&&msg.mediaData?[msg.mediaData]:[]);
                 if(imageList.length){if(!msg.text)bubble.classList.add("is-media-only");if(imageList.length>1){const stack=document.createElement("div");stack.className="chat-media-stack";imageList.slice(0,3).forEach(src=>{const im=document.createElement("img");im.src=src;im.alt="รูปภาพในแชท";stack.appendChild(im);});const count=document.createElement("span");count.className="chat-media-stack-count";count.textContent="1/"+imageList.length;stack.appendChild(count);stack.addEventListener("click",()=>openChatGallery(imageList,0));bubble.appendChild(stack);}else{const img=document.createElement("img");img.className="chat-media-img";img.src=imageList[0];img.alt="รูปภาพในแชท";img.loading="lazy";img.addEventListener("click",()=>openChatGallery(imageList,0));bubble.appendChild(img);}}
-                else if(msg.mediaType==="audio"&&msg.mediaData){const audio=document.createElement("audio");audio.className="chat-voice-audio";audio.src=msg.mediaData;audio.preload="metadata";audio.hidden=true;const card=document.createElement("div");card.className="chat-voice-card";const play=document.createElement("button");play.type="button";play.className="chat-voice-play-btn";play.setAttribute("aria-label","เล่นข้อความเสียง");const setIcon=playing=>{play.innerHTML=playing?'<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>':'<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 5.8c0-.8.9-1.3 1.6-.9l9.2 5.2a1 1 0 0 1 0 1.8l-9.2 5.2a1 1 0 0 1-1.6-.9z"/></svg>';play.setAttribute("aria-label",playing?"หยุดข้อความเสียง":"เล่นข้อความเสียง");};const track=document.createElement("div");track.className="chat-voice-track";track.setAttribute("role","slider");track.setAttribute("tabindex","0");track.setAttribute("aria-label","เลื่อนตำแหน่งเสียง");const bar=document.createElement("div");bar.className="chat-voice-bar";const fill=document.createElement("span");fill.className="chat-voice-fill";bar.appendChild(fill);track.appendChild(bar);const time=document.createElement("span");time.className="chat-voice-time";const fmt=sec=>{sec=Number.isFinite(sec)?Math.max(0,Math.floor(sec)):0;return Math.floor(sec/60)+":"+String(sec%60).padStart(2,"0");};const total=Number(msg.audioDurationSec)||0;const getVoiceDuration=()=>Number.isFinite(audio.duration)&&audio.duration>0?audio.duration:total;const updateVoice=()=>{const duration=getVoiceDuration();fill.style.width=(duration?Math.min(100,audio.currentTime/duration*100):0)+"%";track.setAttribute("aria-valuemin","0");track.setAttribute("aria-valuemax",String(duration||0));track.setAttribute("aria-valuenow",String(Math.min(audio.currentTime,duration||audio.currentTime)));time.textContent=fmt(audio.currentTime)+" / "+fmt(duration);};play.addEventListener("click",async()=>{if(audio.paused){document.querySelectorAll(".chat-voice-audio").forEach(other=>{if(other!==audio)other.pause();});try{await audio.play();}catch(error){showChatError("เล่นข้อความเสียงไม่ได้");}}else audio.pause();});audio.addEventListener("play",()=>setIcon(true));audio.addEventListener("pause",()=>setIcon(false));audio.addEventListener("ended",()=>{setIcon(false);audio.currentTime=0;updateVoice();});audio.addEventListener("timeupdate",updateVoice);audio.addEventListener("loadedmetadata",updateVoice);const seekVoice=clientX=>{const rect=track.getBoundingClientRect(),ratio=Math.max(0,Math.min(1,(clientX-rect.left)/rect.width)),duration=getVoiceDuration();if(duration)audio.currentTime=ratio*duration;};track.addEventListener("click",event=>seekVoice(event.clientX));track.addEventListener("keydown",event=>{if(event.key!=="ArrowLeft"&&event.key!=="ArrowRight"&&event.key!=="Home"&&event.key!=="End")return;event.preventDefault();const duration=getVoiceDuration();if(!duration)return;audio.currentTime=event.key==="Home"?0:event.key==="End"?duration:Math.max(0,Math.min(duration,audio.currentTime+(event.key==="ArrowRight"?5:-5)));updateVoice();});setIcon(false);updateVoice();card.append(play,track,time);bubble.append(audio,card);}
+                else if(msg.mediaType==="audio"&&msg.mediaData){const audio=document.createElement("audio");audio.className="chat-voice-audio";audio.src=msg.mediaData;audio.preload="metadata";audio.hidden=true;const card=document.createElement("div");card.className="chat-voice-card";const play=document.createElement("button");play.type="button";play.className="chat-voice-play-btn";play.setAttribute("aria-label","เล่นข้อความเสียง");const setIcon=playing=>{play.innerHTML=playing?'<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>':'<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 5.8c0-.8.9-1.3 1.6-.9l9.2 5.2a1 1 0 0 1 0 1.8l-9.2 5.2a1 1 0 0 1-1.6-.9z"/></svg>';play.setAttribute("aria-label",playing?"หยุดข้อความเสียง":"เล่นข้อความเสียง");};const track=document.createElement("div");track.className="chat-voice-track";track.setAttribute("role","slider");track.setAttribute("tabindex","0");track.setAttribute("aria-label","เลื่อนตำแหน่งเสียง");const bar=document.createElement("div");bar.className="chat-voice-bar";const fill=document.createElement("span");fill.className="chat-voice-fill";bar.appendChild(fill);track.appendChild(bar);const time=document.createElement("span");time.className="chat-voice-time";const fmt=sec=>{sec=Number.isFinite(sec)?Math.max(0,Math.floor(sec)):0;return Math.floor(sec/60)+":"+String(sec%60).padStart(2,"0");};const total=Number(msg.audioDurationSec)||0;const getVoiceDuration=()=>Number.isFinite(audio.duration)&&audio.duration>0?audio.duration:total;const updateVoice=()=>{const duration=getVoiceDuration();fill.style.width=(duration?Math.min(100,audio.currentTime/duration*100):0)+"%";track.setAttribute("aria-valuemin","0");track.setAttribute("aria-valuemax",String(duration||0));track.setAttribute("aria-valuenow",String(Math.min(audio.currentTime,duration||audio.currentTime)));time.textContent=fmt(audio.currentTime)+" / "+fmt(duration);};play.addEventListener("click",async()=>{if(audio.paused){document.querySelectorAll(".chat-voice-audio").forEach(other=>{if(other!==audio)other.pause();});try{await audio.play();}catch(error){showChatError("เล่นข้อความเสียงไม่ได้");}}else audio.pause();});audio.addEventListener("play",()=>{setIcon(true);syncVoiceDuckingState();});audio.addEventListener("pause",()=>{setIcon(false);syncVoiceDuckingState();});audio.addEventListener("ended",()=>{setIcon(false);audio.currentTime=0;updateVoice();syncVoiceDuckingState();});audio.addEventListener("error",syncVoiceDuckingState);audio.addEventListener("timeupdate",updateVoice);audio.addEventListener("loadedmetadata",updateVoice);const seekVoice=clientX=>{const rect=track.getBoundingClientRect(),ratio=Math.max(0,Math.min(1,(clientX-rect.left)/rect.width)),duration=getVoiceDuration();if(duration)audio.currentTime=ratio*duration;};track.addEventListener("click",event=>seekVoice(event.clientX));track.addEventListener("keydown",event=>{if(event.key!=="ArrowLeft"&&event.key!=="ArrowRight"&&event.key!=="Home"&&event.key!=="End")return;event.preventDefault();const duration=getVoiceDuration();if(!duration)return;audio.currentTime=event.key==="Home"?0:event.key==="End"?duration:Math.max(0,Math.min(duration,audio.currentTime+(event.key==="ArrowRight"?5:-5)));updateVoice();});setIcon(false);updateVoice();card.append(play,track,time);bubble.append(audio,card);}
                 else if(msg.mediaType==="image"&&msg.mediaData){const img=document.createElement("img");img.className="chat-media-img";img.src=msg.mediaData;img.alt="รูปภาพในแชท";img.loading="eager";img.decoding="async";img.fetchPriority="low";img.addEventListener("click",()=>{elLightboxImg.src=msg.mediaData;elLightbox.hidden=false;});bubble.appendChild(img);}
                 else if(msg.mediaType==="video"&&msg.mediaData){const vid=document.createElement("video");vid.className="chat-media-video";vid.src=msg.mediaData;vid.controls=true;vid.playsInline=true;vid.preload="metadata";bubble.appendChild(vid);}
                 if(msg.text){const p=document.createElement("p");p.className="chat-text";p.textContent=msg.text;bubble.appendChild(p);}
@@ -6028,8 +6051,47 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
             syncYouTubePlayer(true);
         }
 
-        const queuePanel=document.getElementById("queue-panel"),queueCollapseToggle=document.getElementById("queue-collapse-toggle"),queueCountBadge=document.getElementById("queue-count-badge");
-        queueCollapseToggle?.addEventListener("click",()=>{const collapsed=queuePanel?.classList.toggle("is-collapsed")||false;queueCollapseToggle.setAttribute("aria-expanded",String(!collapsed));const body=document.getElementById("queue-body");if(body)body.style.transitionDuration=state.perfMode==="battery"?"0ms":"";});
+        const queuePanel = document.getElementById("queue-panel");
+        const queueCollapseToggle = document.getElementById("queue-collapse-toggle");
+        const queueCountBadge = document.getElementById("queue-count-badge");
+        const queueBody = document.getElementById("queue-body");
+        queueCollapseToggle?.addEventListener("click", () => {
+            if (!queuePanel || !queueBody) return;
+            const collapsed = !queuePanel.classList.contains("is-collapsed");
+            queueCollapseToggle.setAttribute("aria-expanded", String(!collapsed));
+            clearTimeout(queueBody._heightFallbackTimer);
+            if (state.perfMode === "battery" || isSmartTv) {
+                queuePanel.classList.toggle("is-collapsed", collapsed);
+                queueBody.style.height = collapsed ? "0px" : "auto";
+                return;
+            }
+            if (collapsed) {
+                queueBody.style.height = queueBody.scrollHeight + "px";
+                void queueBody.offsetHeight;
+                queuePanel.classList.add("is-collapsed");
+                queueBody.style.height = "0px";
+            } else {
+                queuePanel.classList.remove("is-collapsed");
+                queueBody.style.height = "0px";
+                void queueBody.offsetHeight;
+                queueBody.style.height = queueBody.scrollHeight + "px";
+                const finishExpand = () => {
+                    if (queuePanel.classList.contains("is-collapsed")) return;
+                    queueBody.style.height = "auto";
+                };
+                const onHeightTransitionEnd = (event) => {
+                    if (event.target !== queueBody || event.propertyName !== "height") return;
+                    queueBody.removeEventListener("transitionend", onHeightTransitionEnd);
+                    clearTimeout(queueBody._heightFallbackTimer);
+                    finishExpand();
+                };
+                queueBody.addEventListener("transitionend", onHeightTransitionEnd);
+                queueBody._heightFallbackTimer = setTimeout(() => {
+                    queueBody.removeEventListener("transitionend", onHeightTransitionEnd);
+                    finishExpand();
+                }, 320);
+            }
+        });
         let hasRenderedQueueOnce = false;
         function renderQueue() {
             if(queueCountBadge){queueCountBadge.textContent=String(state.queue.length);queueCountBadge.hidden=state.queue.length===0;}
