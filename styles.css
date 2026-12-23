@@ -3446,3 +3446,29 @@ button.status-pill:active { transform: scale(0.97); }
 :root.is-smart-tv #chat-body {
     transition: grid-template-rows 460ms cubic-bezier(0.22, 1, 0.36, 1), opacity 300ms ease !important;
 }
+
+
+/* v115: chat content must use the full card width on every platform. */
+#chat-body {
+    width: 100%;
+    max-width: none;
+    min-width: 0;
+    box-sizing: border-box;
+}
+#chat-body-inner {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    max-width: none;
+    min-width: 0;
+    box-sizing: border-box;
+}
+#chat-body-inner > .chat-messages,
+#chat-body-inner > .chat-form,
+#chat-body-inner > .chat-attachment-preview,
+#chat-body-inner > .form-error {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+}
