@@ -3358,7 +3358,7 @@ button.status-pill:active { transform: scale(0.97); }
 :root.is-ipad .yt-search-sticky {
     position: sticky;
     top: 0;
-    transform: translateY(-2px);
+    transform: none;
 }
 :root.is-ipad .yt-search-box {
     transition: opacity 400ms ease, border-color var(--dur) ease, box-shadow var(--dur) ease !important;
@@ -3376,4 +3376,15 @@ button.status-pill:active { transform: scale(0.97); }
     box-shadow: var(--glass-rim), var(--glass-shadow);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
+}
+
+
+/* Search spacing: balance the gap between the banner and the player/queue. */
+.yt-search-sticky-inner {
+    padding: 14px 16px 14px;
+}
+@media (min-width: 960px) {
+    .watch-shell {
+        padding-top: 0;
+    }
 }
