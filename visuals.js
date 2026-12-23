@@ -933,7 +933,7 @@
 
     function updateAmbientFxMode(track, profile, state, allowAmbientCanvas, isIpadDevice = false) {
         const root = document.documentElement;
-        const active = Boolean(allowAmbientCanvas && state.perfMode === "normal" && track && track.isPlaying && !isFullscreenActive());
+        const active = Boolean(track && track.isPlaying && !isFullscreenActive() && (isSmartTvDevice || (allowAmbientCanvas && state.perfMode === "normal")));
         const genre = String((profile && profile.genre) || "").toLowerCase();
         const title = String((track && track.title) || "").toLowerCase();
         const channel = String((track && track.channel) || "").toLowerCase();
@@ -1006,7 +1006,7 @@
 
         applyTrackArtworkPalette(track, getThumbUrl, () => state.nowPlaying && state.nowPlaying.videoId);
 
-        const active = state.perfMode === "normal" && Boolean(track.isPlaying);
+        const active = (isSmartTvDevice || state.perfMode === "normal") && Boolean(track.isPlaying);
         root.classList.toggle("music-playing", active);
         root.style.setProperty("--music-aura-opacity", active ? "1" : "0");
         if (aura) aura.classList.toggle("is-active", active);
