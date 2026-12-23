@@ -2726,8 +2726,7 @@ button.status-pill:active { transform: scale(0.97); }
         radial-gradient(ellipse 58% 54% at 12% 18%, color-mix(in srgb, var(--artwork-color-a) 42%, var(--bg-mid)), transparent 76%),
         radial-gradient(ellipse 56% 52% at 88% 20%, color-mix(in srgb, var(--artwork-color-b) 38%, var(--bg-mid)), transparent 76%),
         radial-gradient(ellipse 62% 58% at 78% 88%, color-mix(in srgb, var(--artwork-color-c) 36%, var(--bg-mid)), transparent 78%),
-        radial-gradient(ellipse 58% 54% at 16% 86%, color-mix(in srgb, var(--artwork-color-d) 32%, var(--bg-mid)), transparent 78%),
-        var(--bg-mid);
+        radial-gradient(ellipse 58% 54% at 16% 86%, color-mix(in srgb, var(--artwork-color-d) 32%, var(--bg-mid)), transparent 78%);
     transition:
         background-color 1.4s ease,
         --artwork-color-a 1.4s ease,
