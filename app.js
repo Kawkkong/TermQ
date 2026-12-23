@@ -674,9 +674,38 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
 
         let lastAppliedPlayerVolume = null;
         let voiceDuckActive = false;
+        let androidAudioPipelineUnmuted = false;
         function applyVolumeToPlayer() {
             if (!ytPlayer || !ytPlayerReady) return;
             try {
+                if (isAndroidDevice) {
+                    if (state.isMuted || state.volume <= 0) {
+                        if (androidAudioPipelineUnmuted) {
+                            if (lastAppliedPlayerVolume !== 0) {
+                                ytPlayer.setVolume?.(0);
+                                lastAppliedPlayerVolume = 0;
+                            }
+                        } else if (!ytPlayer.isMuted?.()) {
+                            ytPlayer.mute?.();
+                        }
+                        return;
+                    }
+                    const targetVol = voiceDuckActive
+                        ? Math.min(state.volume, Math.max(8, Math.round(state.volume * 0.15)))
+                        : state.volume;
+                    if (ytPlayer.isMuted?.()) {
+                        ytPlayer.unMute?.();
+                        androidAudioPipelineUnmuted = true;
+                    } else if (!androidAudioPipelineUnmuted) {
+                        androidAudioPipelineUnmuted = true;
+                    }
+                    if (lastAppliedPlayerVolume !== targetVol) {
+                        ytPlayer.setVolume?.(targetVol);
+                        lastAppliedPlayerVolume = targetVol;
+                    }
+                    return;
+                }
+
                 if (state.isMuted || state.volume <= 0) {
                     if (!ytPlayer.isMuted?.()) ytPlayer.mute?.();
                     return;
@@ -729,10 +758,12 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             const clamped = Math.min(100, Math.max(0, Math.round(Number(newVol))));
             state.volume = clamped;
             state.isMuted = Boolean(mutedFlag) || clamped === 0;
-            safeSetStorage("termq_volume", String(state.volume));
-            safeSetStorage("termq_muted", state.isMuted ? "1" : "0");
-            updateVolumeUI();
             applyVolumeToPlayer();
+            updateVolumeUI();
+            setTimeout(() => {
+                safeSetStorage("termq_volume", String(state.volume));
+                safeSetStorage("termq_muted", state.isMuted ? "1" : "0");
+            }, 0);
         }
 
         // DOM Elements
@@ -5058,6 +5089,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                 playerReadyRecoveryAttempts++;
                 console.warn("[TermQ] YouTube player onReady timeout; recreating player", playerReadyRecoveryAttempts);
                 if (ytPlayer && typeof ytPlayer.destroy === "function") {
+                    androidAudioPipelineUnmuted = false;
                     try { ytPlayer.destroy(); } catch { }
                 }
                 ytPlayer = null;
@@ -5251,6 +5283,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
             
             resetSyncRuntime();
             if (ytPlayer && typeof ytPlayer.destroy === "function") {
+                androidAudioPipelineUnmuted = false;
                 ytPlayer.destroy();
                 ytPlayer = null;
                 ytPlayerReady = false;
@@ -5278,6 +5311,8 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                 playerVars.origin = window.location.origin;
             }
 
+            androidAudioPipelineUnmuted = false;
+            lastAppliedPlayerVolume = null;
             ytPlayer = new window.YT.Player("yt-player-host", {
                 width: "100%",
                 height: "100%",
@@ -7024,6 +7059,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                 } catch { playerAlive = false; }
                 if (!playerAlive) {
                     console.warn("[TermQ] Player unavailable after foreground return; recreating.");
+                    androidAudioPipelineUnmuted = false;
                     try { ytPlayer.destroy(); } catch { }
                     ytPlayer = null;
                     ytPlayerReady = false;
