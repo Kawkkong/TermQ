@@ -5514,6 +5514,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
         // Render Functions
         // Auto-DJ pool drawer: reads the same filtered playlist pool as the picker.
         const elAutoDjPoolModal = document.getElementById("autodj-pool-modal");
+        let autoDjPoolCloseTimer = null;
         const elAutoDjPoolList = document.getElementById("autodj-pool-list");
         const elAutoDjPoolCount = document.getElementById("autodj-pool-count");
         const elAutoDjPoolSummary = document.getElementById("autodj-pool-summary");
@@ -5611,7 +5612,12 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
             await set(ref(db, "room/autoDjExcludedSongs/" + id), true);
         }
         function closeAutoDjPoolModal() {
-            if (elAutoDjPoolModal) elAutoDjPoolModal.hidden = true;
+            if (!elAutoDjPoolModal) return;
+            elAutoDjPoolModal.classList.remove("is-open");
+            clearTimeout(autoDjPoolCloseTimer);
+            autoDjPoolCloseTimer = setTimeout(() => {
+                if (!elAutoDjPoolModal.classList.contains("is-open")) elAutoDjPoolModal.hidden = true;
+            }, 280);
         }
 
         function renderAutoDjPoolList() {
@@ -5700,7 +5706,9 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
 
         async function openAutoDjPoolModal() {
             if (!elAutoDjPoolModal) return;
+            clearTimeout(autoDjPoolCloseTimer);
             elAutoDjPoolModal.hidden = false;
+            requestAnimationFrame(() => elAutoDjPoolModal.classList.add("is-open"));
             if (elAutoDjPoolCount) elAutoDjPoolCount.textContent = "กำลังโหลด…";
             if (!db && !autoDjPoolItems.length) {
                 try {
@@ -6272,8 +6280,22 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
             });
         }
 
+        let searchPopoverHideTimer = null;
+        function setSearchPopoverVisible(visible) {
+            clearTimeout(searchPopoverHideTimer);
+            if (visible) {
+                elSearchPopover.hidden = false;
+                requestAnimationFrame(() => elSearchPopover.classList.add("is-open"));
+                return;
+            }
+            elSearchPopover.classList.remove("is-open");
+            searchPopoverHideTimer = setTimeout(() => {
+                if (!elSearchPopover.classList.contains("is-open")) elSearchPopover.hidden = true;
+            }, 190);
+        }
+
         function closeSearchPopoverAndReset() {
-            elSearchPopover.hidden = true;
+            setSearchPopoverVisible(false);
             elSearchSticky?.classList.remove("is-expanded-manual");
             selectedSearchIndex = -1;
             updateSearchHighlight();
@@ -6328,7 +6350,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
             const controller = new AbortController();
             activeSearchController = controller;
             const isCurrent = () => reqId === searchRequestId && !controller.signal.aborted;
-            elSearchPopover.hidden = false;
+            setSearchPopoverVisible(true);
             elSearchClearBtn.hidden = !q;
             elCacheBadge.hidden = true;
             const canShowRefresh = q.length >= 2 && !extractYouTubeId(q);
@@ -6578,7 +6600,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
         elSearchInput.addEventListener("focus", () => {
             searchKeyboardNavActive = false;
             if (!state.currentUser) { openNameModal(false); return; }
-            elSearchPopover.hidden = false;
+            setSearchPopoverVisible(true);
             if (elSearchInput.value.trim() === lastFullSearchQuery
                 && lastFullSearchQuery !== "" && currentSearchItems.length > 0) return;
             previewFreeSearch(elSearchInput.value);
@@ -6601,7 +6623,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                 if (currentSearchItems.length > 0) {
                     e.preventDefault();
                     searchKeyboardNavActive = true;
-                    elSearchPopover.hidden = false;
+                    setSearchPopoverVisible(true);
                     selectedSearchIndex = (selectedSearchIndex + 1) % currentSearchItems.length;
                     updateSearchHighlight();
                 }
@@ -6611,7 +6633,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                 if (currentSearchItems.length > 0) {
                     e.preventDefault();
                     searchKeyboardNavActive = true;
-                    elSearchPopover.hidden = false;
+                    setSearchPopoverVisible(true);
                     selectedSearchIndex = selectedSearchIndex <= 0 ? currentSearchItems.length - 1 : selectedSearchIndex - 1;
                     updateSearchHighlight();
                 }
@@ -6831,7 +6853,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
             if (e.key === "/" || e.code === "Slash" || e.code === "NumpadDivide") {
                 e.preventDefault();
                 if (!state.currentUser) { openNameModal(false); return; }
-                elSearchPopover.hidden = false;
+                setSearchPopoverVisible(true);
                 elSearchInput.focus();
                 elSearchInput.select();
                 return;
@@ -6869,7 +6891,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
             // ↑ / ↓ (เมื่อไม่ได้เปิดผลค้นหา) = เลือกเปิดผลค้นหาถ้ามี หรือปรับเสียงไม่ได้ชนกับการเลื่อน
             if (e.key === "ArrowDown" && currentSearchItems.length > 0 && elSearchPopover.hidden) {
                 e.preventDefault();
-                elSearchPopover.hidden = false;
+                setSearchPopoverVisible(true);
                 selectedSearchIndex = 0;
                 updateSearchHighlight();
                 return;
