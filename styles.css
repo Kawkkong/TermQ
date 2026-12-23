@@ -3616,3 +3616,56 @@ button.status-pill:active { transform: scale(0.97); }
 :root.is-smart-tv .chat-panel {
     contain: none;
 }
+
+
+/* v118: animated visibility for search popover and Auto-DJ drawer close states. */
+.search-popover:not([hidden]) {
+    animation: none !important;
+}
+.search-popover {
+    opacity: 0;
+    visibility: hidden;
+    transform: translate3d(0, -6px, 0) scale(.99);
+    pointer-events: none;
+    transition: opacity 180ms var(--ease-smooth), transform 180ms var(--ease-smooth), visibility 0s linear 180ms;
+}
+.search-popover.is-open:not([hidden]) {
+    opacity: 1;
+    visibility: visible;
+    transform: translate3d(0, 0, 0) scale(1);
+    pointer-events: auto;
+    transition-delay: 0s;
+}
+.autodj-pool-backdrop:not([hidden]) {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition: opacity 240ms ease, visibility 0s linear 280ms;
+}
+.autodj-pool-backdrop.is-open:not([hidden]) {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    transition-delay: 0s;
+}
+.autodj-pool-backdrop:not([hidden]) .autodj-pool-sheet {
+    opacity: 0;
+    transform: translate3d(0, 18px, 0) scale(.985);
+    animation: none !important;
+    transition: transform 260ms var(--ease-smooth), opacity 220ms ease;
+}
+.autodj-pool-backdrop.is-open:not([hidden]) .autodj-pool-sheet {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+}
+:root[data-perf="battery"] .search-popover,
+:root.is-smart-tv .search-popover,
+:root[data-perf="battery"] .autodj-pool-backdrop,
+:root.is-smart-tv .autodj-pool-backdrop,
+:root[data-perf="battery"] .autodj-pool-sheet,
+:root.is-smart-tv .autodj-pool-sheet {
+    transition: none !important;
+}
+.queue-chevron {
+    transition: transform 240ms var(--ease-smooth);
+}
