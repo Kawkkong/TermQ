@@ -675,6 +675,20 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         let lastAppliedPlayerVolume = null;
         let voiceDuckActive = false;
         let androidAudioPipelineUnmuted = false;
+        function mutePlayerSafely() {
+            if (!ytPlayer || !ytPlayerReady) return;
+            try {
+                if (isAndroidDevice && androidAudioPipelineUnmuted) {
+                    if (lastAppliedPlayerVolume !== 0) {
+                        ytPlayer.setVolume?.(0);
+                        lastAppliedPlayerVolume = 0;
+                    }
+                    return;
+                }
+                if (!ytPlayer.isMuted?.()) ytPlayer.mute?.();
+            } catch { }
+        }
+
         function applyVolumeToPlayer() {
             if (!ytPlayer || !ytPlayerReady) return;
             try {
@@ -759,7 +773,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             state.volume = clamped;
             state.isMuted = Boolean(mutedFlag) || clamped === 0;
             applyVolumeToPlayer();
-            updateVolumeUI();
+            if (isAndroidDevice) requestAnimationFrame(() => updateVolumeUI());
+            else updateVolumeUI();
             setTimeout(() => {
                 safeSetStorage("termq_volume", String(state.volume));
                 safeSetStorage("termq_muted", state.isMuted ? "1" : "0");
@@ -4519,7 +4534,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                                 audioUnlocked = true;
                                 applyVolumeToPlayer();
                                 try {
-                                    if (state.isMuted || state.volume <= 0) ytPlayer.mute();
+                                    if (state.isMuted || state.volume <= 0) mutePlayerSafely();
                                     else ytPlayer.unMute();
                                 } catch { }
                                 if (overlay) overlay.hidden = true;
@@ -4561,9 +4576,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
             }
             const playerState = typeof ytPlayer.getPlayerState === "function" ? ytPlayer.getPlayerState() : -1;
             // Every newly joined device follows the room timeline silently by default.
-            if (state.isMuted || state.volume <= 0) {
-                try { ytPlayer.mute(); } catch { }
-            }
+            if (state.isMuted || state.volume <= 0) mutePlayerSafely();
 
             // A newly opened page prepares the exact shared position, then waits for the
             // visitor's tap before starting audible playback (browser autoplay policy).
@@ -5049,8 +5062,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
             try {
                 listenerPlaybackEnabled = true;
                 audioUnlocked = true;
-                if (state.isMuted || state.volume <= 0) { try { ytPlayer.mute(); } catch { } }
-                else applyVolumeToPlayer();
+                applyVolumeToPlayer();
 
                 // Manual Sync is local-only: never publish a new room anchor or seek token.
                 resetInterpolatedPlayerClock();
@@ -5164,7 +5176,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                 }
                 playerPlaybackRecoveryAttempts++;
                 try {
-                    if (state.isMuted || state.volume <= 0 || !audioUnlocked) ytPlayer.mute();
+                    if (state.isMuted || state.volume <= 0 || !audioUnlocked) mutePlayerSafely();
                     ytPlayer.playVideo();
                 } catch (error) {
                     console.warn("[TermQ] Automatic playback recovery failed:", error);
@@ -5241,9 +5253,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                 currentPlayerOwnerMode = ownerMode;
 
                 // Only force mute when playback is meant to be silent or audio has not been unlocked.
-                if (state.isMuted || state.volume <= 0 || !audioUnlocked) {
-                    try { ytPlayer.mute(); } catch { }
-                }
+                if (state.isMuted || state.volume <= 0 || !audioUnlocked) mutePlayerSafely();
                 const scheduledStart = !isAndroidDevice && track.isPlaying && Number(track.startedAt || 0) > getServerNow();
                 const loadOpts = {
                     videoId: track.videoId,
@@ -5345,7 +5355,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                         }
 
                         if (!isCurrentTrackOwner(latest)) {
-                            if (state.isMuted || state.volume <= 0) { try { ytPlayer.mute(); } catch { } }
+                            if (state.isMuted || state.volume <= 0) mutePlayerSafely();
                             if (latest) {
                                 const currentSec = Number(ytPlayer.getCurrentTime()) || 0;
                                 const targetSec = getTargetPlaybackSec(latest);
@@ -5400,7 +5410,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                             if (state.nowPlaying && !isCurrentTrackOwner(state.nowPlaying)
                                 && lastFollowerJoinSyncInstanceId !== state.nowPlaying.instanceId) {
                                 lastFollowerJoinSyncInstanceId = state.nowPlaying.instanceId;
-                                if (state.isMuted || state.volume <= 0) { try { ytPlayer.mute(); } catch { } }
+                                if (state.isMuted || state.volume <= 0) mutePlayerSafely();
                                 const curPos = getInterpolatedPlayerTime();
                                 const tgtPos = getTargetPlaybackSec(state.nowPlaying);
                                 const absDrift = Math.abs(curPos - tgtPos);
@@ -7081,7 +7091,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                     if (playerState !== window.YT.PlayerState.PLAYING
                         && playerState !== window.YT.PlayerState.BUFFERING) {
                         try {
-                            if (state.isMuted || state.volume <= 0) ytPlayer.mute();
+                            if (state.isMuted || state.volume <= 0) mutePlayerSafely();
                             ytPlayer.playVideo();
                         } catch { }
                         scheduleTrackPlaybackRecovery(track.instanceId, 500);
