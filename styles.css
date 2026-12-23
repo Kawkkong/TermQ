@@ -3539,34 +3539,35 @@ button.status-pill:active { transform: scale(0.97); }
 }
 
 
-/* v117: desktop fixed centered search overlay; touch/device layouts stay unchanged. */
+/* v119: static centered desktop search between the header and main UI. */
 @media (min-width: 960px) and (hover: hover) and (pointer: fine) {
     :root:not(.is-ipad):not(.is-android):not(.is-smart-tv) .yt-search-sticky {
-        position: fixed;
-        top: calc(env(safe-area-inset-top, 0px) + 60px);
-        left: 0;
-        right: 0;
-        z-index: 95;
+        position: static;
+        top: auto;
+        left: auto;
+        right: auto;
+        z-index: 75;
         width: 100%;
-        pointer-events: none;
+        pointer-events: auto;
     }
     :root:not(.is-ipad):not(.is-android):not(.is-smart-tv) .yt-search-sticky-inner {
         display: flex;
         justify-content: center;
-        pointer-events: none;
+        max-width: 1400px;
+        margin: 0 auto;
+        padding: 14px 16px 4px;
+        pointer-events: auto;
     }
     :root:not(.is-ipad):not(.is-android):not(.is-smart-tv) .yt-search-area {
         display: flex;
         justify-content: center;
+        width: 100%;
+        max-width: 720px;
         margin: 0 auto;
-        pointer-events: none;
-    }
-    :root:not(.is-ipad):not(.is-android):not(.is-smart-tv) .yt-search-box,
-    :root:not(.is-ipad):not(.is-android):not(.is-smart-tv) .search-popover:not([hidden]) {
         pointer-events: auto;
     }
-    :root:not(.is-ipad):not(.is-android):not(.is-smart-tv) .watch-shell {
-        padding-top: 66px;
+    :root:not(.is-ipad):not(.is-android):not(.is-smart-tv) .search-collapse-btn {
+        display: none !important;
     }
 }
 
