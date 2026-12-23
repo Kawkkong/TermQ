@@ -6607,7 +6607,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
         });
         let searchPreviewTimer=null;
         const cancelSearchPreview=()=>{if(searchPreviewTimer!==null)clearTimeout(searchPreviewTimer);searchPreviewTimer=null;};
-        elSearchInput.addEventListener("input",()=>{lastFullSearchQuery="";searchKeyboardNavActive=false;elSearchClearBtn.hidden=!elSearchInput.value.trim();elSearchPopover.hidden=false;cancelSearchPreview();searchPreviewTimer=setTimeout(()=>{searchPreviewTimer=null;previewFreeSearch(elSearchInput.value);},220);});
+        elSearchInput.addEventListener("input",()=>{lastFullSearchQuery="";searchKeyboardNavActive=false;elSearchClearBtn.hidden=!elSearchInput.value.trim();setSearchPopoverVisible(true);cancelSearchPreview();searchPreviewTimer=setTimeout(()=>{searchPreviewTimer=null;previewFreeSearch(elSearchInput.value);},220);});
         elSearchInput.addEventListener("blur",cancelSearchPreview);
         const elSearchSticky=document.getElementById("search-sticky"),elSearchCollapseBtn=document.getElementById("search-collapse-btn"),elAppScrollShell=document.getElementById("app-scroll-shell");
         let searchScrollRaf=0;
@@ -6615,7 +6615,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
         const queueSearchCollapseUpdate=()=>{if(!searchScrollRaf)searchScrollRaf=requestAnimationFrame(updateSearchCollapse);};
         window.addEventListener("scroll",queueSearchCollapseUpdate,{passive:true});elAppScrollShell?.addEventListener("scroll",queueSearchCollapseUpdate,{passive:true});
         elSearchCollapseBtn?.addEventListener("click",()=>{elSearchSticky.classList.add("is-expanded-manual");elSearchSticky.classList.remove("is-collapsed");if(isAndroidDevice)setTimeout(()=>elSearchInput.focus({preventScroll:true}),180);else elSearchInput.focus({preventScroll:true});});
-        document.addEventListener("pointerdown",event=>{if(!elSearchSticky.contains(event.target)&&elSearchSticky.classList.contains("is-expanded-manual")){elSearchPopover.hidden=true;elSearchSticky.classList.remove("is-expanded-manual");queueSearchCollapseUpdate();}});
+        document.addEventListener("pointerdown",event=>{if(!elSearchSticky.contains(event.target)&&elSearchSticky.classList.contains("is-expanded-manual")){setSearchPopoverVisible(false);elSearchSticky.classList.remove("is-expanded-manual");queueSearchCollapseUpdate();}});
         document.addEventListener("keydown",event=>{if(event.key==="Escape"&&elSearchSticky.classList.contains("is-expanded-manual")){elSearchSticky.classList.remove("is-expanded-manual");queueSearchCollapseUpdate();}});
         queueSearchCollapseUpdate();
         elSearchInput.addEventListener("keydown", (e) => {
