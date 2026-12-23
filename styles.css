@@ -3408,3 +3408,41 @@ button.status-pill:active { transform: scale(0.97); }
         padding-top: 0;
     }
 }
+
+
+/* v114: smoother chat fold + remove the intrusive native message scrollbar. */
+#chat-body {
+    display: grid !important;
+    grid-template-rows: minmax(0, 1fr);
+    height: auto !important;
+    overflow: hidden;
+    opacity: 1;
+    visibility: visible;
+    transition: grid-template-rows 460ms cubic-bezier(0.22, 1, 0.36, 1), opacity 300ms ease;
+    will-change: grid-template-rows, opacity;
+}
+#chat-body-inner {
+    min-height: 0;
+    overflow: hidden;
+}
+.chat-panel.is-collapsed #chat-body {
+    grid-template-rows: minmax(0, 0fr);
+    opacity: 0;
+    pointer-events: none;
+}
+.chat-panel.is-collapsed #chat-body-inner {
+    min-height: 0;
+}
+.chat-messages {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+}
+.chat-messages::-webkit-scrollbar {
+    display: none;
+    width: 0;
+    height: 0;
+}
+:root[data-perf="battery"] #chat-body,
+:root.is-smart-tv #chat-body {
+    transition: grid-template-rows 460ms cubic-bezier(0.22, 1, 0.36, 1), opacity 300ms ease !important;
+}
