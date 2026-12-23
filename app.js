@@ -205,6 +205,11 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
 
         // Keyboard Search Navigation State
         let currentSearchItems = [];
+        let lastRenderedSearchQueryKey = "";
+
+        function normalizeQueryKey(value) {
+            return String(value || "").normalize("NFKC").toLocaleLowerCase("th").replace(/\\s+/g, " ").trim();
+        }
         let selectedSearchIndex = -1;
         let searchKeyboardNavActive = false;
         let searchRequestId = 0;
@@ -3143,104 +3148,124 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
 
             const forAutoDj = Boolean(options.forAutoDj);
             const minDur = forAutoDj ? MIN_AUTODJ_DURATION_SEC : MIN_SEARCH_DURATION_SEC;
-
             const requestedMaxResults = forAutoDj ? maxResults : 50;
-            let url = `https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&videoEmbeddable=true&safeSearch=none&maxResults=${requestedMaxResults}&q=${encodeURIComponent(q)}&key=${encodeURIComponent(ytKey)}`;
-            if (!forAutoDj) url += "&regionCode=TH&relevanceLanguage=th";
-            if (forAutoDj) {
-                // ไม่บังคับ videoCategoryId=10 เพราะมิวสิกวิดีโอจำนวนมากถูกจัดหมวดไม่ตรง
-                if (options.lang === "th") url += `&regionCode=TH`;
-                if (options.order) url += `&order=${encodeURIComponent(options.order)}`;
-            }
-
-            const requestController = new AbortController();
-            const timeout = setTimeout(() => requestController.abort(), 7000);
             const externalSignal = options.signal;
-            const abortFromCaller = () => requestController.abort();
-            if (externalSignal?.aborted) requestController.abort();
-            else externalSignal?.addEventListener("abort", abortFromCaller, { once: true });
-            let res;
-            try {
-                res = await fetch(url, { signal: requestController.signal });
-            } catch (networkError) {
-                if (requestController.signal.aborted && !externalSignal?.aborted) throw new Error("ค้นหาช้าเกินไป ลองกดค้นหาอีกครั้ง");
-                throw new Error("เชื่อมต่อ YouTube API ไม่ได้ (Network/CORS)");
-            } finally {
-                clearTimeout(timeout);
-                externalSignal?.removeEventListener("abort", abortFromCaller);
-            }
-            let data;
-            try {
-                data = await res.json();
-            } catch {
-                throw new Error(`YouTube API ตอบกลับผิดรูปแบบ (HTTP ${res.status})`);
-            }
 
-            // Retry user searches without the Thai relevance-language hint when it yields no results.
-            if (!forAutoDj && !(data.items || []).length) {
-                const retryUrl = url.replace("&relevanceLanguage=th", "");
-                const retryController = new AbortController();
-                const retryTimeout = setTimeout(() => retryController.abort(), 7000);
-                const retryExternalSignal = options.signal;
-                const abortRetryFromCaller = () => retryController.abort();
-                if (retryExternalSignal?.aborted) retryController.abort();
-                else retryExternalSignal?.addEventListener("abort", abortRetryFromCaller, { once: true });
+            const buildSearchUrl = (query, extraParams = []) => {
+                const params = [
+                    "part=snippet",
+                    "type=video",
+                    "videoEmbeddable=true",
+                    "safeSearch=none",
+                    `maxResults=${requestedMaxResults}`,
+                    `q=${encodeURIComponent(query)}`,
+                    `key=${encodeURIComponent(ytKey)}`,
+                    ...extraParams
+                ];
+                return `https://www.googleapis.com/youtube/v3/search?${params.join("&")}`;
+            };
+
+            const fetchSearchData = async (searchUrl) => {
+                const requestController = new AbortController();
+                const timeout = setTimeout(() => requestController.abort(), 7000);
+                const abortFromCaller = () => requestController.abort();
+                if (externalSignal?.aborted) requestController.abort();
+                else externalSignal?.addEventListener("abort", abortFromCaller, { once: true });
+
+                let response;
+                let data;
                 try {
-                    res = await fetch(retryUrl, { signal: retryController.signal });
+                    response = await fetch(searchUrl, { signal: requestController.signal });
                     try {
-                        data = await res.json();
+                        data = await response.json();
                     } catch {
-                        throw new Error(`YouTube API ตอบกลับผิดรูปแบบ (HTTP ${res.status})`);
+                        throw new Error(`YouTube API ตอบกลับผิดรูปแบบ (HTTP ${response.status})`);
                     }
-                } catch (retryError) {
-                    if (retryController.signal.aborted && !retryExternalSignal?.aborted) throw new Error("ค้นหาช้าเกินไป ลองกดค้นหาอีกครั้ง");
-                    throw retryError?.message ? retryError : new Error("เชื่อมต่อ YouTube API ไม่ได้ (Network/CORS)");
+                } catch (networkError) {
+                    if (requestController.signal.aborted && !externalSignal?.aborted) {
+                        throw new Error("ค้นหาช้าเกินไป ลองกดค้นหาอีกครั้ง");
+                    }
+                    if (externalSignal?.aborted) throw networkError;
+                    if (networkError?.message?.startsWith("YouTube API ตอบกลับผิดรูปแบบ")) throw networkError;
+                    throw new Error("เชื่อมต่อ YouTube API ไม่ได้ (Network/CORS)");
                 } finally {
-                    clearTimeout(retryTimeout);
-                    retryExternalSignal?.removeEventListener("abort", abortRetryFromCaller);
+                    clearTimeout(timeout);
+                    externalSignal?.removeEventListener("abort", abortFromCaller);
                 }
-            }
-            if (!res.ok) {
-                const apiError = data?.error;
-                const reason = apiError?.errors?.[0]?.reason || apiError?.status || "";
-                const message = apiError?.message || "";
-                if (res.status === 403 && /quota|dailyLimit/i.test(reason + " " + message)) {
-                    state.apiQuotaExhausted = true;
-                    return null;
-                }
-                if (res.status === 403 && /referer|ipReferer/i.test(reason + " " + message)) {
-                    throw new Error("API Key จำกัดเว็บไซต์ที่เรียกใช้ (HTTP 403)");
-                }
-                if (res.status === 400 && /keyInvalid|API key not valid/i.test(reason + " " + message)) {
-                    throw new Error("YouTube API Key ไม่ถูกต้อง (HTTP 400)");
-                }
-                throw new Error(`YouTube API ขัดข้อง (HTTP ${res.status}${reason ? ", " + reason : ""})`);
-            }
-            let items = (data.items || []).map((it) => ({
-                videoId: it.id.videoId,
-                title: decodeHtmlEntities(it.snippet.title),
-                channel: decodeHtmlEntities(it.snippet.channelTitle)
-            }));
 
-            if (items.length > 0) {
-                const durMap = await fetchVideoDurationsMap(items.map((it) => it.videoId), { signal: options.signal });
-                items = items
-                    .map((it) => ({ ...it, ...(durMap[it.videoId] || {}), durationSec: durMap[it.videoId]?.durationSec ?? null, viewCount: durMap[it.videoId]?.viewCount ?? 0 }))
-                    .filter((it) => {
-                        // ตัดคลิป #shorts เสมอ
-                        if (SHORT_TITLE_RE.test(it.title || "")) return false;
-                        if (typeof it.durationSec === "number") {
-                            if (it.durationSec < minDur) return false;
-                            if (forAutoDj && it.durationSec > MAX_AUTODJ_DURATION_SEC) return false;
+                if (!response.ok) {
+                    const apiError = data?.error;
+                    const reason = apiError?.errors?.[0]?.reason || apiError?.status || "";
+                    const message = apiError?.message || "";
+                    if (response.status === 403 && /quota|dailyLimit/i.test(reason + " " + message)) {
+                        state.apiQuotaExhausted = true;
+                        return null;
+                    }
+                    if (response.status === 403 && /referer|ipReferer/i.test(reason + " " + message)) {
+                        throw new Error("API Key จำกัดเว็บไซต์ที่เรียกใช้ (HTTP 403)");
+                    }
+                    if (response.status === 400 && /keyInvalid|API key not valid/i.test(reason + " " + message)) {
+                        throw new Error("YouTube API Key ไม่ถูกต้อง (HTTP 400)");
+                    }
+                    throw new Error(`YouTube API ขัดข้อง (HTTP ${response.status}${reason ? ", " + reason : ""})`);
+                }
+                return data;
+            };
+
+            const mapAndFilterItems = async (data) => {
+                let items = (data?.items || []).map((it) => ({
+                    videoId: it.id.videoId,
+                    title: decodeHtmlEntities(it.snippet.title),
+                    channel: decodeHtmlEntities(it.snippet.channelTitle)
+                }));
+
+                if (items.length > 0) {
+                    const durMap = await fetchVideoDurationsMap(items.map((it) => it.videoId), { signal: externalSignal });
+                    items = items
+                        .map((it) => ({ ...it, ...(durMap[it.videoId] || {}), durationSec: durMap[it.videoId]?.durationSec ?? null, viewCount: durMap[it.videoId]?.viewCount ?? 0 }))
+                        .filter((it) => {
+                            if (SHORT_TITLE_RE.test(it.title || "")) return false;
+                            if (typeof it.durationSec === "number") {
+                                if (it.durationSec < minDur) return false;
+                                if (forAutoDj && it.durationSec > MAX_AUTODJ_DURATION_SEC) return false;
+                                return true;
+                            }
+                            if (forAutoDj && LONG_TRACK_TITLE_RE.test(it.title || "")) return false;
                             return true;
-                        }
-                        if (forAutoDj && LONG_TRACK_TITLE_RE.test(it.title || "")) return false;
-                        return true;
-                    });
+                        });
+                }
+                return items;
+            };
+
+            const primaryExtraParams = [];
+            if (!forAutoDj) primaryExtraParams.push("regionCode=TH", "relevanceLanguage=th");
+            if (forAutoDj) {
+                if (options.lang === "th") primaryExtraParams.push("regionCode=TH");
+                if (options.order) primaryExtraParams.push(`order=${encodeURIComponent(options.order)}`);
+            }
+
+            const primaryData = await fetchSearchData(buildSearchUrl(q, primaryExtraParams));
+            if (!primaryData) return null;
+            let items = await mapAndFilterItems(primaryData);
+
+            // Only a successful, empty primary user search triggers the sequential music-context fallback chain.
+            if (!forAutoDj && items.length === 0) {
+                const fallbackAttempts = [
+                    { query: q, params: ["videoCategoryId=10", "regionCode=TH"] },
+                    { query: `${q} song`, params: ["videoCategoryId=10", "regionCode=TH"] },
+                    { query: `${q} music`, params: ["videoCategoryId=10"] }
+                ];
+
+                for (const attempt of fallbackAttempts) {
+                    if (externalSignal?.aborted) throw new Error("การค้นหาถูกยกเลิก");
+                    const fallbackData = await fetchSearchData(buildSearchUrl(attempt.query, attempt.params));
+                    if (!fallbackData) return null;
+                    items = await mapAndFilterItems(fallbackData);
+                    if (items.length > 0) break;
+                }
             }
             return items;
         }
-
         // Popular Playlist Song Pool: ใช้ playlistItems.list แทน search.list ตอนเพลงจบ
         const POPULAR_AUTODJ_PLAYLISTS = [];
 
@@ -6461,8 +6486,14 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
         }
 
         async function performFullYouTubeSearch(queryText, { forceRefresh = false } = {}) {
-            const previousItems = forceRefresh ? [...currentSearchItems] : [];
             const q = String(queryText || "").trim();
+            const queryKey = normalizeQueryKey(q);
+            const isSameQueryAsRendered = Boolean(queryKey && queryKey === lastRenderedSearchQueryKey);
+            const previousItems = forceRefresh && isSameQueryAsRendered ? [...currentSearchItems] : [];
+            if (!isSameQueryAsRendered) {
+                currentSearchItems = [];
+                elSearchResults.innerHTML = "";
+            }
             const reqId = ++searchRequestId;
             activeSearchController?.abort();
             const controller = new AbortController();
@@ -6499,7 +6530,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                     if (!isCurrent()) return;
                     elCatalogLabel.textContent = "พบลิงก์ YouTube";
                     lastFullSearchQuery = q
-                    renderSearchItems([meta], check.ok);
+                    renderSearchItems([meta], check.ok, queryKey);
                     return;
                 }
                 const searchQuery = q;
@@ -6513,7 +6544,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                     if (elCacheRefreshBtn) elCacheRefreshBtn.hidden = false;
                     if (!localHit.length) showStatus("ไม่พบเพลงที่ตรงกับคำค้นหา");
                     else { elCatalogLabel.textContent = `ผลการค้นหาจากแคชในเครื่อง (${localHit.length})`; lastFullSearchQuery = searchQuery;
-                    renderSearchItems(localHit, check.ok); }
+                    renderSearchItems(localHit, check.ok, queryKey); }
                     return;
                 }
                 const sharedHitRaw = forceRefresh || localCacheIsStale ? null : await readSharedSearchCache(qKey);
@@ -6525,7 +6556,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                     if (elCacheRefreshBtn) elCacheRefreshBtn.hidden = false;
                     if (!sharedHit.length) showStatus("ไม่พบเพลงที่ตรงกับคำค้นหา");
                     else { elCatalogLabel.textContent = `ผลการค้นหาจากแคชส่วนกลาง (${sharedHit.length})`; lastFullSearchQuery = searchQuery;
-                    renderSearchItems(sharedHit, check.ok); }
+                    renderSearchItems(sharedHit, check.ok, queryKey); }
                     return;
                 }
                 const showLocalFallback = () => {
@@ -6535,7 +6566,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                         elCatalogLabel.textContent = `ผลการค้นหาจากประวัติ/คลังเพลง (${fallback.length})`;
                         elCacheBadge.hidden = true;
                         lastFullSearchQuery = searchQuery
-                    renderSearchItems(fallback, check.ok);
+                    renderSearchItems(fallback, check.ok, queryKey);
                         return true;
                     }
                     return false;
@@ -6552,7 +6583,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                     if (forceRefresh && Array.isArray(items) && items.length === 0 && previousItems.length > 0) {
                         currentSearchItems = previousItems;
                         elCatalogLabel.textContent = `แสดงรายการเดิม (${previousItems.length})`;
-                        renderSearchItems(previousItems, check.ok);
+                        renderSearchItems(previousItems, check.ok, queryKey);
                         showKbToast("ไม่พบเพลงใหม่เพิ่มเติม — แสดงรายการเดิม");
                         return;
                     }
@@ -6561,7 +6592,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                             ? "ค้นหาใหม่บน YouTube ไม่สำเร็จ — โควตาค้นหาวันนี้เต็มแล้ว"
                             : (items === null ? "ค้นหาใหม่บน YouTube ไม่สำเร็จ — เชื่อมต่อไม่ได้ กรุณาลองอีกครั้ง" : "ไม่พบเพลงใหม่ที่ตรงกับคำค้นหา"));
                     } else if (!showLocalFallback()) {
-                        showStatus(items === null && state.apiQuotaExhausted ? "โควตาค้นหา YouTube วันนี้เต็มแล้ว" : (items === null ? "ค้นหาเพลงไม่สำเร็จ ลองอีกครั้ง" : "ไม่พบเพลงที่ตรงกับคำค้นหา"));
+                        showStatus(items === null && state.apiQuotaExhausted ? "โควตาค้นหา YouTube วันนี้เต็มแล้ว" : (items === null ? "ค้นหาเพลงไม่สำเร็จ ลองอีกครั้ง" : "ไม่พบเพลงที่ตรงกับคำค้นหานี้"));
                     }
                     return;
                 }
@@ -6570,7 +6601,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                 if (!isCurrent()) return;
                 elCatalogLabel.textContent = `ผลการค้นหาใหม่จาก YouTube (${items.length})`;
                 lastFullSearchQuery = searchQuery;
-                renderSearchItems(items, check.ok);
+                renderSearchItems(items, check.ok, queryKey);
             } catch (err) {
                 if (!isCurrent()) return;
                 console.error("TermQ YouTube search failed:", err);
@@ -6584,7 +6615,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                         elCatalogLabel.textContent = `ผลการค้นหาจากประวัติ/คลังเพลง (${fallback.length})`;
                         elCacheBadge.hidden = true;
                         lastFullSearchQuery = fallbackQuery;
-                        renderSearchItems(fallback, check.ok);
+                        renderSearchItems(fallback, check.ok, queryKey);
                     } else {
                         showStatus(err?.message === "ค้นหาช้าเกินไป ลองกดค้นหาอีกครั้ง" ? err.message : (err?.message || "ค้นหาไม่สำเร็จ"));
                     }
@@ -6678,8 +6709,9 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
             return String(count);
         }
 
-        function renderSearchItems(items, canAdd) {
+        function renderSearchItems(items, canAdd, queryKey = "") {
             currentSearchItems = items || [];
+            if (queryKey) lastRenderedSearchQueryKey = queryKey;
             selectedSearchIndex = -1;
             searchKeyboardNavActive = false;
             elSearchResults.innerHTML = "";
