@@ -3669,3 +3669,7 @@ button.status-pill:active { transform: scale(0.97); }
 .queue-chevron {
     transition: transform 240ms var(--ease-smooth);
 }
+
+:root:not(.is-ipad):not(.is-android):not(.is-smart-tv) .search-popover:not(.is-open):not([hidden]) {
+    pointer-events: none !important;
+}
