@@ -1,11 +1,6 @@
 // TermQ v70 Visual Engine — iPad 1:1 Aspect Ratio Fix + Dynamic Artwork-Tinted FX in Light Mode + PC Cursor Parallax + 5 New FX (Stars, Bokeh, Petals, Snow, Caustics; No Bubbles)
 (function () {
     const isSmartTvDevice = /SMART-TV|SmartTV|Tizen|Web0S|WebOS|BRAVIA|HbbTV|NetCast|Viera|GoogleTV|Android TV/i.test(navigator.userAgent || "");
-    let lastUserScrollAt = 0;
-    const markVisualScroll = () => { lastUserScrollAt = performance.now(); };
-    window.addEventListener("scroll", markVisualScroll, { passive: true });
-    const visualScrollShell = document.getElementById("app-scroll-shell");
-    visualScrollShell?.addEventListener("scroll", markVisualScroll, { passive: true });
     const artworkPaletteCache = new Map();
     let artworkPaletteRequestId = 0;
     const liquidCanvasWidth = 160;
@@ -169,10 +164,6 @@
     function liquidBlobAnimationFrame(now) {
         liquidBlobFrame = 0;
         if (document.hidden || document.documentElement.dataset.perf !== "normal") return;
-        if (performance.now() - lastUserScrollAt < 120) {
-            liquidBlobFrame = requestAnimationFrame(liquidBlobAnimationFrame);
-            return;
-        }
         const minFrameInterval = isLiquidBlobIpad ? 1000 / 20 : 1000 / 50;
         if (liquidBlobLastRender && now - liquidBlobLastRender < minFrameInterval) {
             liquidBlobFrame = requestAnimationFrame(liquidBlobAnimationFrame);
@@ -518,15 +509,7 @@
                 root.style.setProperty("--ambient-tint-b", colors[1]);
                 root.style.setProperty("--ambient-tint-c", colors[2]);
             };
-            const schedulePalette = () => {
-                if (requestId !== artworkPaletteRequestId || String(getCurrentVideoId() || "") !== videoId) return;
-                if (performance.now() - lastUserScrollAt < 120) {
-                    window.setTimeout(schedulePalette, 120);
-                    return;
-                }
-                requestAnimationFrame(applyPalette);
-            };
-            schedulePalette();
+            requestAnimationFrame(applyPalette);
         });
     }
 
@@ -656,10 +639,6 @@
         const draw = (time) => {
             if (!ambientCanvasMode || document.hidden || isFullscreenActive() || state.perfMode !== "normal" || !state.nowPlaying || !state.nowPlaying.isPlaying) {
                 ambientCanvasFrame = 0;
-                return;
-            }
-            if (performance.now() - lastUserScrollAt < 120) {
-                ambientCanvasFrame = requestAnimationFrame(draw);
                 return;
             }
             if (isIpadDevice && ambientCanvasLastTime && time - ambientCanvasLastTime < 32) {
