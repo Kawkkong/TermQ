@@ -5871,7 +5871,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                 }
                 ensureLyricsTrack(null);
                 currentLoadedInstanceId = null;
-                if (ytPlayer && typeof ytPlayer.destroy === "function") { ytPlayer.destroy(); ytPlayer = null; ytPlayerReady = false; }
+                if (ytPlayer && typeof ytPlayer.destroy === "function") { androidAudioPipelineUnmuted = false; ytPlayer.destroy(); ytPlayer = null; ytPlayerReady = false; }
                 updatePulseState(); elNowPlaying.innerHTML = `
           ${playerHeadingMarkup()}
           <div class="player-stage-wrap" id="player-stage-wrap">
