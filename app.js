@@ -6093,11 +6093,39 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
             }
         });
         const chatPanel = document.getElementById("chat-panel");
+        const chatBody = document.getElementById("chat-body");
         const chatCollapseToggle = document.getElementById("chat-collapse-toggle");
         chatCollapseToggle?.addEventListener("click", () => {
             if (!chatPanel) return;
             const collapsed = chatPanel.classList.toggle("is-collapsed");
             chatCollapseToggle.setAttribute("aria-expanded", String(!collapsed));
+            if (collapsed) return;
+
+            unreadChatCount = 0;
+            updateChatUnreadIndicator();
+            const scrollChatToLatest = () => {
+                if (!elChatMessages) return;
+                elChatMessages.scrollTop = elChatMessages.scrollHeight;
+            };
+            scrollChatToLatest();
+            requestAnimationFrame(scrollChatToLatest);
+
+            if (chatBody) {
+                const onChatExpandEnd = (event) => {
+                    if (event.target !== chatBody || event.propertyName !== "grid-template-rows") return;
+                    chatBody.removeEventListener("transitionend", onChatExpandEnd);
+                    clearTimeout(chatBody._expandScrollFallback);
+                    scrollChatToLatest();
+                    requestAnimationFrame(scrollChatToLatest);
+                };
+                chatBody.addEventListener("transitionend", onChatExpandEnd);
+                clearTimeout(chatBody._expandScrollFallback);
+                chatBody._expandScrollFallback = setTimeout(() => {
+                    chatBody.removeEventListener("transitionend", onChatExpandEnd);
+                    scrollChatToLatest();
+                    requestAnimationFrame(scrollChatToLatest);
+                }, 520);
+            }
         });
 
         let hasRenderedQueueOnce = false;
