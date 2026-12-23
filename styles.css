@@ -3239,13 +3239,13 @@ button.status-pill:active { transform: scale(0.97); }
 #members-modal .member-avatar{width:52px;height:52px;flex:0 0 52px;font-size:20px;border:1.5px solid var(--glass-edge)}
 #members-modal .member-row{gap:14px;padding:12px 4px}
 #members-modal .member-name{font-size:15px;font-weight:600}
-.queue-collapse-toggle{display:inline-flex;align-items:center;gap:7px;flex:1 1 auto;min-height:36px;padding:4px 0;-webkit-appearance:none;appearance:none;touch-action:manipulation;-webkit-tap-highlight-color:transparent;border:0;background:transparent;color:var(--ink);cursor:pointer;text-align:left}
-.queue-body{display:block;overflow:hidden;opacity:1;height:auto;visibility:visible;transition:height 280ms var(--ease-smooth),opacity 240ms ease;will-change:height,opacity}
-:root[data-perf="battery"] .queue-body,:root.is-smart-tv .queue-body{transition:none!important}
+.queue-collapse-toggle,.chat-collapse-toggle{display:inline-flex;align-items:center;gap:7px;flex:1 1 auto;min-height:36px;padding:4px 0;-webkit-appearance:none;appearance:none;touch-action:manipulation;-webkit-tap-highlight-color:transparent;border:0;background:transparent;color:var(--ink);cursor:pointer;text-align:left}
+.queue-body,.chat-body{display:block;overflow:hidden;opacity:1;height:auto;visibility:visible;transition:height 280ms var(--ease-smooth),opacity 240ms ease;will-change:height,opacity}
+:root[data-perf="battery"] .queue-body,:root.is-smart-tv .queue-body,:root[data-perf="battery"] .chat-body,:root.is-smart-tv .chat-body{transition:none!important}
 .queue-body-inner{min-height:0;padding-top:12px;overflow:visible}
-.queue-panel.is-collapsed .queue-body{height:0!important;opacity:0!important;margin:0!important;padding:0!important;visibility:visible;pointer-events:none}
-.queue-panel.is-collapsed .section-header-row{margin-bottom:0!important}
-.queue-panel.is-collapsed .queue-chevron{transform:rotate(-90deg)}
+.queue-panel.is-collapsed .queue-body,.chat-panel.is-collapsed .chat-body{height:0!important;opacity:0!important;margin:0!important;padding:0!important;visibility:visible;pointer-events:none}
+.queue-panel.is-collapsed .section-header-row,.chat-panel.is-collapsed .section-header-row{margin-bottom:0!important}
+.queue-panel.is-collapsed .queue-chevron,.chat-panel.is-collapsed .chat-chevron{transform:rotate(-90deg)}
 
 /* Stable 46px search geometry; collapse only via compositor transforms. */
 .yt-search-area{position:relative;width:100%;max-width:720px;margin-left:auto}
