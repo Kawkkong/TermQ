@@ -336,22 +336,22 @@
             img.onload = () => {
                 try {
                     const canvas = document.createElement("canvas");
-                    canvas.width = 24;
-                    canvas.height = 24;
+                    canvas.width = 48;
+                    canvas.height = 48;
                     const ctx = canvas.getContext("2d", { willReadFrequently: true });
                     if (!ctx) throw new Error("Canvas unavailable");
 
                     const cropY = Math.round(img.naturalHeight * 0.13);
                     const cropH = Math.max(1, img.naturalHeight - cropY * 2);
-                    ctx.drawImage(img, 0, cropY, img.naturalWidth, cropH, 0, 0, 24, 24);
-                    const pixels = ctx.getImageData(0, 0, 24, 24).data;
+                    ctx.drawImage(img, 0, cropY, img.naturalWidth, cropH, 0, 0, 48, 48);
+                    const pixels = ctx.getImageData(0, 0, 48, 48).data;
                     const buckets = new Map();
                     const luminances = [];
                     let sampleCount = 0;
                     let lowSaturationCount = 0;
                     let saturationTotal = 0;
 
-                    for (let i = 0; i < pixels.length; i += 8) {
+                    for (let i = 0; i < pixels.length; i += 4) {
                         const r = pixels[i], g = pixels[i + 1], b = pixels[i + 2], a = pixels[i + 3];
                         if (a < 180) continue;
                         sampleCount++;
