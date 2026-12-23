@@ -5895,9 +5895,14 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                         if (skipBtn) skipBtn.addEventListener("click", () => toggleSkipVote(track));
                     }
                 }
-                ensureLyricsTrack(track);
+                requestAnimationFrame(() => {
+                    if (String(state.nowPlaying?.videoId || "") !== String(track.videoId || "")) return;
+                    updatePulseState();
+                    setTimeout(() => {
+                        if (String(state.nowPlaying?.videoId || "") === String(track.videoId || "")) ensureLyricsTrack(track);
+                    }, 24);
+                });
                 bindManualSyncInteractions();
-                updatePulseState();
                 updateSkipVoteButtonUI();
                 syncYouTubePlayer(false);
                 return;
@@ -5969,8 +5974,14 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
             const lyricsToggle = document.getElementById("lyrics-toggle");
             lyricsToggle?.addEventListener("click", () => setLyricsOpen(!lyricsOpen, state.nowPlaying));
             bindManualSyncInteractions();
-            ensureLyricsTrack(track);
-            setLyricsOpen(lyricsOpen, track);
+            requestAnimationFrame(() => {
+                if (String(state.nowPlaying?.videoId || "") !== String(track.videoId || "")) return;
+                setTimeout(() => {
+                    if (String(state.nowPlaying?.videoId || "") !== String(track.videoId || "")) return;
+                    ensureLyricsTrack(track);
+                    setLyricsOpen(lyricsOpen, track);
+                }, 24);
+            });
             updateFullscreenButton();
 
             const elVolMute = document.getElementById("volume-mute-btn");
@@ -6096,41 +6107,66 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
         const chatBody = document.getElementById("chat-body");
         const chatCollapseToggle = document.getElementById("chat-collapse-toggle");
         chatCollapseToggle?.addEventListener("click", () => {
-            if (!chatPanel) return;
-            const collapsed = chatPanel.classList.toggle("is-collapsed");
+            if (!chatPanel || !chatBody) return;
+            const collapsed = !chatPanel.classList.contains("is-collapsed");
             chatCollapseToggle.setAttribute("aria-expanded", String(!collapsed));
-            if (collapsed) return;
-
+            clearTimeout(chatBody._heightFallbackTimer);
+            if (state.perfMode === "battery" || isSmartTv) {
+                chatPanel.classList.toggle("is-collapsed", collapsed);
+                chatBody.style.height = collapsed ? "0px" : "auto";
+                if (!collapsed) {
+                    unreadChatCount = 0;
+                    updateChatUnreadIndicator();
+                    if (elChatMessages) elChatMessages.scrollTop = elChatMessages.scrollHeight;
+                }
+                return;
+            }
+            if (collapsed) {
+                chatBody.style.height = chatBody.scrollHeight + "px";
+                void chatBody.offsetHeight;
+                chatPanel.classList.add("is-collapsed");
+                chatBody.style.height = "0px";
+                return;
+            }
+            chatPanel.classList.remove("is-collapsed");
+            chatBody.style.height = "0px";
+            void chatBody.offsetHeight;
+            chatBody.style.height = chatBody.scrollHeight + "px";
             unreadChatCount = 0;
             updateChatUnreadIndicator();
             const scrollChatToLatest = () => {
-                if (!elChatMessages) return;
-                elChatMessages.scrollTop = elChatMessages.scrollHeight;
+                if (elChatMessages) elChatMessages.scrollTop = elChatMessages.scrollHeight;
             };
             scrollChatToLatest();
             requestAnimationFrame(scrollChatToLatest);
-
-            if (chatBody) {
-                const onChatExpandEnd = (event) => {
-                    if (event.target !== chatBody || event.propertyName !== "grid-template-rows") return;
-                    chatBody.removeEventListener("transitionend", onChatExpandEnd);
-                    clearTimeout(chatBody._expandScrollFallback);
-                    scrollChatToLatest();
-                    requestAnimationFrame(scrollChatToLatest);
-                };
-                chatBody.addEventListener("transitionend", onChatExpandEnd);
-                clearTimeout(chatBody._expandScrollFallback);
-                chatBody._expandScrollFallback = setTimeout(() => {
-                    chatBody.removeEventListener("transitionend", onChatExpandEnd);
-                    scrollChatToLatest();
-                    requestAnimationFrame(scrollChatToLatest);
-                }, 520);
-            }
+            const finishChatExpand = () => {
+                if (chatPanel.classList.contains("is-collapsed")) return;
+                chatBody.style.height = "auto";
+                scrollChatToLatest();
+            };
+            const onChatHeightEnd = (event) => {
+                if (event.target !== chatBody || event.propertyName !== "height") return;
+                chatBody.removeEventListener("transitionend", onChatHeightEnd);
+                clearTimeout(chatBody._heightFallbackTimer);
+                finishChatExpand();
+            };
+            chatBody.addEventListener("transitionend", onChatHeightEnd);
+            chatBody._heightFallbackTimer = setTimeout(() => {
+                chatBody.removeEventListener("transitionend", onChatHeightEnd);
+                finishChatExpand();
+            }, 320);
         });
 
         let hasRenderedQueueOnce = false;
+        let queueBadgeRefreshRaf = 0;
         function renderQueue() {
-            if(queueCountBadge){queueCountBadge.textContent=String(state.queue.length);queueCountBadge.hidden=state.queue.length===0;}
+            if (queueCountBadge && !queueBadgeRefreshRaf) {
+                queueBadgeRefreshRaf = requestAnimationFrame(() => {
+                    queueBadgeRefreshRaf = 0;
+                    queueCountBadge.textContent = String(state.queue.length);
+                    queueCountBadge.hidden = state.queue.length === 0;
+                });
+            }
             const previousQueueKeys = new Set(
                 Array.from(elQueueList.querySelectorAll(".queue-item[data-track-key]"))
                     .map((node) => node.dataset.trackKey)
@@ -6553,7 +6589,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
         elSearchInput.addEventListener("blur",cancelSearchPreview);
         const elSearchSticky=document.getElementById("search-sticky"),elSearchCollapseBtn=document.getElementById("search-collapse-btn"),elAppScrollShell=document.getElementById("app-scroll-shell");
         let searchScrollRaf=0;
-        let searchCollapsedState=false;const updateSearchCollapse=()=>{searchScrollRaf=0;const top=Math.max(window.scrollY||0,elAppScrollShell?.scrollTop||0);if(top<70){searchCollapsedState=false;elSearchSticky.classList.remove("is-collapsed","is-expanded-manual");return;}if(top>140)searchCollapsedState=true;if(searchCollapsedState&&elSearchPopover.hidden&&!elSearchSticky.classList.contains("is-expanded-manual"))elSearchSticky.classList.add("is-collapsed");else if(!searchCollapsedState)elSearchSticky.classList.remove("is-collapsed");};
+        let searchCollapsedState=false;const updateSearchCollapse=()=>{searchScrollRaf=0;const root=document.documentElement;const desktopFixedSearch=window.matchMedia("(min-width: 960px) and (hover: hover) and (pointer: fine)").matches&&!root.classList.contains("is-ipad")&&!root.classList.contains("is-android")&&!root.classList.contains("is-smart-tv");if(desktopFixedSearch){searchCollapsedState=false;elSearchSticky.classList.remove("is-collapsed","is-expanded-manual");return;}const top=Math.max(window.scrollY||0,elAppScrollShell?.scrollTop||0);if(top<70){searchCollapsedState=false;elSearchSticky.classList.remove("is-collapsed","is-expanded-manual");return;}if(top>140)searchCollapsedState=true;if(searchCollapsedState&&elSearchPopover.hidden&&!elSearchSticky.classList.contains("is-expanded-manual"))elSearchSticky.classList.add("is-collapsed");else if(!searchCollapsedState)elSearchSticky.classList.remove("is-collapsed");};
         const queueSearchCollapseUpdate=()=>{if(!searchScrollRaf)searchScrollRaf=requestAnimationFrame(updateSearchCollapse);};
         window.addEventListener("scroll",queueSearchCollapseUpdate,{passive:true});elAppScrollShell?.addEventListener("scroll",queueSearchCollapseUpdate,{passive:true});
         elSearchCollapseBtn?.addEventListener("click",()=>{elSearchSticky.classList.add("is-expanded-manual");elSearchSticky.classList.remove("is-collapsed");if(isAndroidDevice)setTimeout(()=>elSearchInput.focus({preventScroll:true}),180);else elSearchInput.focus({preventScroll:true});});
