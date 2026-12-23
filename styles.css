@@ -3220,11 +3220,10 @@ button.status-pill:active { transform: scale(0.97); }
 #members-modal .member-row{gap:14px;padding:12px 4px}
 #members-modal .member-name{font-size:15px;font-weight:600}
 .queue-collapse-toggle{display:inline-flex;align-items:center;gap:7px;flex:1 1 auto;min-height:36px;padding:4px 0;-webkit-appearance:none;appearance:none;touch-action:manipulation;-webkit-tap-highlight-color:transparent;border:0;background:transparent;color:var(--ink);cursor:pointer;text-align:left}
-.queue-body{display:block;max-height:2000px;opacity:1;overflow:hidden;visibility:visible;transition:max-height 320ms var(--ease-smooth),opacity 240ms ease}
-:root[data-perf="battery"] .queue-body{transition-duration:0ms}
-.queue-body-inner{min-height:0;overflow:visible}
-.queue-panel.is-collapsed{gap:0!important}
-.queue-panel.is-collapsed .queue-body{max-height:0!important;opacity:0!important;margin:0!important;padding:0!important;visibility:hidden;pointer-events:none}
+.queue-body{display:block;overflow:hidden;opacity:1;height:auto;visibility:visible;transition:height 280ms var(--ease-smooth),opacity 240ms ease;will-change:height,opacity}
+:root[data-perf="battery"] .queue-body,:root.is-smart-tv .queue-body{transition:none!important}
+.queue-body-inner{min-height:0;padding-top:12px;overflow:visible}
+.queue-panel.is-collapsed .queue-body{height:0!important;opacity:0!important;margin:0!important;padding:0!important;visibility:visible;pointer-events:none}
 .queue-panel.is-collapsed .section-header-row{margin-bottom:0!important}
 .queue-panel.is-collapsed .queue-chevron{transform:rotate(-90deg)}
 
