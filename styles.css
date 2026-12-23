@@ -3776,3 +3776,74 @@ button.status-pill:active { transform: scale(0.97); }
 :root.is-android .volume-pct {
     transition: none !important;
 }
+
+
+/* Desktop keyboard navigation and the shortcut reference modal. */
+@media (hover: hover) and (pointer: fine) {
+    :where(button, input, select, textarea, a, [tabindex]):focus-visible {
+        outline: 2px solid var(--pink);
+        outline-offset: 2px;
+    }
+}
+
+#kb-help-modal .modal-sheet {
+    width: min(760px, calc(100vw - 32px));
+    max-height: min(84dvh, 720px);
+    overflow-y: auto;
+    background-color: var(--glass-bg-strong);
+    -webkit-backdrop-filter: var(--tq-blur);
+    backdrop-filter: var(--tq-blur);
+}
+
+.kb-help-trigger {
+    border: 0;
+    padding: 0;
+    background: transparent;
+    color: var(--muted);
+    font: inherit;
+    cursor: pointer;
+}
+.kb-help-trigger:hover { color: var(--pink); }
+
+.kb-help-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+}
+.kb-help-group {
+    min-width: 0;
+    padding: 12px;
+    border: 1px solid var(--glass-edge);
+    border-radius: 14px;
+    background-color: var(--glass-bg-soft);
+}
+.kb-help-group h4 {
+    margin: 0 0 9px;
+    color: var(--ink);
+    font-size: 13px;
+    font-weight: 700;
+}
+.kb-help-row {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-height: 27px;
+    color: var(--muted);
+    font-size: 11.5px;
+    line-height: 1.4;
+}
+.kb-help-row .kbd {
+    flex: 0 0 auto;
+    min-width: 34px;
+    color: var(--ink);
+}
+.autodj-pool-item.kb-selected {
+    border-color: var(--pink);
+    background-color: var(--surface-tint);
+    box-shadow: 0 0 0 2px rgba(240, 84, 138, 0.22);
+}
+
+@media (max-width: 620px) {
+    .kb-help-grid { grid-template-columns: minmax(0, 1fr); }
+    #kb-help-modal .modal-sheet { padding: 16px; }
+}
