@@ -5565,6 +5565,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
         const elAutoDjPoolSummary = document.getElementById("autodj-pool-summary");
         const elAutoDjPoolSearch = document.getElementById("autodj-pool-search");
         let autoDjPoolItems = [];
+        let autoDjPoolKeyboardIndex = -1;
 
         const elAutoDjPoolQuota = document.getElementById("autodj-pool-quota");
         const elAutoDjPlaylistForm = document.getElementById("autodj-playlist-form");
@@ -5677,6 +5678,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
             const visible = autoDjPoolItems.filter(item => !query || scoreLocalMusicMatch(item, query, historyMap) > 0)
                 .sort((a,b) => query ? scoreLocalMusicMatch(b,query,historyMap)-scoreLocalMusicMatch(a,query,historyMap) : 0);
             elAutoDjPoolList.replaceChildren();
+            autoDjPoolKeyboardIndex = -1;
             if (elAutoDjPoolCount) elAutoDjPoolCount.textContent = `${autoDjPoolItems.length.toLocaleString("th-TH")} เพลงในคลัง`;
             if (elAutoDjPoolSummary) elAutoDjPoolSummary.hidden = true;
             if (!visible.length) {
@@ -6809,33 +6811,94 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
         // =========================================================
         // Global Keyboard-Only Controller (Works with Thai/EN layout)
         // =========================================================
+        // Keyboard-only pool navigation, including when the search input owns focus.
+        function setAutoDjPoolKeyboardSelection(nextIndex) {
+            const rows = Array.from(elAutoDjPoolList?.querySelectorAll(".autodj-pool-item") || [])
+                .filter(row => row.getClientRects().length > 0);
+            if (!rows.length) { autoDjPoolKeyboardIndex = -1; return; }
+            autoDjPoolKeyboardIndex = Math.max(0, Math.min(rows.length - 1, nextIndex));
+            rows.forEach((row, index) => row.classList.toggle("kb-selected", index === autoDjPoolKeyboardIndex));
+            rows[autoDjPoolKeyboardIndex]?.scrollIntoView({ block: "nearest" });
+        }
+
+        const kbHelpModal = document.getElementById("kb-help-modal");
+        const kbHelpOpenButton = document.getElementById("kb-help-open");
+        const kbHelpCloseButton = document.getElementById("kb-help-close");
+        function openKbHelpModal() {
+            if (!kbHelpModal) return;
+            kbHelpModal.classList.add("open");
+            requestAnimationFrame(() => kbHelpCloseButton?.focus());
+        }
+        function closeKbHelpModal() {
+            if (!kbHelpModal) return;
+            kbHelpModal.classList.remove("open");
+            kbHelpOpenButton?.focus({ preventScroll: true });
+        }
+        kbHelpOpenButton?.addEventListener("click", openKbHelpModal);
+        kbHelpCloseButton?.addEventListener("click", closeKbHelpModal);
+        kbHelpModal?.addEventListener("click", event => {
+            if (event.target === kbHelpModal) closeKbHelpModal();
+        });
+
         document.addEventListener("keydown", (e) => {
-            if (elAutoDjPoolModal && !elAutoDjPoolModal.hidden) return;
-            audioUnlocked = true;
             if (e.ctrlKey || e.metaKey || e.altKey) return;
-
             const activeEl = document.activeElement;
-            const isTyping = Boolean(
-                activeEl && (
-                    activeEl.tagName === "INPUT" ||
-                    activeEl.tagName === "TEXTAREA" ||
-                    activeEl.tagName === "SELECT" ||
-                    activeEl.isContentEditable
-                )
-            );
+            const isTyping = Boolean(activeEl && (
+                activeEl.tagName === "INPUT" ||
+                activeEl.tagName === "TEXTAREA" ||
+                activeEl.tagName === "SELECT" ||
+                activeEl.isContentEditable
+            ));
+            const poolOpen = Boolean(elAutoDjPoolModal && !elAutoDjPoolModal.hidden);
+            const helpOpen = Boolean(kbHelpModal?.classList.contains("open"));
 
-            // Escape: ออกจากเต็มจอ / ปิด Lightbox / Modal / ช่องค้นหา / ออกจากช่องพิมพ์
-            if (e.key === "Escape") {
-                const psStage = document.getElementById("player-stage");
-                if (psStage && psStage.classList.contains("is-pseudo-fullscreen")) {
+            if (poolOpen) {
+                if (e.key === "Escape" || e.code === "KeyA") {
                     e.preventDefault();
-                    psStage.classList.remove("is-pseudo-fullscreen");
+                    closeAutoDjPoolModal();
                     return;
                 }
-                if (!elLightbox.hidden) {
+                if (e.key === "ArrowDown" || e.key === "ArrowUp") {
                     e.preventDefault();
-                    elLightbox.hidden = true;
-                    elLightboxImg.src = "";
+                    const rows = Array.from(elAutoDjPoolList?.querySelectorAll(".autodj-pool-item") || [])
+                        .filter(row => row.getClientRects().length > 0);
+                    if (rows.length) {
+                        const next = autoDjPoolKeyboardIndex < 0
+                            ? (e.key === "ArrowDown" ? 0 : rows.length - 1)
+                            : autoDjPoolKeyboardIndex + (e.key === "ArrowDown" ? 1 : -1);
+                        setAutoDjPoolKeyboardSelection((next + rows.length) % rows.length);
+                    }
+                    return;
+                }
+                if (e.key === "Enter" && autoDjPoolKeyboardIndex >= 0) {
+                    const row = elAutoDjPoolList?.querySelectorAll(".autodj-pool-item")[autoDjPoolKeyboardIndex];
+                    const addButton = row?.querySelector(".autodj-pool-add");
+                    if (addButton && !addButton.disabled) {
+                        e.preventDefault();
+                        addButton.click();
+                    }
+                    return;
+                }
+                return;
+            }
+
+            if (e.key === "Escape") {
+                const psStage = document.getElementById("player-stage");
+                const roomModal = document.getElementById("room-modal");
+                const membersModal = document.getElementById("members-modal");
+                if (helpOpen) {
+                    e.preventDefault();
+                    closeKbHelpModal();
+                    return;
+                }
+                if (roomModal?.classList.contains("open")) {
+                    e.preventDefault();
+                    roomModal.classList.remove("open");
+                    return;
+                }
+                if (membersModal?.classList.contains("open")) {
+                    e.preventDefault();
+                    membersModal.classList.remove("open");
                     return;
                 }
                 if (elModal.classList.contains("open")) {
@@ -6850,9 +6913,22 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                     }
                     return;
                 }
+                if (!elLightbox.hidden) {
+                    e.preventDefault();
+                    elLightbox.hidden = true;
+                    elLightboxImg.src = "";
+                    return;
+                }
                 if (!elSearchPopover.hidden) {
                     e.preventDefault();
                     closeSearchPopoverAndReset();
+                    return;
+                }
+                if (psStage?.classList.contains("is-pseudo-fullscreen")) {
+                    e.preventDefault();
+                    psStage.classList.remove("is-pseudo-fullscreen");
+                    updateFullscreenButton();
+                    return;
                 }
                 if (isTyping) {
                     e.preventDefault();
@@ -6862,39 +6938,25 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                 return;
             }
 
-            // ถ้ามี Modal หรือ Lightbox เปิดอยู่ ให้หยุดคีย์ลัดหน้าหลัก
-            if (!elLightbox.hidden || elModal.classList.contains("open") || elNameModal.classList.contains("open")) {
+            if (!elLightbox.hidden) return;
+            if (helpOpen) {
+                if (e.code === "KeyH" || (e.key === "?" && e.code === "Slash")) {
+                    e.preventDefault();
+                    closeKbHelpModal();
+                }
+                return;
+            }
+            if (document.querySelector(".modal-backdrop.open")) {
+                if (e.code === "KeyG" && document.getElementById("room-modal")?.classList.contains("open")) {
+                    document.getElementById("room-modal").classList.remove("open");
+                } else if (e.code === "KeyU" && document.getElementById("members-modal")?.classList.contains("open")) {
+                    document.getElementById("members-modal").classList.remove("open");
+                }
                 return;
             }
 
-            // ถ้ากำลังพิมพ์อยู่ในช่อง input อื่น ๆ (เช่น แชท) ไม่ให้ทริกเกอร์คีย์ลัดหน้าหลัก
             if (isTyping) return;
 
-            // เมื่อผลค้นหายังเปิดค้างอยู่ ให้ ↑↓ / Enter เลือกเพลงต่อได้ทันที
-            if (!elSearchPopover.hidden && currentSearchItems.length > 0) {
-                if (e.key === "ArrowDown") {
-                    e.preventDefault();
-                    selectedSearchIndex = (selectedSearchIndex + 1) % currentSearchItems.length;
-                    updateSearchHighlight();
-                    return;
-                }
-                if (e.key === "ArrowUp") {
-                    e.preventDefault();
-                    selectedSearchIndex = selectedSearchIndex <= 0 ? currentSearchItems.length - 1 : selectedSearchIndex - 1;
-                    updateSearchHighlight();
-                    return;
-                }
-                if (e.key === "Enter" && selectedSearchIndex >= 0) {
-                    e.preventDefault();
-                    selectAndEnqueueSearchItem(
-                        currentSearchItems[selectedSearchIndex],
-                        elSearchResults.querySelectorAll(".search-row")[selectedSearchIndex]?.querySelector("button")
-                    );
-                    return;
-                }
-            }
-
-            // / (รองรับทั้งแป้นไทย/อังกฤษ) = เข้าช่องค้นหาเพลง
             if (e.key === "/" || e.code === "Slash" || e.code === "NumpadDivide") {
                 e.preventDefault();
                 if (!state.currentUser) { openNameModal(false); return; }
@@ -6904,25 +6966,136 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                 return;
             }
 
-            // 1 (รองรับทั้งแป้นไทย/อังกฤษ/Numpad) = เข้าพิมพ์ช่องแชท
-            if (e.key === "1" || e.code === "Digit1" || e.code === "Numpad1") {
+            if (e.code === "Digit1" || e.code === "Numpad1") {
                 e.preventDefault();
                 if (!state.currentUser) { openNameModal(false); return; }
+                const panel = document.getElementById("chat-panel");
+                if (panel?.classList.contains("is-collapsed")) chatCollapseToggle?.click();
                 closeSearchPopoverAndReset();
-                elChatTextInput.scrollIntoView({ behavior: "smooth", block: "center" });
-                elChatTextInput.focus();
+                requestAnimationFrame(() => {
+                    elChatTextInput?.scrollIntoView({ behavior: "smooth", block: "center" });
+                    elChatTextInput?.focus();
+                });
                 showKbToast("💬 เข้าช่องแชทแล้ว (กด Esc เพื่อออก)");
                 return;
             }
 
-            // ← = ซิงก์เสียงทันที
+            if (e.code === "Digit2" || e.code === "Numpad2") {
+                e.preventDefault();
+                openCustomModal();
+                return;
+            }
+
+            if (e.code === "KeyA") {
+                e.preventDefault();
+                autoDjPoolKeyboardIndex = -1;
+                openAutoDjPoolModal();
+                requestAnimationFrame(() => elAutoDjPoolSearch?.focus());
+                return;
+            }
+
+            if (e.code === "KeyL") {
+                e.preventDefault();
+                setLyricsOpen(!lyricsOpen, state.nowPlaying);
+                showKbToast(lyricsOpen ? "🎤 เปิดเนื้อเพลงแล้ว" : "🎤 ปิดเนื้อเพลงแล้ว");
+                return;
+            }
+
+            if (e.code === "KeyQ") {
+                e.preventDefault();
+                queueCollapseToggle?.click();
+                showKbToast(queuePanel?.classList.contains("is-collapsed") ? "คิวเพลงถูกย่อแล้ว" : "แสดงคิวเพลงแล้ว");
+                return;
+            }
+
+            if (e.code === "KeyC") {
+                e.preventDefault();
+                chatCollapseToggle?.click();
+                showKbToast(chatPanel?.classList.contains("is-collapsed") ? "แชทถูกย่อแล้ว" : "แสดงแชทแล้ว");
+                return;
+            }
+
+            if (e.code === "KeyR") {
+                e.preventDefault();
+                if (chatPanel?.classList.contains("is-collapsed")) chatCollapseToggle?.click();
+                requestAnimationFrame(() => elChatVoiceBtn?.click());
+                return;
+            }
+
+            if (e.code === "KeyJ" || e.code === "KeyK") {
+                const track = state.nowPlaying;
+                if (!track || !(track.isAutoDj || isCurrentTrackController(track))) {
+                    showKbToast("เพลงนี้ไม่มีสิทธิ์เลื่อนเวลา");
+                    return;
+                }
+                e.preventDefault();
+                const current = ytPlayer && ytPlayerReady && typeof ytPlayer.getCurrentTime === "function"
+                    ? Number(ytPlayer.getCurrentTime()) || 0
+                    : getTargetPlaybackSec(track);
+                commitSharedSeek(Math.max(0, current + (e.code === "KeyJ" ? -10 : 10)));
+                return;
+            }
+
+            if (e.code === "KeyV") {
+                e.preventDefault();
+                const qualities = ["default", "hd1080", "hd720", "large", "medium"];
+                const select = document.getElementById("quality-select");
+                const current = select?.value || state.videoQuality || "default";
+                const next = qualities[(qualities.indexOf(current) + 1 + qualities.length) % qualities.length];
+                if (select) select.value = next;
+                applyVideoQuality(next);
+                const labels = { default: "Auto", hd1080: "1080p", hd720: "720p", large: "480p", medium: "360p" };
+                showKbToast("📺 คุณภาพวิดีโอ: " + labels[next]);
+                return;
+            }
+
+            if (e.code === "KeyG") {
+                e.preventDefault();
+                const modal = document.getElementById("room-modal");
+                if (modal?.classList.contains("open")) modal.classList.remove("open");
+                else document.getElementById("room-pill")?.click();
+                return;
+            }
+
+            if (e.code === "KeyU") {
+                e.preventDefault();
+                const modal = document.getElementById("members-modal");
+                if (modal?.classList.contains("open")) modal.classList.remove("open");
+                else document.getElementById("members-pill")?.click();
+                return;
+            }
+
+            if (e.code === "KeyN") {
+                e.preventDefault();
+                openNameModal(Boolean(state.currentUser));
+                return;
+            }
+
+            if (e.code === "KeyT") {
+                e.preventDefault();
+                document.getElementById("theme-toggle-btn")?.click();
+                showKbToast("สลับธีมแล้ว");
+                return;
+            }
+
+            if (e.code === "KeyB") {
+                e.preventDefault();
+                document.getElementById("perf-toggle-btn")?.click();
+                showKbToast("สลับโหมดประหยัดแบตแล้ว");
+                return;
+            }
+
+            if (e.code === "KeyH" || (e.key === "?" && e.code === "Slash")) {
+                e.preventDefault();
+                openKbHelpModal();
+                return;
+            }
+
             if (e.key === "ArrowLeft") {
                 e.preventDefault();
                 handleManualSync();
                 return;
             }
-
-            // → = ข้ามเพลง (เจ้าของเพลง หรือ Auto-DJ)
             if (e.key === "ArrowRight") {
                 e.preventDefault();
                 if (!state.nowPlaying) {
@@ -6932,8 +7105,6 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                 toggleSkipVote(state.nowPlaying);
                 return;
             }
-
-            // ↑ / ↓ (เมื่อไม่ได้เปิดผลค้นหา) = เลือกเปิดผลค้นหาถ้ามี หรือปรับเสียงไม่ได้ชนกับการเลื่อน
             if (e.key === "ArrowDown" && currentSearchItems.length > 0 && elSearchPopover.hidden) {
                 e.preventDefault();
                 setSearchPopoverVisible(true);
@@ -6941,45 +7112,37 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                 updateSearchHighlight();
                 return;
             }
-
-            // + / = เพิ่มเสียง 5%, - ลดเสียง 5%
             if (e.key === "+" || e.key === "=" || e.code === "Equal" || e.code === "NumpadAdd") {
                 e.preventDefault();
                 const nextVol = Math.min(100, (state.isMuted ? 0 : state.volume) + 5);
                 setDeviceVolume(nextVol, nextVol === 0);
-                showKbToast(`${getVolumeIcon(state.volume, state.isMuted)} เสียง ${state.isMuted ? 0 : state.volume}%`);
+                showKbToast(getVolumeIcon(state.volume, state.isMuted) + " เสียง " + (state.isMuted ? 0 : state.volume) + "%");
                 return;
             }
             if (e.key === "-" || e.code === "Minus" || e.code === "NumpadSubtract") {
                 e.preventDefault();
                 const nextVol = Math.max(0, (state.isMuted ? 0 : state.volume) - 5);
                 setDeviceVolume(nextVol, nextVol === 0);
-                showKbToast(`${getVolumeIcon(state.volume, state.isMuted)} เสียง ${state.isMuted ? 0 : state.volume}%`);
+                showKbToast(getVolumeIcon(state.volume, state.isMuted) + " เสียง " + (state.isMuted ? 0 : state.volume) + "%");
                 return;
             }
-
-            // M (รองรับทั้งแป้นไทย/อังกฤษ) = ปิด/เปิดเสียง
             if (e.code === "KeyM") {
                 e.preventDefault();
                 if (state.isMuted || state.volume === 0) {
                     const restore = state.volume > 0 ? state.volume : 70;
                     setDeviceVolume(restore, false);
-                    showKbToast(`🔊 เปิดเสียง (${restore}%)`);
+                    showKbToast("🔊 เปิดเสียง (" + restore + "%)");
                 } else {
                     setDeviceVolume(state.volume, true);
                     showKbToast("🔇 ปิดเสียงแล้ว");
                 }
                 return;
             }
-
-            // F (รองรับทั้งแป้นไทย/อังกฤษ) = เข้า/ออกจากโหมดเต็มจอ
             if (e.code === "KeyF") {
                 e.preventDefault();
                 togglePlayerFullscreen();
                 return;
             }
-
-            // Space = เล่น/หยุด (เฉพาะเจ้าของเพลง)
             if (e.code === "Space" && state.nowPlaying && isCurrentTrackOwner(state.nowPlaying) && ytPlayer && ytPlayerReady) {
                 e.preventDefault();
                 const pState = typeof ytPlayer.getPlayerState === "function" ? ytPlayer.getPlayerState() : -1;
