@@ -82,6 +82,43 @@
         return getLiquidCanvasColors().slice(0, 3).map(parseLiquidColor);
     }
 
+    function enforceParticleThemeContrast(rgb, isDarkTheme, mode, index = 0) {
+        const r = Math.max(0, Math.min(255, rgb[0])) / 255;
+        const g = Math.max(0, Math.min(255, rgb[1])) / 255;
+        const b = Math.max(0, Math.min(255, rgb[2])) / 255;
+        const max = Math.max(r, g, b), min = Math.min(r, g, b), delta = max - min;
+        let h = 0, s = 0, l = (max + min) / 2;
+        if (delta > 0) {
+            s = delta / (1 - Math.abs(2 * l - 1));
+            if (max === r) h = ((g - b) / delta) % 6;
+            else if (max === g) h = (b - r) / delta + 2;
+            else h = (r - g) / delta + 4;
+            h = (h * 60 + 360) % 360;
+        }
+        if (isDarkTheme) {
+            const whiteFx = mode === "snow" || mode === "stars";
+            l = Math.max(whiteFx ? 0.84 : 0.70, Math.min(whiteFx ? 0.96 : 0.90, l));
+            s = whiteFx ? Math.max(0.12, Math.min(0.62, s)) : Math.max(0.52, s);
+        } else {
+            let minL = 0.30, maxL = 0.48;
+            if (mode === "snow") { minL = 0.46; maxL = 0.58; }
+            else if (mode === "petals" || mode === "bokeh") { minL = 0.38; maxL = 0.52; }
+            l = Math.max(minL, Math.min(maxL, l));
+            s = Math.max(0.58, Math.min(0.90, s));
+            h = (h + (index % 2 === 0 ? 22 : -22) + 360) % 360;
+        }
+        const chroma = (1 - Math.abs(2 * l - 1)) * s, hp = h / 60;
+        const x = chroma * (1 - Math.abs((hp % 2) - 1)), m = l - chroma / 2;
+        let rr = 0, gg = 0, bb = 0;
+        if (hp < 1) { rr = chroma; gg = x; }
+        else if (hp < 2) { rr = x; gg = chroma; }
+        else if (hp < 3) { gg = chroma; bb = x; }
+        else if (hp < 4) { gg = x; bb = chroma; }
+        else if (hp < 5) { rr = x; bb = chroma; }
+        else { rr = chroma; bb = x; }
+        return [Math.round((rr + m) * 255), Math.round((gg + m) * 255), Math.round((bb + m) * 255)];
+    }
+
     function getDynamicFxColors(mode, isDarkTheme) {
         const art = getArtworkRgbList();
         const themeHints = {
@@ -98,34 +135,27 @@
         };
         const hints = themeHints[mode] || themeHints.stars;
         const alphaMap = {
-            fire: isDarkTheme ? [0.85, 0.80, 0.72] : [0.68, 0.62, 0.56],
-            leaves: isDarkTheme ? [0.78, 0.74, 0.70] : [0.68, 0.64, 0.60],
-            rain: isDarkTheme ? [0.62, 0.46, 0.52] : [0.54, 0.42, 0.46],
-            meadow: isDarkTheme ? [0.72, 0.84, 0.72] : [0.60, 0.66, 0.58],
-            stars: isDarkTheme ? [0.92, 0.85, 0.82] : [0.58, 0.52, 0.54],
-            bokeh: isDarkTheme ? [0.34, 0.32, 0.30] : [0.24, 0.22, 0.24],
-            petals: isDarkTheme ? [0.82, 0.78, 0.74] : [0.74, 0.70, 0.66],
-            snow: isDarkTheme ? [0.88, 0.78, 0.82] : [0.66, 0.60, 0.62],
-            caustics: isDarkTheme ? [0.26, 0.22, 0.24] : [0.22, 0.20, 0.18],
-            aurora: isDarkTheme ? [0.82, 0.78, 0.78] : [0.56, 0.50, 0.52]
+            fire: isDarkTheme ? [0.86, 0.80, 0.74] : [0.80, 0.74, 0.68],
+            leaves: isDarkTheme ? [0.82, 0.76, 0.72] : [0.80, 0.74, 0.70],
+            rain: isDarkTheme ? [0.68, 0.56, 0.60] : [0.66, 0.56, 0.60],
+            meadow: isDarkTheme ? [0.78, 0.86, 0.76] : [0.74, 0.78, 0.70],
+            stars: isDarkTheme ? [0.94, 0.88, 0.84] : [0.78, 0.72, 0.74],
+            bokeh: isDarkTheme ? [0.38, 0.34, 0.32] : [0.34, 0.32, 0.30],
+            petals: isDarkTheme ? [0.84, 0.80, 0.76] : [0.82, 0.76, 0.72],
+            snow: isDarkTheme ? [0.90, 0.82, 0.86] : [0.78, 0.72, 0.74],
+            caustics: isDarkTheme ? [0.30, 0.26, 0.28] : [0.30, 0.28, 0.26],
+            aurora: isDarkTheme ? [0.84, 0.80, 0.78] : [0.72, 0.66, 0.68]
         };
         const alphas = alphaMap[mode] || [0.75, 0.70, 0.65];
-
-        // In Light Mode, strongly follow artwork colors (only ~22% theme hint) so effects harmonize with album art
-        // In Dark Mode, blend artwork (~45%) with theme hint (~55%) for rich contrast
-        const hintRatio = isDarkTheme ? 0.55 : 0.22;
+        const hintRatio = isDarkTheme ? 0.50 : 0.42;
         const rgbColors = [0, 1, 2].map((i) => {
-            const base = art[i % art.length];
-            const blended = mixRgb(base, hints[i % hints.length], hintRatio);
-            return isDarkTheme ? blended : mixRgb(blended, [255, 255, 255], 0.12);
+            const blended = mixRgb(art[i % art.length], hints[i % hints.length], hintRatio);
+            return enforceParticleThemeContrast(blended, isDarkTheme, mode, i);
         });
-        return {
-            rgb: rgbColors,
-            css: rgbColors.map((c, i) => liquidColorCss(c, alphas[i]))
-        };
+        return { rgb: rgbColors, css: rgbColors.map((color, i) => liquidColorCss(color, alphas[i])) };
     }
 
-    function randomLiquidBlobTarget(index) {
+        function randomLiquidBlobTarget(index) {
         let tx = 0.5;
         let ty = 0.5;
         for (let attempt = 0; attempt < 15; attempt++) {
@@ -779,7 +809,7 @@
                     const tailY = m.y - m.vy * 0.14;
                     const mg = ctx.createLinearGradient(m.x, m.y, tailX, tailY);
                     mg.addColorStop(0, darkNow ? `rgba(255,255,255,${0.9 * fade})` : liquidColorCss(rgbColors[0], 0.72 * fade));
-                    mg.addColorStop(1, "rgba(255,255,255,0)");
+                    mg.addColorStop(1, liquidColorCss(rgbColors[0], 0));
                     ctx.save();
                     ctx.strokeStyle = mg;
                     ctx.lineWidth = 2;
@@ -865,7 +895,7 @@
                     const grad = ctx.createRadialGradient(0, 0, p.size * 0.15, 0, 0, p.size);
                     grad.addColorStop(0, colors[p.colorIdx % colors.length]);
                     grad.addColorStop(0.75, colors[p.colorIdx % colors.length]);
-                    grad.addColorStop(1, "rgba(255,255,255,0)");
+                    grad.addColorStop(1, liquidColorCss(rgbColors[p.colorIdx % rgbColors.length], 0));
                     ctx.fillStyle = grad;
                     ctx.beginPath();
                     ctx.arc(0, 0, p.size, 0, Math.PI * 2);
@@ -883,7 +913,7 @@
                     if (p.depth >= 0.52) {
                         const sg = ctx.createRadialGradient(0, 0, 0, 0, 0, p.size * 1.45);
                         sg.addColorStop(0, colors[0]);
-                        sg.addColorStop(1, "rgba(255,255,255,0)");
+                        sg.addColorStop(1, liquidColorCss(rgbColors[0], 0));
                         ctx.fillStyle = sg;
                         ctx.beginPath();
                         ctx.arc(0, 0, p.size * 1.45, 0, Math.PI * 2);
