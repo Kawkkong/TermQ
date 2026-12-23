@@ -3145,7 +3145,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
             const minDur = forAutoDj ? MIN_AUTODJ_DURATION_SEC : MIN_SEARCH_DURATION_SEC;
 
             const requestedMaxResults = forAutoDj ? maxResults : 50;
-            let url = `https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&videoEmbeddable=true&maxResults=${requestedMaxResults}&q=${encodeURIComponent(q)}&key=${encodeURIComponent(ytKey)}`;
+            let url = `https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&videoEmbeddable=true&safeSearch=none&maxResults=${requestedMaxResults}&q=${encodeURIComponent(q)}&key=${encodeURIComponent(ytKey)}`;
             if (!forAutoDj) url += "&regionCode=TH&relevanceLanguage=th";
             if (forAutoDj) {
                 // ไม่บังคับ videoCategoryId=10 เพราะมิวสิกวิดีโอจำนวนมากถูกจัดหมวดไม่ตรง
@@ -3174,6 +3174,31 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                 data = await res.json();
             } catch {
                 throw new Error(`YouTube API ตอบกลับผิดรูปแบบ (HTTP ${res.status})`);
+            }
+
+            // Retry user searches without the Thai relevance-language hint when it yields no results.
+            if (!forAutoDj && !(data.items || []).length) {
+                const retryUrl = url.replace("&relevanceLanguage=th", "");
+                const retryController = new AbortController();
+                const retryTimeout = setTimeout(() => retryController.abort(), 7000);
+                const retryExternalSignal = options.signal;
+                const abortRetryFromCaller = () => retryController.abort();
+                if (retryExternalSignal?.aborted) retryController.abort();
+                else retryExternalSignal?.addEventListener("abort", abortRetryFromCaller, { once: true });
+                try {
+                    res = await fetch(retryUrl, { signal: retryController.signal });
+                    try {
+                        data = await res.json();
+                    } catch {
+                        throw new Error(`YouTube API ตอบกลับผิดรูปแบบ (HTTP ${res.status})`);
+                    }
+                } catch (retryError) {
+                    if (retryController.signal.aborted && !retryExternalSignal?.aborted) throw new Error("ค้นหาช้าเกินไป ลองกดค้นหาอีกครั้ง");
+                    throw retryError?.message ? retryError : new Error("เชื่อมต่อ YouTube API ไม่ได้ (Network/CORS)");
+                } finally {
+                    clearTimeout(retryTimeout);
+                    retryExternalSignal?.removeEventListener("abort", abortRetryFromCaller);
+                }
             }
             if (!res.ok) {
                 const apiError = data?.error;
@@ -6436,6 +6461,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
         }
 
         async function performFullYouTubeSearch(queryText, { forceRefresh = false } = {}) {
+            const previousItems = forceRefresh ? [...currentSearchItems] : [];
             const q = String(queryText || "").trim();
             const reqId = ++searchRequestId;
             activeSearchController?.abort();
@@ -6523,6 +6549,13 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                 const items = apiItems;
                 if (!isCurrent()) return;
                 if (!Array.isArray(items) || !items.length) {
+                    if (forceRefresh && Array.isArray(items) && items.length === 0 && previousItems.length > 0) {
+                        currentSearchItems = previousItems;
+                        elCatalogLabel.textContent = `แสดงรายการเดิม (${previousItems.length})`;
+                        renderSearchItems(previousItems, check.ok);
+                        showKbToast("ไม่พบเพลงใหม่เพิ่มเติม — แสดงรายการเดิม");
+                        return;
+                    }
                     if (forceRefresh) {
                         showStatus(items === null && state.apiQuotaExhausted
                             ? "ค้นหาใหม่บน YouTube ไม่สำเร็จ — โควตาค้นหาวันนี้เต็มแล้ว"
