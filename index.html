@@ -51,7 +51,7 @@ document.documentElement.setAttribute("data-perf", "battery");
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="./styles.css?v=113">
+<link rel="stylesheet" href="./styles.css?v=114">
 </head>
 <body>
 <div class="bg-backdrop" aria-hidden="true">
@@ -161,6 +161,7 @@ class="sr-only" id="sync-status">กำลังตรวจสอบ</span></bu
 </button>
 </div>
 <div class="chat-body" id="chat-body">
+<div class="chat-body-inner" id="chat-body-inner">
 <button type="button" class="chat-new-messages" id="chat-new-messages" hidden>
 <span class="chat-new-dot" aria-hidden="true"></span>
 <span id="chat-new-messages-label">1 ข้อความใหม่</span>
@@ -186,6 +187,7 @@ placeholder="กด 1 เพื่อพิมพ์แชท หรือวา
 <button type="submit" class="btn btn-primary" id="chat-send-btn"
 aria-label="ส่งข้อความ" title="ส่งข้อความ"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m22 2-7 20-4-9-9-4Z"></path><path d="M22 2 11 13"></path></svg></button>
 </form>
+</div>
 </div>
 </section>
 </div>
@@ -360,6 +362,6 @@ placeholder="วางลิ้งค์ที่นี่" required autocomplet
 <!-- Firebase + Battery-Friendly Precision Sync + Keyboard-Only Control + Auto-DJ (<= 7 min) + Daily Reset Chat -->
 <script src="./vendor/qrcode.js"></script>
 <script src="./visuals.js?v=83"></script>
-<script type="module" src="./app.js?v=109"></script>
+<script type="module" src="./app.js?v=110"></script>
 </body>
 </html>
