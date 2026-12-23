@@ -3403,11 +3403,7 @@ button.status-pill:active { transform: scale(0.97); }
 .yt-search-sticky-inner {
     padding: 14px 16px 14px;
 }
-@media (min-width: 960px) {
-    .watch-shell {
-        padding-top: 0;
-    }
-}
+/* Desktop fixed search overlay is appended below to override legacy layout rules. */
 
 
 /* v114: smoother chat fold + remove the intrusive native message scrollbar. */
@@ -3544,4 +3540,77 @@ button.status-pill:active { transform: scale(0.97); }
 :root[data-theme="dark"] #chat-voice-btn {
     background-color: rgba(255, 255, 255, 0.10);
     border-color: rgba(255, 255, 255, 0.22);
+}
+
+
+/* v117: desktop fixed centered search overlay; touch/device layouts stay unchanged. */
+@media (min-width: 960px) and (hover: hover) and (pointer: fine) {
+    :root:not(.is-ipad):not(.is-android):not(.is-smart-tv) .yt-search-sticky {
+        position: fixed;
+        top: calc(env(safe-area-inset-top, 0px) + 60px);
+        left: 0;
+        right: 0;
+        z-index: 95;
+        width: 100%;
+        pointer-events: none;
+    }
+    :root:not(.is-ipad):not(.is-android):not(.is-smart-tv) .yt-search-sticky-inner {
+        display: flex;
+        justify-content: center;
+        pointer-events: none;
+    }
+    :root:not(.is-ipad):not(.is-android):not(.is-smart-tv) .yt-search-area {
+        display: flex;
+        justify-content: center;
+        margin: 0 auto;
+        pointer-events: none;
+    }
+    :root:not(.is-ipad):not(.is-android):not(.is-smart-tv) .yt-search-box,
+    :root:not(.is-ipad):not(.is-android):not(.is-smart-tv) .search-popover:not([hidden]) {
+        pointer-events: auto;
+    }
+    :root:not(.is-ipad):not(.is-android):not(.is-smart-tv) .watch-shell {
+        padding-top: 66px;
+    }
+}
+
+/* v117: isolate frequently updated cards from unrelated page layout. */
+.now-playing-card,
+.queue-panel,
+.chat-panel {
+    contain: layout style;
+}
+
+/* v117: one measured-height transition for the chat panel, matching the queue. */
+#chat-panel {
+    gap: 0 !important;
+}
+#chat-body {
+    display: block !important;
+    overflow: hidden;
+    opacity: 1;
+    height: auto;
+    max-height: none !important;
+    visibility: visible !important;
+    transition: height 280ms var(--ease-smooth), opacity 240ms ease;
+    will-change: height, opacity;
+}
+#chat-body-inner {
+    min-height: 0;
+    padding-top: 12px;
+    overflow: visible;
+}
+.chat-panel.is-collapsed #chat-body {
+    opacity: 0;
+    pointer-events: none;
+}
+.chat-chevron {
+    transition: transform 240ms var(--ease-smooth);
+}
+.chat-panel.is-collapsed .chat-chevron {
+    transform: rotate(-90deg);
+}
+:root[data-perf="battery"] #chat-body,
+:root.is-smart-tv #chat-body {
+    transition: none !important;
 }
