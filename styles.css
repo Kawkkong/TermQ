@@ -3358,7 +3358,7 @@ button.status-pill:active { transform: scale(0.97); }
 :root.is-ipad .yt-search-sticky {
     position: sticky;
     top: 0;
-    transform: translateY(-6px);
+    transform: translateY(-2px);
 }
 :root.is-ipad .yt-search-box {
     transition: opacity 400ms ease, border-color var(--dur) ease, box-shadow var(--dur) ease !important;
