@@ -6092,6 +6092,47 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                 }, 320);
             }
         });
+        const chatPanel = document.getElementById("chat-panel");
+        const chatCollapseToggle = document.getElementById("chat-collapse-toggle");
+        const chatBody = document.getElementById("chat-body");
+        chatCollapseToggle?.addEventListener("click", () => {
+            if (!chatPanel || !chatBody) return;
+            const collapsed = !chatPanel.classList.contains("is-collapsed");
+            chatCollapseToggle.setAttribute("aria-expanded", String(!collapsed));
+            clearTimeout(chatBody._heightFallbackTimer);
+            if (state.perfMode === "battery" || isSmartTv) {
+                chatPanel.classList.toggle("is-collapsed", collapsed);
+                chatBody.style.height = collapsed ? "0px" : "auto";
+                return;
+            }
+            if (collapsed) {
+                chatBody.style.height = chatBody.scrollHeight + "px";
+                void chatBody.offsetHeight;
+                chatPanel.classList.add("is-collapsed");
+                chatBody.style.height = "0px";
+            } else {
+                chatPanel.classList.remove("is-collapsed");
+                chatBody.style.height = "0px";
+                void chatBody.offsetHeight;
+                chatBody.style.height = chatBody.scrollHeight + "px";
+                const finishExpand = () => {
+                    if (chatPanel.classList.contains("is-collapsed")) return;
+                    chatBody.style.height = "auto";
+                };
+                const onHeightTransitionEnd = (event) => {
+                    if (event.target !== chatBody || event.propertyName !== "height") return;
+                    chatBody.removeEventListener("transitionend", onHeightTransitionEnd);
+                    clearTimeout(chatBody._heightFallbackTimer);
+                    finishExpand();
+                };
+                chatBody.addEventListener("transitionend", onHeightTransitionEnd);
+                chatBody._heightFallbackTimer = setTimeout(() => {
+                    chatBody.removeEventListener("transitionend", onHeightTransitionEnd);
+                    finishExpand();
+                }, 320);
+            }
+        });
+
         let hasRenderedQueueOnce = false;
         function renderQueue() {
             if(queueCountBadge){queueCountBadge.textContent=String(state.queue.length);queueCountBadge.hidden=state.queue.length===0;}
