@@ -3410,11 +3410,11 @@ button.status-pill:active { transform: scale(0.97); }
 #chat-body {
     display: grid !important;
     grid-template-rows: minmax(0, 1fr);
-    height: auto !important;
+    height: auto;
     overflow: hidden;
     opacity: 1;
     visibility: visible;
-    transition: grid-template-rows 460ms cubic-bezier(0.22, 1, 0.36, 1), opacity 300ms ease;
+    transition: height 280ms var(--ease-smooth), opacity 240ms ease;
     will-change: grid-template-rows, opacity;
 }
 #chat-body-inner {
