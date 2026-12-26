@@ -752,18 +752,20 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                     : baseVol;
 
                 if (!androidAudioPipelineUnmuted) {
-                    if (ytPlayer.isMuted?.()) {
-                        // Lock before sending the IPC so no later event can issue a second unMute.
-                        androidAudioPipelineUnmuted = true;
-                        ytPlayer.unMute?.();
-                    } else {
-                        androidAudioPipelineUnmuted = true;
+                    // Permanently switch Android to volume-zero muting after the first unMute.
+                    androidAudioPipelineUnmuted = true;
+                    ytPlayer.unMute?.();
+                    if (targetVol === 100) {
+                        lastAppliedPlayerVolume = 100;
                     }
                 }
 
-                if (lastAppliedPlayerVolume !== targetVol) {
+                if (targetVol !== 100 && lastAppliedPlayerVolume !== targetVol) {
                     ytPlayer.setVolume?.(targetVol);
                     lastAppliedPlayerVolume = targetVol;
+                } else if (targetVol === 100 && lastAppliedPlayerVolume !== 100) {
+                    ytPlayer.setVolume?.(100);
+                    lastAppliedPlayerVolume = 100;
                 }
             } catch { }
         }
@@ -786,20 +788,17 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             if (!ytPlayer || !ytPlayerReady) return;
 
             if (isAndroidDevice) {
-                const now = performance.now();
-                const elapsed = now - androidLastVolumeIpcAt;
-                if (immediate || elapsed >= 420) {
-                    clearTimeout(androidVolumeIpcTimer);
+                clearTimeout(androidVolumeIpcTimer);
+                if (immediate) {
                     androidVolumeIpcTimer = null;
-                    androidLastVolumeIpcAt = now;
+                    androidLastVolumeIpcAt = performance.now();
                     flushAndroidVolumeNow();
                 } else {
-                    clearTimeout(androidVolumeIpcTimer);
                     androidVolumeIpcTimer = setTimeout(() => {
                         androidVolumeIpcTimer = null;
                         androidLastVolumeIpcAt = performance.now();
                         flushAndroidVolumeNow();
-                    }, 420 - elapsed);
+                    }, 120);
                 }
                 return;
             }
@@ -2976,12 +2975,16 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                 const candidate={videoId:item.videoId,title:item.title,channel:item.channel,durationSec:item.durationSec,viewCount:item.viewCount||0};
                 if(fastHit)fastMatches.push(candidate);else fuzzyCandidates.push(candidate);
             };
-            [...state.history].reverse().forEach(addCandidate);
+            if (!rawQuery) {
+                state.history.slice(-100).reverse().forEach(addCandidate);
+            } else {
+                [...state.history].reverse().forEach(addCandidate);
+            }
             if(typeof autoDjPoolItems!=="undefined"&&Array.isArray(autoDjPoolItems))autoDjPoolItems.forEach(addCandidate);
             Object.values(readAllLocalCacheMap()).forEach(entry=>{if(entry&&Array.isArray(entry.items))entry.items.forEach(addCandidate)});
             let results=fastMatches;
             if(rawQuery&&fastMatches.length<8&&fuzzyCandidates.length){const fuzzy=fuzzyCandidates.map(item=>({...item,score:scoreLocalMusicMatch(item,rawQuery,historyMap)})).filter(item=>item.score>0);results=fastMatches.concat(fuzzy.sort((a,b)=>(b.score||0)-(a.score||0)));}
-            return results.slice(0,livePreview?150:500).map(({score,...item})=>item);
+            return results.slice(0, rawQuery ? (livePreview ? 100 : 150) : 100).map(({score,...item})=>item);
         }
         async function readSharedSearchCache(queryKey, ttlMs = SHARED_CACHE_TTL_MS) {
             if (!db) return null;
@@ -5652,6 +5655,15 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
         const elAutoDjPoolModal = document.getElementById("autodj-pool-modal");
         let autoDjPoolCloseTimer = null;
         const elAutoDjPoolList = document.getElementById("autodj-pool-list");
+        for (const listEl of [elSearchResults, elQueueList, elAutoDjPoolList]) {
+            if (!listEl) continue;
+            listEl.addEventListener("contextmenu", e => {
+                if (e.target instanceof Element && e.target.closest(".search-row, .queue-item, .autodj-pool-item")) e.preventDefault();
+            });
+            listEl.addEventListener("dragstart", e => {
+                if (e.target instanceof Element && e.target.closest(".search-thumb, .queue-thumb, .autodj-pool-thumb")) e.preventDefault();
+            });
+        }
         const elAutoDjPoolCount = document.getElementById("autodj-pool-count");
         const elAutoDjPoolSummary = document.getElementById("autodj-pool-summary");
         const elAutoDjPoolSearch = document.getElementById("autodj-pool-search");
@@ -6447,7 +6459,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
 
                 li.innerHTML = `
           <span class="queue-num">${idx + 1}</span>
-          <div class="queue-thumb"><img src="${getThumbUrl(track.videoId)}" data-video-id="${track.videoId}" alt="${escapeHtml(track.title)}" decoding="async"></div>
+          <div class="queue-thumb"><img src="${getThumbUrl(track.videoId)}" data-video-id="${track.videoId}" alt="${escapeHtml(track.title)}" draggable="false" decoding="async"></div>
           <div class="queue-info">
             <p class="queue-title">${escapeHtml(track.title)}</p>
             <p class="queue-channel">${escapeHtml(track.channel)}</p>
@@ -6857,7 +6869,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                 const li = document.createElement("li");
                 li.className = "search-row";
                 li.innerHTML = `
-          <div class="search-thumb"><img src="${getThumbUrl(item.videoId)}" data-video-id="${item.videoId}" alt="${escapeHtml(item.title)}" loading="lazy" decoding="async"></div>
+          <div class="search-thumb"><img src="${getThumbUrl(item.videoId)}" data-video-id="${item.videoId}" alt="${escapeHtml(item.title)}" draggable="false" loading="lazy" decoding="async"></div>
           <div class="search-info">
             <p class="search-title">${escapeHtml(item.title)}</p>
             <p class="search-meta">${escapeHtml(meta)}</p>
