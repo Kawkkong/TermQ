@@ -5847,7 +5847,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                 slideKnob.textContent = "×";
                 const slideLabel = document.createElement("span");
                 slideLabel.className = "autodj-slide-label";
-                slideLabel.textContent = "เลื่อนเพื่อลบ ‹‹‹";
+                slideLabel.textContent = "เลื่อนเพื่อลบ ›››";
                 slideTrack.append(slideKnob, slideLabel);
                 let holdTimer = null, pointerId = null, startX = 0, startY = 0, lastX = 0, dragStartX = 0;
                 let maxTravel = 0, progress = 0, armed = false, movedDuringHold = false, deleteInFlight = false;
@@ -5867,7 +5867,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                         return;
                     }
                     event.preventDefault();
-                    const dx = Math.max(0, Math.min(maxTravel, dragStartX - event.clientX));
+                    const dx = Math.max(0, Math.min(maxTravel, event.clientX - dragStartX));
                     progress = maxTravel > 0 ? dx / maxTravel : 0;
                     slideKnob.style.transform = `translate3d(${dx}px, 0, 0)`;
                     slideLabel.style.opacity = String(Math.max(0, 1 - progress * 1.35));
@@ -5892,7 +5892,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                             showKbToast("นำเพลงออกจากคลังสุ่มของทุกคนแล้ว");
                         } catch (error) {
                             remove.disabled = false; deleteInFlight = false;
-                            slideLabel.textContent = "เลื่อนเพื่อลบ ‹‹‹"; slideKnob.style.transform = "translate3d(0, 0, 0)";
+                            slideLabel.textContent = "เลื่อนเพื่อลบ ›››"; slideKnob.style.transform = "translate3d(0, 0, 0)";
                             slideLabel.style.opacity = ""; slideTrack.classList.remove("is-dragging", "is-ready");
                             row.classList.add("is-slide-armed"); armed = true; progress = 0;
                             showKbToast("ลบเพลงไม่สำเร็จ ลองอีกครั้ง");
