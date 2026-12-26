@@ -109,7 +109,7 @@
             const from = android ? (depth ?? 0.96) : (parseFloat(getComputedStyle(target).scale) || 1);
             animation.cancel();
             held?.done();
-            if (flat || reduced.matches) { if (android && touch) target.animate([{ filter: "brightness(0.88)" }, { filter: "brightness(1)" }], { duration: 140, easing: "ease-out" }); return; }
+            if (flat || reduced.matches) { if (android && touch) target.animate(flat ? [{ opacity: 0.84 }, { opacity: 1 }] : [{ filter: "brightness(0.88)" }, { filter: "brightness(1)" }], { duration: 140, easing: "ease-out" }); return; }
             const rest = !android && rich() && el.matches(":hover") && !el.matches(ICON) ? 1.02 : 1;
             target.animate(
                 [{ scale: from, filter: android && touch ? "brightness(0.88)" : "brightness(1)" }, { scale: rest, filter: "brightness(1)" }],
