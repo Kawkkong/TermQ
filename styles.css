@@ -3638,13 +3638,14 @@ button.status-pill:active { transform: scale(0.97); }
     transition-delay: 0s;
 }
 .autodj-pool-backdrop:not([hidden]) {
-    opacity: 0;
+    /* ห้ามเฟดด้วย opacity: ทำให้ backdrop-filter ของแผ่นข้างในเบลอช้า */
+    background-color: rgba(24, 18, 40, 0);
     visibility: hidden;
     pointer-events: none;
-    transition: opacity 240ms ease, visibility 0s linear 280ms;
+    transition: background-color 240ms ease, visibility 0s linear 280ms;
 }
 .autodj-pool-backdrop.is-open:not([hidden]) {
-    opacity: 1;
+    background-color: rgba(24, 18, 40, 0.42);
     visibility: visible;
     pointer-events: auto;
     transition-delay: 0s;
