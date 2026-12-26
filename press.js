@@ -5,10 +5,11 @@
     const SMART_TV = /SMART-TV|SmartTV|Tizen|Web0S|WebOS|BRAVIA|HbbTV|NetCast|Viera|GoogleTV|Android TV/i;
     if (SMART_TV.test(navigator.userAgent || "") || !Element.prototype.animate) return;
 
-    const SELECTOR = 'button, [role="button"], summary, label.chat-media-btn, .search-row';
-    const FLAT = '.search-row, .section-header'; // แถว/หัวการ์ด: แค่จางลง ไม่ขยาย ไม่มีวงแหวน
+    const SELECTOR = 'button, [role="button"], summary, label.chat-media-btn, select';
+    const FLAT = '.section-header';          // หัวการ์ด: แค่จางลง ไม่ขยาย ไม่มีวงแหวน
     const ICON = '.volume-mute-btn';             // ปุ่มวอลุ่ม: ขยับเฉพาะไอคอนให้อยู่กลาง
     const root = document.documentElement;
+    root.classList.add("fx-press");           // ปิด :active ยุบของ CSS ไม่ให้เด้งซ้อนสองครั้ง
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
     const mouse = window.matchMedia("(hover: hover) and (pointer: fine)");
     const strong = (navigator.hardwareConcurrency || 0) >= 8 && (navigator.deviceMemory || 8) >= 8;
@@ -75,36 +76,40 @@
         release(key, false);
         const flat = el.matches(FLAT);
         const icon = el.matches(ICON);
-        const target = (icon && el.querySelector("svg")) || el;
-        // นิ้วบังปุ่มอยู่ จึงยุบลึกกว่าเมาส์
-        const depth = icon ? (touch ? 0.8 : 0.88) : el.offsetWidth > 160 ? 0.975 : touch ? 0.91 : 0.95;
+        // ปุ่มวอลุ่ม: ยืดหยุ่นทั้งกรอบ (ไอคอนถูกวาดใหม่ตอนกด จึงขยับไอคอนไม่ได้)
+        const target = (icon && el.closest(".volume-control-pill")) || el;
+        const wide = target.offsetWidth > 160;
+        const depth = wide ? 0.975 : icon ? 0.86 : touch ? 0.91 : 0.94;
         const frame = flat || reduced.matches ? { opacity: 0.7 } : { scale: depth };
-        const animation = target.animate([frame], { duration: 80, easing: "ease-out", fill: "forwards" });
-        // แถบสีค้างไว้ตลอดที่กด ให้รู้ว่ากำลังจะกดอะไร
+        const animation = target.animate([frame], { duration: 130, easing: "cubic-bezier(.2,.8,.3,1)", fill: "forwards" });
         let held = null;
-        if (touch && !el.matches(".section-header")) {
+        // ในช่องค้นหาไม่ใส่แถบสี (ดูเป็นสีเทา งง)
+        if (touch && !el.matches(".section-header, select") && !el.closest(".search-popover, .search-row")) {
             held = layerIn(el);
             held.className = "held";
         }
-        active.set(key, { el, target, animation, held, depth, flat, icon, at: performance.now() });
+        active.set(key, { el, target, animation, held, flat, at: performance.now() });
+        // เมนูเลือกของระบบอาจกลืนจังหวะปล่อยนิ้ว จึงคืนรูปเอง
+        if (el.matches("select")) release(key, true);
     }
 
     function release(key, pop) {
         const item = active.get(key);
         if (!item) return;
         active.delete(key);
-        const { el, target, animation, held, depth, flat, icon, at } = item;
-        // แตะเร็วมากก็ยังเห็นการยุบ
+        const { el, target, animation, held, flat, at } = item;
         setTimeout(() => {
+            // เด้งต่อจากขนาดปัจจุบันครั้งเดียว แบบยืดหยุ่น
+            const from = parseFloat(getComputedStyle(target).scale) || 1;
             animation.cancel();
             held?.done();
-            if (!pop || flat || reduced.matches) return;
-            const rest = !icon && rich() && el.matches(":hover") ? 1.02 : 1;
+            if (flat || reduced.matches) return;
+            const rest = rich() && el.matches(":hover") && !el.matches(ICON) ? 1.02 : 1;
             target.animate(
-                [{ scale: depth }, { scale: rest + 0.025, offset: 0.6 }, { scale: rest }],
-                { duration: 220, easing: "ease-out" }
+                [{ scale: from }, { scale: rest }],
+                { duration: pop ? 380 : 180, easing: pop ? "cubic-bezier(.34,1.9,.5,1)" : "ease-out" }
             );
-        }, Math.max(0, 110 - (performance.now() - at)));
+        }, Math.max(0, 130 - (performance.now() - at)));
     }
 
     const options = { capture: true, passive: true };
