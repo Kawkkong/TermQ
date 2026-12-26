@@ -5847,74 +5847,97 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                 slideKnob.textContent = "×";
                 const slideLabel = document.createElement("span");
                 slideLabel.className = "autodj-slide-label";
-                slideLabel.textContent = "เลื่อนเพื่อลบ ›››";
+                slideLabel.textContent = "‹‹‹ เลื่อนเพื่อลบ";
                 slideTrack.append(slideKnob, slideLabel);
-                let holdTimer = null, pointerId = null, startX = 0, startY = 0, lastX = 0, dragStartX = 0;
-                let maxTravel = 0, progress = 0, armed = false, movedDuringHold = false, deleteInFlight = false;
-                const clearHold = () => { clearTimeout(holdTimer); holdTimer = null; };
-                const resetSlide = () => {
+                let pointerId = null, dragStartX = 0, maxTravel = 0, progress = 0;
+                let armed = false, dragged = false, deleteInFlight = false, closeTimer = null;
+                const clearCloseTimer = () => { clearTimeout(closeTimer); closeTimer = null; };
+                const closeSlide = () => {
+                    clearCloseTimer();
+                    if (pointerId !== null || deleteInFlight) return;
                     slideTrack.classList.remove("is-dragging", "is-ready");
                     slideKnob.style.transform = "translate3d(0, 0, 0)";
                     slideLabel.style.opacity = "";
-                    progress = 0; armed = false;
-                    setTimeout(() => row.classList.remove("is-slide-armed"), 180);
+                    row.classList.remove("is-slide-armed");
+                    progress = 0; armed = false; dragged = false;
                 };
-                const onMove = (event) => {
+                const scheduleClose = (delay = 5000) => {
+                    clearCloseTimer();
+                    closeTimer = setTimeout(() => { if (pointerId === null && !deleteInFlight) closeSlide(); }, delay);
+                };
+                const armSlide = () => {
+                    elAutoDjPoolList.querySelectorAll(".autodj-pool-item.is-slide-armed").forEach(other => {
+                        if (other === row) return;
+                        other.classList.remove("is-slide-armed");
+                        other.querySelector(".autodj-slide-delete-track")?.classList.remove("is-dragging", "is-ready");
+                        const knob = other.querySelector(".autodj-slide-knob"), label = other.querySelector(".autodj-slide-label");
+                        if (knob) knob.style.transform = "translate3d(0, 0, 0)";
+                        if (label) label.style.opacity = "";
+                    });
+                    clearCloseTimer(); armed = true; row.classList.add("is-slide-armed");
+                };
+                const onMove = event => {
                     if (event.pointerId !== pointerId || deleteInFlight) return;
-                    lastX = event.clientX;
-                    if (!armed) {
-                        if (Math.hypot(event.clientX - startX, event.clientY - startY) > 10) { movedDuringHold = true; clearHold(); }
-                        return;
-                    }
+                    const dx = Math.min(0, Math.max(-maxTravel, event.clientX - dragStartX));
+                    if (Math.abs(event.clientX - dragStartX) > 8) dragged = true;
+                    if (!dragged) return;
                     event.preventDefault();
-                    const dx = Math.max(0, Math.min(maxTravel, event.clientX - dragStartX));
-                    progress = maxTravel > 0 ? dx / maxTravel : 0;
+                    progress = maxTravel > 0 ? Math.abs(dx) / maxTravel : 0;
                     slideKnob.style.transform = `translate3d(${dx}px, 0, 0)`;
                     slideLabel.style.opacity = String(Math.max(0, 1 - progress * 1.35));
                     slideTrack.classList.toggle("is-ready", progress >= 0.72);
                 };
                 const onEnd = async (event, cancelled = false) => {
                     if (event.pointerId !== pointerId) return;
-                    clearHold();
                     document.removeEventListener("pointermove", onMove);
                     document.removeEventListener("pointerup", onUp);
                     document.removeEventListener("pointercancel", onCancel);
-                    if (remove.hasPointerCapture?.(pointerId)) { try { remove.releasePointerCapture(pointerId); } catch { } }
-                    const wasArmed = armed, completed = wasArmed && progress >= 0.72 && !cancelled;
-                    if (!wasArmed && !movedDuringHold && !cancelled) showKbToast("กดค้างแล้วเลื่อนไปทางขวาเพื่อลบเพลงออกจากคลัง");
-                    pointerId = null;
+                    const completed = !cancelled && dragged && progress >= 0.72;
+                    pointerId = null; slideTrack.classList.remove("is-dragging");
                     if (completed) {
-                        slideKnob.style.transform = `translate3d(${maxTravel}px, 0, 0)`;
-                        slideLabel.textContent = "กำลังลบ..."; slideLabel.style.opacity = "1";
-                        slideTrack.classList.add("is-ready"); remove.disabled = true; deleteInFlight = true;
+                        clearCloseTimer();
+                        slideKnob.style.transform = `translate3d(-${maxTravel}px, 0, 0)`;
+                        slideLabel.textContent = "กำลังลบ...";
+                        slideLabel.style.opacity = "1"; slideTrack.classList.add("is-ready");
+                        remove.disabled = true; deleteInFlight = true;
                         try {
                             await excludeAutoDjSong(item.videoId);
                             showKbToast("นำเพลงออกจากคลังสุ่มของทุกคนแล้ว");
                         } catch (error) {
                             remove.disabled = false; deleteInFlight = false;
-                            slideLabel.textContent = "เลื่อนเพื่อลบ ›››"; slideKnob.style.transform = "translate3d(0, 0, 0)";
-                            slideLabel.style.opacity = ""; slideTrack.classList.remove("is-dragging", "is-ready");
+                            slideLabel.textContent = "‹‹‹ เลื่อนเพื่อลบ";
+                            slideKnob.style.transform = "translate3d(0, 0, 0)";
+                            slideLabel.style.opacity = ""; slideTrack.classList.remove("is-ready");
                             row.classList.add("is-slide-armed"); armed = true; progress = 0;
                             showKbToast("ลบเพลงไม่สำเร็จ ลองอีกครั้ง");
                             console.warn("[TermQ] Auto-DJ song exclusion failed:", error);
+                            scheduleClose(3500);
                         }
-                    } else if (wasArmed) resetSlide();
+                    } else {
+                        slideKnob.style.transform = "translate3d(0, 0, 0)";
+                        slideLabel.style.opacity = ""; slideTrack.classList.remove("is-ready");
+                        progress = 0; if (armed) scheduleClose(dragged ? 3500 : 5000);
+                    }
+                    dragged = false;
                 };
-                const onUp = (event) => onEnd(event, false), onCancel = (event) => onEnd(event, true);
-                remove.addEventListener("pointerdown", (event) => {
+                const onUp = event => onEnd(event, false), onCancel = event => onEnd(event, true);
+                const beginSlide = event => {
                     if (event.button !== 0 || remove.disabled || deleteInFlight || pointerId !== null) return;
-                    pointerId = event.pointerId; startX = lastX = event.clientX; startY = event.clientY;
-                    movedDuringHold = false; armed = false; progress = 0;
-                    holdTimer = setTimeout(() => {
-                        if (pointerId !== event.pointerId || movedDuringHold || deleteInFlight) return;
-                        armed = true; row.classList.add("is-slide-armed"); slideTrack.classList.add("is-dragging");
-                        dragStartX = lastX; maxTravel = Math.max(40, slideTrack.clientWidth - slideKnob.offsetWidth - 8);
-                        try { remove.setPointerCapture(pointerId); } catch { }
-                    }, 260);
+                    const fromRemove = event.currentTarget === remove;
+                    if (!fromRemove && !armed) return;
+                    if (fromRemove) armSlide();
+                    if (!armed) return;
+                    event.preventDefault(); pointerId = event.pointerId; dragStartX = event.clientX;
+                    maxTravel = Math.max(44, slideTrack.clientWidth - slideKnob.offsetWidth - 8);
+                    progress = 0; dragged = false; slideTrack.classList.add("is-dragging");
                     document.addEventListener("pointermove", onMove, { passive: false });
                     document.addEventListener("pointerup", onUp);
                     document.addEventListener("pointercancel", onCancel);
-                });
+                };
+                remove.addEventListener("pointerdown", beginSlide);
+                slideTrack.addEventListener("pointerdown", beginSlide);
+                remove.addEventListener("click", event => { event.preventDefault(); armSlide(); scheduleClose(5000); });
+                slideTrack.addEventListener("contextmenu", event => event.preventDefault());
                 remove.addEventListener("contextmenu", event => event.preventDefault());
                 actions.append(add, remove);
                 row.append(info, actions, slideTrack);
