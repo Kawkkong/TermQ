@@ -59,8 +59,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         const SYNC_LOCKED_BATTERY_MS = 1800;
         const SYNC_LOCKED_NORMAL_MS = 1500;
         const SYNC_OWNER_MS = 850;
-        const SYNC_DEADBAND_SEC = isSmartTv ? 0.22 : (IS_IOS_DEVICE ? 0.25 : (isAndroidDevice ? 0.15 : 0.06));
-        const SYNC_SOFT_SEEK_SEC = isSmartTv ? 0.50 : (IS_IOS_DEVICE ? 0.25 : (isAndroidDevice ? 0.15 : 0.35));
+        const SYNC_DEADBAND_SEC = isSmartTv ? 0.22 : (IS_IOS_DEVICE ? 0.25 : (isAndroidDevice ? 0.08 : 0.06));
+        const SYNC_SOFT_SEEK_SEC = isSmartTv ? 0.50 : (IS_IOS_DEVICE ? 0.25 : (isAndroidDevice ? 0.12 : 0.35));
         const SYNC_HARD_SEEK_SEC = isSmartTv ? 1.00 : (IS_IOS_DEVICE ? 0.85 : (isAndroidDevice ? 0.60 : 0.75));
         const HARD_SEEK_COOLDOWN_MS = isSmartTv ? 8000 : (IS_IOS_DEVICE ? 8000 : (isAndroidDevice ? 6000 : 3800));
         const BURST_SETTLE_MS = 260;
@@ -133,8 +133,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             ? savedPerf
             : (isDesktopDevice ? "normal" : "battery");
         const savedQuality = safeGetStorage("termq_quality") || "default";
-        const AUDIO_OFFSET_STORAGE_KEY = "termq_audio_offset_ms_v3";
-        const DEFAULT_AUDIO_OFFSET_MS = isAndroidDevice ? 250 : 0;
+        const AUDIO_OFFSET_STORAGE_KEY = "termq_audio_offset_ms_v4";
+        const DEFAULT_AUDIO_OFFSET_MS = isAndroidDevice ? 320 : 0;
         const savedAudioOffsetRaw = safeGetStorage(AUDIO_OFFSET_STORAGE_KEY);
         let deviceAudioOffsetMs = savedAudioOffsetRaw !== "" && Number.isFinite(Number(savedAudioOffsetRaw))
             ? Math.max(-1000, Math.min(1000, Math.round(Number(savedAudioOffsetRaw))))
@@ -5072,9 +5072,9 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                     return true;
                 }
 
-                const tol = isSmartTv ? 0.25 : IS_IOS_DEVICE ? 0.20 : isAndroidDevice ? 0.12 : 0.06;
-                const aim = isAndroidDevice ? 0.03 : 0;
-                const inRange = d => isAndroidDevice ? (d >= -0.03 && d <= 0.09) : Math.abs(d) <= tol;
+                const tol = isSmartTv ? 0.25 : IS_IOS_DEVICE ? 0.20 : isAndroidDevice ? 0.05 : 0.06;
+                const aim = 0;
+                const inRange = d => Math.abs(d) <= tol;
                 let lead = clamp(Number.isFinite(Number(adaptiveSeekLeadSec)) ? Number(adaptiveSeekLeadSec) : 0.18, -0.5, 1.2);
                 let finalDrift = Infinity;
                 let converged = false;
@@ -5102,7 +5102,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                         safeSetStorage("termq_seek_lead_sec_v1", lead.toFixed(3));
                         break;
                     }
-                    lead = clamp(lead - (d - aim) * 0.6, -0.5, 1.2);
+                    lead = clamp(lead - (d - aim) * 0.78, -0.5, 1.2);
                     adaptiveSeekLeadSec = lead;
                 }
 
@@ -6265,6 +6265,12 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
             updateFullscreenButton();
 
             const elVolMute = document.getElementById("volume-mute-btn");
+            const elVolPill = elVolMute?.closest(".volume-control-pill");
+            elVolPill?.addEventListener("click", (e) => {
+                if (!elVolPill.classList.contains("is-muted")) return;
+                if (e.target === elVolMute || elVolMute.contains(e.target)) return;
+                elVolMute.click();
+            });
             const elVolSlider = document.getElementById("volume-slider");
             const elQualitySelect = document.getElementById("quality-select");
 
