@@ -798,7 +798,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                         androidVolumeIpcTimer = null;
                         androidLastVolumeIpcAt = performance.now();
                         flushAndroidVolumeNow();
-                    }, 120);
+                    }, 320);
                 }
                 return;
             }
@@ -6267,6 +6267,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                 });
             }
 
+            elVolMute.addEventListener("pointerdown", e => { if (isAndroidDevice) e.preventDefault(); });
             elVolMute.addEventListener("click", () => {
                 audioUnlocked = true;
                 if (state.isMuted || (!isHardwareVolumeMobile && state.volume === 0)) {
