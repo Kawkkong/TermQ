@@ -6,6 +6,8 @@
     if (SMART_TV.test(navigator.userAgent || "") || !Element.prototype.animate) return;
 
     const SELECTOR = 'button, [role="button"], summary, label.chat-media-btn, .search-row';
+    const FLAT = '.search-row, .section-header'; // แถว/หัวการ์ด: แค่จางลง ไม่ขยาย ไม่มีวงแหวน
+    const ICON = '.volume-mute-btn';             // ปุ่มวอลุ่ม: ขยับเฉพาะไอคอนให้อยู่กลาง
     const root = document.documentElement;
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
     const mouse = window.matchMedia("(hover: hover) and (pointer: fine)");
@@ -17,7 +19,8 @@
     const style = document.createElement("style");
     style.textContent = `
         :where(${SELECTOR}) { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
-        html.fx-rich :is(${SELECTOR}):not(:disabled):hover { scale: 1.04; }
+        html.fx-rich :is(${SELECTOR}):not(:disabled):not(${FLAT}, ${ICON}):hover { scale: 1.02; }
+        ${ICON}:active { transform: none !important; }
         [aria-pressed="true"] { box-shadow: inset 0 0 0 2px currentColor; }
         .tq-fx { position: fixed; z-index: 2147483647; pointer-events: none; overflow: hidden; box-sizing: border-box; }
         .tq-fx.ring { border: 2px solid currentColor; }
@@ -76,34 +79,37 @@
         const fx = overlay(el, "ring");
         if (!fx) return;
         removeAfter(fx.layer.animate(
-            [{ transform: "scale(1)", opacity: 0.7 }, { transform: "scale(1.18)", opacity: 0 }],
+            [{ transform: "scale(1)", opacity: 0.7 }, { transform: "scale(1.08)", opacity: 0 }],
             { duration: 380, easing: "ease-out" }
         ), fx.layer);
     }
 
     function press(key, el) {
         release(key, false);
-        const depth = el.offsetWidth > 160 ? 0.97 : 0.93; // ปุ่มกว้างยุบน้อยกว่า
-        const frame = reduced.matches ? { opacity: 0.65 } : { scale: depth };
-        const animation = el.animate([frame], { duration: 90, easing: "ease-out", fill: "forwards" });
-        active.set(key, { el, animation, depth, at: performance.now() });
+        const flat = el.matches(FLAT);
+        const icon = el.matches(ICON);
+        const target = (icon && el.querySelector("svg")) || el;
+        const depth = icon ? 0.88 : el.offsetWidth > 160 ? 0.98 : 0.95; // ปุ่มกว้างยุบน้อยกว่า
+        const frame = flat || reduced.matches ? { opacity: 0.7 } : { scale: depth };
+        const animation = target.animate([frame], { duration: 90, easing: "ease-out", fill: "forwards" });
+        active.set(key, { el, target, animation, depth, flat, icon, at: performance.now() });
     }
 
     function release(key, pop) {
         const item = active.get(key);
         if (!item) return;
         active.delete(key);
-        const { el, animation, depth, at } = item;
+        const { el, target, animation, depth, flat, icon, at } = item;
         // แตะเร็วมากก็ยังเห็นการยุบ
         setTimeout(() => {
             animation.cancel();
-            if (!pop) return;
-            ring(el);
+            if (!pop || flat) return;
+            if (!icon) ring(el);
             if (reduced.matches) return;
-            const rest = rich() && el.matches(":hover") ? 1.04 : 1;
-            el.animate(
-                [{ scale: depth }, { scale: rest + 0.07, offset: 0.55 }, { scale: rest - 0.015, offset: 0.8 }, { scale: rest }],
-                { duration: 300, easing: "ease-out" }
+            const rest = !icon && rich() && el.matches(":hover") ? 1.02 : 1;
+            target.animate(
+                [{ scale: depth }, { scale: rest + 0.025, offset: 0.6 }, { scale: rest }],
+                { duration: 220, easing: "ease-out" }
             );
         }, Math.max(0, 90 - (performance.now() - at)));
     }
@@ -113,7 +119,7 @@
         if (event.button !== 0) return;
         const el = findButton(event.target);
         if (!el) return;
-        if (rich() && event.pointerType === "mouse") ripple(el, event.clientX, event.clientY);
+        if (rich() && event.pointerType === "mouse" && !el.matches(`${FLAT}, ${ICON}`)) ripple(el, event.clientX, event.clientY);
         press(event.pointerId, el);
     }, options);
     document.addEventListener("pointerup", event => release(event.pointerId, true), options);
@@ -122,8 +128,8 @@
     document.addEventListener("pointerover", event => {
         if (!rich() || event.pointerType !== "mouse") return;
         const el = findButton(event.target);
-        if (!el || el.contains(event.relatedTarget)) return;
-        el.animate([{ scale: 1 }, { scale: 1.08, offset: 0.6 }, { scale: 1.04 }], { duration: 260, easing: "ease-out" });
+        if (!el || el.contains(event.relatedTarget) || el.matches(`${FLAT}, ${ICON}`)) return;
+        el.animate([{ scale: 1 }, { scale: 1.02 }], { duration: 160, easing: "ease-out" });
     }, options);
     document.addEventListener("keydown", event => {
         if (event.repeat || (event.key !== "Enter" && event.key !== " ")) return;
