@@ -4171,3 +4171,14 @@ span.member-avatar, span.chat-sender-avatar { display:inline-flex; align-items:c
 /* Keep composer focus rings and send-button shadows outside the chat fold at rest. */
 .chat-panel:not(.is-collapsed) #chat-body { overflow: visible; }
 .chat-panel.is-collapsed #chat-body { overflow: hidden; }
+ 
+/* Isolate Android mute control from now-playing glass-card compositing. */
+:root.is-android #volume-mute-btn {
+    contain: strict;
+    outline: none !important;
+}
+:root.is-android .volume-mute-btn .vol-icon-on,
+:root.is-android .volume-mute-btn .vol-icon-off {
+    will-change: opacity;
+    transform: translateZ(0);
+}
