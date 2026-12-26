@@ -2644,10 +2644,33 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         elChatMediaBtn.addEventListener("click", () => { if (!state.currentUser) { openNameModal(false); return; } elChatFileInput.click(); });
 
         const elChatVoiceBtn=document.getElementById("chat-voice-btn"),elChatRecording=document.getElementById("chat-recording-indicator"),elChatRecordingTime=document.getElementById("chat-recording-time");
-        let chatRecorder=null,chatRecordStream=null,chatRecordChunks=[],chatRecordStarted=0,chatRecordTimer=null,chatRecordCancelled=false;
-        function stopChatRecording(cancel=false){if(!chatRecorder)return;chatRecordCancelled=cancel;try{if(chatRecorder.state!=="inactive")chatRecorder.stop();}catch{}clearInterval(chatRecordTimer);elChatRecording.hidden=true;}
-        elChatVoiceBtn?.addEventListener("click",async()=>{if(chatRecorder){stopChatRecording(false);return;}if(!state.currentUser){openNameModal(false);return;}if(!navigator.mediaDevices?.getUserMedia||typeof MediaRecorder==="undefined"){showChatError("อุปกรณ์นี้ไม่รองรับการบันทึกเสียง");return;}try{chatRecordStream=await navigator.mediaDevices.getUserMedia({audio:true});const types=["audio/webm;codecs=opus","audio/webm","audio/mp4"];const mime=types.find(t=>MediaRecorder.isTypeSupported?.(t));chatRecorder=new MediaRecorder(chatRecordStream,mime?{mimeType:mime}:undefined);chatRecordChunks=[];chatRecordCancelled=false;chatRecordStarted=Date.now();chatRecorder.ondataavailable=e=>{if(e.data?.size)chatRecordChunks.push(e.data);};chatRecorder.onstop=async()=>{const recorder=chatRecorder;chatRecorder=null;chatRecordStream?.getTracks().forEach(t=>t.stop());chatRecordStream=null;if(chatRecordCancelled){chatRecordChunks=[];elChatVoiceBtn.innerHTML="<svg viewBox=\"0 0 24 24\" width=\"19\" height=\"19\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><rect x=\"9\" y=\"2\" width=\"6\" height=\"12\" rx=\"3\"/><path d=\"M5 10a7 7 0 0 0 14 0M12 17v5m-4 0h8\"/></svg>";return;}const blob=new Blob(chatRecordChunks,{type:recorder?.mimeType||"audio/webm"});chatRecordChunks=[];if(blob.size>600*1024){showChatError("ไฟล์เสียงใหญ่เกิน 600 KB กรุณาบันทึกใหม่ให้สั้นลง");return;}elChatVoiceBtn.innerHTML="<svg viewBox=\"0 0 24 24\" width=\"19\" height=\"19\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><rect x=\"9\" y=\"2\" width=\"6\" height=\"12\" rx=\"3\"/><path d=\"M5 10a7 7 0 0 0 14 0M12 17v5m-4 0h8\"/></svg>";const reader=new FileReader();reader.onload=()=>{state.pendingChatMedia={type:"audio",data:reader.result,duration:Math.min(30,Math.round((Date.now()-chatRecordStarted)/1000))};elChatAttachPreview.hidden=false;elChatPreviewImg.hidden=true;elChatPreviewVideo.hidden=true;elChatPreviewLabel.textContent="🎙️ ข้อความเสียง "+state.pendingChatMedia.duration+" วินาที";};reader.readAsDataURL(blob);};chatRecorder.start(250);elChatRecording.hidden=false;elChatVoiceBtn.innerHTML="<svg viewBox=\"0 0 24 24\" width=\"17\" height=\"17\" viewBox=\"0 0 24 24\" fill=\"currentColor\" aria-hidden=\"true\"><rect x=\"6\" y=\"6\" width=\"12\" height=\"12\" rx=\"2\"/></svg>";chatRecordTimer=setInterval(()=>{const sec=Math.min(30,Math.floor((Date.now()-chatRecordStarted)/1000));if(elChatRecordingTime)elChatRecordingTime.textContent=Math.floor(sec/60)+":"+String(sec%60).padStart(2,"0");if(sec>=30)stopChatRecording(false);},250);}catch(err){chatRecordStream?.getTracks().forEach(t=>t.stop());chatRecordStream=null;showChatError("เปิดไมโครโฟนไม่ได้: "+(err?.message||"กรุณาอนุญาตการใช้งาน"));}});
-        document.getElementById("chat-voice-stop")?.addEventListener("click",()=>stopChatRecording(false));document.getElementById("chat-voice-cancel")?.addEventListener("click",()=>stopChatRecording(true));
+        let chatRecorder=null,chatRecordStream=null,chatRecordChunks=[],chatRecordStarted=0,chatRecordTimer=null,chatRecordCancelled=false,chatRecordAutoSend=false;
+        function stopChatRecording(cancel=false,autoSend=false){if(!chatRecorder)return;chatRecordCancelled=cancel;chatRecordAutoSend=!cancel&&autoSend;try{if(chatRecorder.state!=="inactive")chatRecorder.stop();}catch{}clearInterval(chatRecordTimer);chatRecordTimer=null;elChatRecording.hidden=true;elChatForm.classList.remove("is-recording");}
+        elChatVoiceBtn?.addEventListener("click",async()=>{
+            if(chatRecorder){stopChatRecording(false,true);return;}if(!state.currentUser){openNameModal(false);return;}
+            if(!navigator.mediaDevices?.getUserMedia||typeof MediaRecorder==="undefined"){showChatError("อุปกรณ์นี้ไม่รองรับการบันทึกเสียง");return;}
+            try{
+                chatRecordStream=await navigator.mediaDevices.getUserMedia({audio:true});
+                const types=["audio/webm;codecs=opus","audio/webm","audio/mp4"],mime=types.find(t=>MediaRecorder.isTypeSupported?.(t));
+                chatRecorder=new MediaRecorder(chatRecordStream,mime?{mimeType:mime}:undefined);chatRecordChunks=[];chatRecordCancelled=false;chatRecordAutoSend=false;chatRecordStarted=Date.now();
+                chatRecorder.ondataavailable=e=>{if(e.data?.size)chatRecordChunks.push(e.data);};
+                chatRecorder.onstop=async()=>{
+                    const recorder=chatRecorder;chatRecorder=null;chatRecordStream?.getTracks().forEach(t=>t.stop());chatRecordStream=null;
+                    clearInterval(chatRecordTimer);chatRecordTimer=null;elChatRecording.hidden=true;elChatForm.classList.remove("is-recording");
+                    elChatVoiceBtn.innerHTML="<svg viewBox=\"0 0 24 24\" width=\"19\" height=\"19\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><rect x=\"9\" y=\"2\" width=\"6\" height=\"12\" rx=\"3\"/><path d=\"M5 10a7 7 0 0 0 14 0M12 17v5m-4 0h8\"/></svg>";
+                    if(chatRecordCancelled){chatRecordChunks=[];chatRecordAutoSend=false;return;}
+                    const autoSend=chatRecordAutoSend;chatRecordAutoSend=false;const blob=new Blob(chatRecordChunks,{type:recorder?.mimeType||"audio/webm"});chatRecordChunks=[];
+                    if(blob.size>600*1024){showChatError("ไฟล์เสียงใหญ่เกิน 600 KB กรุณาบันทึกใหม่ให้สั้นลง");return;}
+                    const duration=Math.max(1,Math.min(30,Math.round((Date.now()-chatRecordStarted)/1000))),reader=new FileReader();
+                    reader.onload=async()=>{if(autoSend){await sendChatMessagePayload({text:"",media:{type:"audio",data:reader.result,duration}});return;}state.pendingChatMedia={type:"audio",data:reader.result,duration};elChatAttachPreview.hidden=false;elChatPreviewImg.hidden=true;elChatPreviewVideo.hidden=true;elChatPreviewLabel.textContent="🎙️ ข้อความเสียง "+duration+" วินาที";};
+                    reader.readAsDataURL(blob);
+                };
+                chatRecorder.start(250);elChatForm.classList.add("is-recording");elChatRecording.hidden=false;if(elChatRecordingTime)elChatRecordingTime.textContent="0:00";
+                elChatVoiceBtn.innerHTML="<svg viewBox=\"0 0 24 24\" width=\"17\" height=\"17\" fill=\"currentColor\" aria-hidden=\"true\"><rect x=\"6\" y=\"6\" width=\"12\" height=\"12\" rx=\"2\"/></svg>";
+                chatRecordTimer=setInterval(()=>{const sec=Math.min(30,Math.floor((Date.now()-chatRecordStarted)/1000));if(elChatRecordingTime)elChatRecordingTime.textContent=Math.floor(sec/60)+":"+String(sec%60).padStart(2,"0");if(sec>=30)stopChatRecording(false,true);},250);
+            }catch(err){chatRecordStream?.getTracks().forEach(t=>t.stop());chatRecordStream=null;chatRecorder=null;elChatForm.classList.remove("is-recording");elChatRecording.hidden=true;showChatError("เปิดไมโครโฟนไม่ได้: "+(err?.message||"กรุณาอนุญาตการใช้งาน"));}
+        });
+        document.getElementById("chat-voice-cancel")?.addEventListener("click",()=>stopChatRecording(true,false));
 
         elChatFileInput.addEventListener("change", async e => { const files=Array.from(e.target.files||[]).slice(0,6); if(files.length>1&&files.every(f=>f.type.startsWith("image/"))){try{const list=[];for(const file of files)list.push(await compressImageToDataUrl(file));state.pendingChatMedia={type:"images",list};elChatPreviewImg.src=list[0];elChatPreviewImg.hidden=false;elChatPreviewVideo.hidden=true;elChatAttachPreview.hidden=false;elChatPreviewLabel.textContent="🖼️ รูปภาพ "+list.length+" รูป";}catch(err){clearPendingChatMedia();showChatError(err.message||"เตรียมรูปภาพไม่สำเร็จ");}}else if(files[0])handleSelectedChatFile(files[0]); });
 
@@ -2668,61 +2691,23 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             }
         });
 
-        elChatForm.addEventListener("submit", async (e) => {
-            e.preventDefault();
-            if (!state.currentUser) { openNameModal(false); return; }
-            if (!db) {
-                const detail = firebaseInitError;
-                console.error("TermQ chat blocked because Firebase is unavailable:", detail || "db is null");
-                showChatError("Firebase ยังไม่พร้อมใช้งาน" + (detail ? ": " + detail : " กรุณารีเฟรชหน้าเว็บ"));
-                return;
-            }
-
-            const text = elChatTextInput.value.trim();
-            const media = state.pendingChatMedia;
-            if (!text && !media) return;
-
-            showChatError("");
-            elChatSendBtn.disabled = true;
-            elChatForm.classList.remove("chat-form-sending");
-            void elChatForm.offsetWidth;
-            elChatForm.classList.add("chat-form-sending");
-            window.setTimeout(() => elChatForm.classList.remove("chat-form-sending"), 260);
-
-            try {
-                const todayKey = getTodayDateKey();
-                if (todayKey !== currentChatDateKey) {
-                    subscribeTodayChat();
-                }
-
-                const payload = {
-                    user: state.currentUser,
-                    senderId: termqClientId,
-                    avatar: state.userAvatar || "",
-                    text: text || "",
-                    ts: getServerNow()
-                };
-                if (media) { payload.mediaType=media.type; if(media.type==="images")payload.mediaList=media.list;else payload.mediaData=media.data; if(media.duration)payload.audioDurationSec=media.duration; }
-
-                const newMsgRef = push(ref(db, `${ROOM_ROOT}/chatByDay/${todayKey}`));
-                await set(newMsgRef, payload);
-
-                elChatTextInput.value = "";
-                clearPendingChatMedia();
-                elChatMessages.scrollTop = elChatMessages.scrollHeight;
-
-                if (state.chatMessages.length > MAX_CHAT_HISTORY) {
-                    const overflow = state.chatMessages.slice(0, state.chatMessages.length - MAX_CHAT_HISTORY);
-                    overflow.forEach((old) => {
-                        if (old.key) remove(ref(db, `${ROOM_ROOT}/chatByDay/${todayKey}/${old.key}`)).catch(() => { });
-                    });
-                }
-            } catch {
-                showChatError("ส่งข้อความไม่สำเร็จ (ไฟล์อาจใหญ่เกินไปหรือการเชื่อมต่อขัดข้อง)");
-            } finally {
-                elChatSendBtn.disabled = false;
-            }
-        });
+        async function sendChatMessagePayload({text="",media=null}={}){
+            if(!state.currentUser){openNameModal(false);return false;}
+            if(!db){const detail=firebaseInitError;console.error("TermQ chat blocked because Firebase is unavailable:",detail||"db is null");showChatError("Firebase ยังไม่พร้อมใช้งาน"+(detail?": "+detail:" กรุณารีเฟรชหน้าเว็บ"));return false;}
+            text=String(text||"").trim();if(!text&&!media)return false;showChatError("");
+            elChatSendBtn.disabled=true;elChatForm.classList.remove("chat-form-sending");void elChatForm.offsetWidth;elChatForm.classList.add("chat-form-sending");window.setTimeout(()=>elChatForm.classList.remove("chat-form-sending"),260);
+            try{
+                const todayKey=getTodayDateKey();if(todayKey!==currentChatDateKey)subscribeTodayChat();
+                const payload={user:state.currentUser,senderId:termqClientId,avatar:state.userAvatar||"",text:text||"",ts:getServerNow()};
+                if(media){payload.mediaType=media.type;if(media.type==="images")payload.mediaList=media.list;else payload.mediaData=media.data;if(media.duration)payload.audioDurationSec=media.duration;}
+                const newMsgRef=push(ref(db,`${ROOM_ROOT}/chatByDay/${todayKey}`));await set(newMsgRef,payload);
+                elChatTextInput.value="";if(media===state.pendingChatMedia)clearPendingChatMedia();elChatMessages.scrollTop=elChatMessages.scrollHeight;
+                if(state.chatMessages.length>MAX_CHAT_HISTORY){const overflow=state.chatMessages.slice(0,state.chatMessages.length-MAX_CHAT_HISTORY);overflow.forEach(old=>{if(old.key)remove(ref(db,`${ROOM_ROOT}/chatByDay/${todayKey}/${old.key}`)).catch(()=>{});});}
+                return true;
+            }catch{showChatError("ส่งข้อความไม่สำเร็จ (ไฟล์อาจใหญ่เกินไปหรือการเชื่อมต่อขัดข้อง)");return false;}
+            finally{elChatSendBtn.disabled=false;}
+        }
+        elChatForm.addEventListener("submit",async e=>{e.preventDefault();if(chatRecorder&&chatRecorder.state!=="inactive"){stopChatRecording(false,true);return;}if(!state.currentUser){openNameModal(false);return;}await sendChatMessagePayload({text:elChatTextInput.value.trim(),media:state.pendingChatMedia});});
 
         elLightbox.addEventListener("click", event => {if(event.target===elLightboxPrev||event.target===elLightboxNext)return;elLightbox.hidden=true;elLightboxImg.src="";activeGallery=[];});
 
@@ -2991,12 +2976,12 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                 const candidate={videoId:item.videoId,title:item.title,channel:item.channel,durationSec:item.durationSec,viewCount:item.viewCount||0};
                 if(fastHit)fastMatches.push(candidate);else fuzzyCandidates.push(candidate);
             };
-            state.history.slice(-30).reverse().forEach(addCandidate);
+            [...state.history].reverse().forEach(addCandidate);
             if(typeof autoDjPoolItems!=="undefined"&&Array.isArray(autoDjPoolItems))autoDjPoolItems.forEach(addCandidate);
             Object.values(readAllLocalCacheMap()).forEach(entry=>{if(entry&&Array.isArray(entry.items))entry.items.forEach(addCandidate)});
             let results=fastMatches;
             if(rawQuery&&fastMatches.length<8&&fuzzyCandidates.length){const fuzzy=fuzzyCandidates.map(item=>({...item,score:scoreLocalMusicMatch(item,rawQuery,historyMap)})).filter(item=>item.score>0);results=fastMatches.concat(fuzzy.sort((a,b)=>(b.score||0)-(a.score||0)));}
-            return results.slice(0,livePreview?12:50).map(({score,...item})=>item);
+            return results.slice(0,livePreview?150:500).map(({score,...item})=>item);
         }
         async function readSharedSearchCache(queryKey, ttlMs = SHARED_CACHE_TTL_MS) {
             if (!db) return null;
@@ -5810,7 +5795,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                 return;
             }
             const fragment = document.createDocumentFragment();
-            for (const item of visible.slice(0, 150)) {
+            for (const item of visible.slice(0, 500)) {
                 const profile = detectTrackProfile(item.title, item.channel, item.description, item.tags);
                 const row = document.createElement("article");
                 row.className = "autodj-pool-item";
@@ -6585,9 +6570,9 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
             renderSearchQuotaError(check);
 
             if (!q) {
-                const recentHits = searchLocalSuggestions("");
+                const recentHits = searchLocalSuggestions("", { livePreview: false });
                 elCatalogLabel.textContent = recentHits.length
-                    ? "เพลงที่เล่นล่าสุดในห้อง"
+                    ? `เพลงที่เคยเล่นและในคลัง (${recentHits.length.toLocaleString("th-TH")})`
                     : "พิมพ์ชื่อเพลงเพื่อค้นหา";
                 elCacheBadge.hidden = recentHits.length === 0;
                 renderSearchItems(recentHits, check.ok);
@@ -6650,7 +6635,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                 elSearchResults.innerHTML = '<li style="padding:10px;color:var(--muted);"></li>';
                 elSearchResults.firstElementChild.textContent = message;
             };
-            if (!q) { elCatalogLabel.textContent = "พิมพ์ชื่อเพลงเพื่อค้นหา หรือเลือกเพลงที่เคยเล่น"; elSearchResults.innerHTML = ""; return; }
+            if (!q) { await previewFreeSearch(""); return; }
             if (q.length < 2 && !extractYouTubeId(q)) { showStatus("พิมพ์อย่างน้อย 2 ตัวอักษรเพื่อค้นหา"); return; }
             elSearchSubmitBtn.disabled = true;
             showStatus("กำลังค้นหาบน YouTube...");
@@ -6922,7 +6907,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
         let searchCollapsedState=false;const updateSearchCollapse=()=>{searchScrollRaf=0;const root=document.documentElement;const desktopFixedSearch=window.matchMedia("(min-width: 960px) and (hover: hover) and (pointer: fine)").matches&&!root.classList.contains("is-ipad")&&!root.classList.contains("is-android")&&!root.classList.contains("is-smart-tv");if(desktopFixedSearch){searchCollapsedState=false;elSearchSticky.classList.remove("is-collapsed","is-expanded-manual");return;}const top=Math.max(window.scrollY||0,elAppScrollShell?.scrollTop||0);if(top<70){searchCollapsedState=false;elSearchSticky.classList.remove("is-collapsed","is-expanded-manual");return;}if(top>140)searchCollapsedState=true;if(searchCollapsedState&&elSearchPopover.hidden&&!elSearchSticky.classList.contains("is-expanded-manual"))elSearchSticky.classList.add("is-collapsed");else if(!searchCollapsedState)elSearchSticky.classList.remove("is-collapsed");};
         const queueSearchCollapseUpdate=()=>{if(!searchScrollRaf)searchScrollRaf=requestAnimationFrame(updateSearchCollapse);};
         window.addEventListener("scroll",queueSearchCollapseUpdate,{passive:true});elAppScrollShell?.addEventListener("scroll",queueSearchCollapseUpdate,{passive:true});
-        elSearchCollapseBtn?.addEventListener("click",()=>{elSearchSticky.classList.add("is-expanded-manual");elSearchSticky.classList.remove("is-collapsed");if(isAndroidDevice)setTimeout(()=>elSearchInput.focus({preventScroll:true}),180);else elSearchInput.focus({preventScroll:true});});
+        elSearchCollapseBtn?.addEventListener("click",()=>{elSearchSticky.classList.add("is-expanded-manual");elSearchSticky.classList.remove("is-collapsed");if(state.currentUser){setSearchPopoverVisible(true);void previewFreeSearch(elSearchInput.value);}if(isAndroidDevice)setTimeout(()=>elSearchInput.focus({preventScroll:true}),180);else elSearchInput.focus({preventScroll:true});});
         document.addEventListener("pointerdown",event=>{if(!elSearchSticky.contains(event.target)&&elSearchSticky.classList.contains("is-expanded-manual")){setSearchPopoverVisible(false);elSearchSticky.classList.remove("is-expanded-manual");queueSearchCollapseUpdate();}});
         document.addEventListener("keydown",event=>{if(event.key==="Escape"&&elSearchSticky.classList.contains("is-expanded-manual")){elSearchSticky.classList.remove("is-expanded-manual");queueSearchCollapseUpdate();}});
         queueSearchCollapseUpdate();
@@ -7279,7 +7264,8 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
             if (e.code === "KeyR") {
                 e.preventDefault();
                 if (chatPanel?.classList.contains("is-collapsed")) chatCollapseToggle?.click();
-                requestAnimationFrame(() => elChatVoiceBtn?.click());
+                if(chatRecorder&&chatRecorder.state!=="inactive")stopChatRecording(false,true);
+                else requestAnimationFrame(() => elChatVoiceBtn?.click());
                 return;
             }
 
