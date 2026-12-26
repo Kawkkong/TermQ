@@ -5819,6 +5819,9 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                 setQueueActionIcon(add, initiallyDuplicate ? "added" : initialCheck.ok ? "add" : "locked",
                     initiallyDuplicate ? "เพลงนี้อยู่ในคิวหรือกำลังเล่นอยู่แล้ว" : initialCheck.ok ? "เพิ่มเพลงเข้าคิว" : initialCheck.reason, { showText: true });
                 add.addEventListener("click", async () => {
+                    if (document.activeElement === elAutoDjPoolSearch && (isAndroidDevice || IS_IOS_DEVICE)) {
+                        elAutoDjPoolSearch.blur();
+                    }
                     add.disabled = true;
                     setQueueActionIcon(add, "loading", "กำลังเพิ่มเพลง", { showText: true });
                     const ok = await enqueueTrack(item);
@@ -6378,10 +6381,15 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                         }
                         try {
                             if (!(state.perfMode === "battery" || isSmartTv)) {
-                                li.style.maxHeight = li.offsetHeight + "px";
+                                const startHeight = li.offsetHeight;
+                                li.style.maxHeight = startHeight + "px";
+                                // Stage 1: Slide straight out horizontally first.
+                                li.classList.add("queue-item-sliding");
+                                await new Promise(r => setTimeout(r, 200));
+                                // Stage 2: Collapse height and spacing after the slide completes.
                                 void li.offsetHeight;
-                                li.classList.add("queue-item-leaving");
-                                await new Promise(r => setTimeout(r, 230));
+                                li.classList.add("queue-item-collapsing");
+                                await new Promise(r => setTimeout(r, 200));
                             }
                             await remove(ref(db, `${ROOM_ROOT}/queue/${track.key}`));
                             const ownerKey = track.addedById ? safeUserKey(track.addedById) : safeUserKey(track.addedBy);
@@ -6396,7 +6404,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                             }
                             showKbToast("ลบเพลงออกจากคิวแล้ว คืนโควตาให้เรียบร้อย");
                         } catch (err) {
-                            li.classList.remove("queue-item-leaving");
+                            li.classList.remove("queue-item-sliding", "queue-item-collapsing");
                             li.style.maxHeight = "";
                             delBtn.disabled = false;
                             showKbToast("⚠️ ลบเพลงไม่สำเร็จ กรุณาลองอีกครั้ง");
@@ -6507,6 +6515,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
 
         async function performFullYouTubeSearch(queryText, { forceRefresh = false } = {}) {
             const q = String(queryText || "").trim();
+            if (isAndroidDevice || IS_IOS_DEVICE) elSearchInput.blur();
             const queryKey = normalizeQueryKey(q);
             const isSameQueryAsRendered = Boolean(queryKey && queryKey === lastRenderedSearchQueryKey);
             const previousItems = forceRefresh && isSameQueryAsRendered ? [...currentSearchItems] : [];
@@ -6689,6 +6698,10 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
             }
             if (button && button.disabled) return false;
 
+            if (document.activeElement === elSearchInput && (isAndroidDevice || IS_IOS_DEVICE || !searchKeyboardNavActive)) {
+                elSearchInput.blur();
+            }
+
             const row = button && button.closest(".search-row");
             if (row) {
                 row.classList.remove("is-added-pop");
@@ -6770,12 +6783,16 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                     updateSearchHighlight();
                 });
                 const btn = li.querySelector("button");
-                btn.addEventListener("mousedown", (e) => e.preventDefault());
+                if (!isAndroidDevice && !IS_IOS_DEVICE) {
+                    btn.addEventListener("mousedown", (e) => e.preventDefault());
+                }
                 btn.addEventListener("click", (e) => {
                     e.stopPropagation();
                     selectAndEnqueueSearchItem(item, btn);
                 });
-                li.addEventListener("mousedown", (e) => e.preventDefault());
+                if (!isAndroidDevice && !IS_IOS_DEVICE) {
+                    li.addEventListener("mousedown", (e) => e.preventDefault());
+                }
                 li.addEventListener("click", () => {
                     if (btn.disabled) { showKbToast(btn.title); return; }
                     selectAndEnqueueSearchItem(item, btn);
