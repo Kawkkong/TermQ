@@ -3928,3 +3928,23 @@ button.status-pill { cursor: pointer; }
 :root.is-smart-tv .queue-item.queue-item-fading,
 :root[data-perf="battery"] .queue-item.queue-item-collapsing,
 :root.is-smart-tv .queue-item.queue-item-collapsing { transition:none !important; }
+
+
+/* Auto-DJ pool: compact delete affordance stays clear of track information. */
+.autodj-slide-delete-track {
+    left: auto;
+    right: 4px;
+    width: min(148px, calc(100% - 8px));
+    justify-content: flex-end;
+    padding: 3px;
+}
+.autodj-slide-knob {
+    width: 32px;
+    height: 32px;
+    flex-basis: 32px;
+}
+.autodj-slide-label {
+    padding-left: 0;
+    padding-right: 34px;
+    font-size: 11px;
+}
