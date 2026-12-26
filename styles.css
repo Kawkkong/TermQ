@@ -3847,3 +3847,16 @@ button.status-pill:active { transform: scale(0.97); }
     .kb-help-grid { grid-template-columns: minmax(0, 1fr); }
     #kb-help-modal .modal-sheet { padding: 16px; }
 }
+
+/* Android: isolate volume controls and the video surface from glass-card repaints. */
+:root.is-android .np-actions-right {
+    contain: layout style paint;
+    transform: translateZ(0);
+}
+:root.is-android .player-stage:not(.is-pseudo-fullscreen) {
+    transform: translateZ(0);
+    isolation: isolate;
+}
+:root.is-android .volume-mute-btn:active {
+    transform: none;
+}
