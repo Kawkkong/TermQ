@@ -3948,3 +3948,16 @@ button.status-pill { cursor: pointer; }
     padding-right: 34px;
     font-size: 11px;
 }
+
+
+/* Auto-DJ pool: prevent flex-shrink from collapsing rows in the scroll column. */
+.autodj-pool-list {
+    align-items: stretch;
+    gap: 8px;
+}
+.autodj-pool-list > .autodj-pool-item {
+    box-sizing: border-box;
+    flex: 0 0 auto;
+    width: 100%;
+    min-height: 58px;
+}
