@@ -25,10 +25,12 @@
         [aria-pressed="true"] { box-shadow: inset 0 0 0 2px currentColor; }
         :where(${SELECTOR}) { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
         tq-fx { position: absolute; inset: 0; overflow: hidden; border-radius: inherit; pointer-events: none; display: block; }
-        tq-fx.held { background: currentColor; opacity: 0.2; transition: opacity 120ms; }
-        tq-fx.held.off { opacity: 0.08; }
+        tq-fx.held { background: rgba(18, 14, 32, 0.14); opacity: 1; transition: opacity 120ms; }
+        tq-fx.held.off { opacity: 0.35; }
+        :root[data-theme="dark"] tq-fx.held { background: rgba(0, 0, 0, 0.26); }
         tq-fx i { position: absolute; border-radius: 50%;
-            background: radial-gradient(circle, currentColor 0%, transparent 70%); }
+            background: radial-gradient(circle, rgba(18, 14, 32, 0.16) 0%, transparent 70%); }
+        :root[data-theme="dark"] tq-fx i { background: radial-gradient(circle, rgba(255, 255, 255, 0.16) 0%, transparent 70%); }
     `;
     document.head.appendChild(style);
     const refresh = () => root.classList.toggle("fx-rich", rich());
@@ -84,7 +86,7 @@
         const target = (icon && el.closest(".volume-control-pill")) || el;
         const wide = android ? false : target.offsetWidth > 160;
         const depth = wide ? 0.975 : icon ? 0.86 : touch ? 0.91 : 0.94;
-        const frame = flat || reduced.matches ? { opacity: 0.7 } : { scale: depth };
+        const frame = android && touch ? (flat || reduced.matches ? { opacity: 0.84 } : { scale: depth, filter: "brightness(0.88)" }) : (flat || reduced.matches ? { opacity: 0.7 } : { scale: depth });
         const animation = target.animate([frame], { duration: 130, easing: "cubic-bezier(.2,.8,.3,1)", fill: "forwards" });
         let held = null;
         // ในช่องค้นหาไม่ใส่แถบสี (ดูเป็นสีเทา งง) และบน Android ข้าม DOM injection/getComputedStyle
@@ -92,7 +94,7 @@
             held = layerIn(el);
             held.className = "held";
         }
-        active.set(key, { el, target, animation, held, flat, android, depth, at: performance.now() });
+        active.set(key, { el, target, animation, held, flat, android, depth, touch, at: performance.now() });
         // เมนูเลือกของระบบอาจกลืนจังหวะปล่อยนิ้ว จึงคืนรูปเอง
         if (el.matches("select")) release(key, true);
     }
@@ -101,16 +103,16 @@
         const item = active.get(key);
         if (!item) return;
         active.delete(key);
-        const { el, target, animation, held, flat, android, depth, at } = item;
+        const { el, target, animation, held, flat, android, depth, touch, at } = item;
         setTimeout(() => {
             // เด้งต่อจากขนาดปัจจุบันครั้งเดียว แบบยืดหยุ่น (บน Android ข้าม getComputedStyle เพื่อลด reflow)
             const from = android ? (depth ?? 0.96) : (parseFloat(getComputedStyle(target).scale) || 1);
             animation.cancel();
             held?.done();
-            if (flat || reduced.matches) return;
+            if (flat || reduced.matches) { if (android && touch) target.animate([{ filter: "brightness(0.88)" }, { filter: "brightness(1)" }], { duration: 140, easing: "ease-out" }); return; }
             const rest = !android && rich() && el.matches(":hover") && !el.matches(ICON) ? 1.02 : 1;
             target.animate(
-                [{ scale: from }, { scale: rest }],
+                [{ scale: from, filter: android && touch ? "brightness(0.88)" : "brightness(1)" }, { scale: rest, filter: "brightness(1)" }],
                 { duration: pop ? 380 : 180, easing: pop ? "cubic-bezier(.34,1.9,.5,1)" : "ease-out" }
             );
         }, Math.max(0, 130 - (performance.now() - at)));
