@@ -1,5 +1,5 @@
 // เอฟเฟกต์กดปุ่ม
-// ทุกอุปกรณ์ (ยกเว้น Smart TV): ยุบตอนกด เด้งตอนปล่อย มีวงแหวนยืนยันว่ากดแล้ว
+// ทุกอุปกรณ์ (ยกเว้น Smart TV): ยุบตอนกด เด้งตอนปล่อย นิ้วกดค้างแล้วยุบค้างพร้อมแถบสี
 // PC สเปคสูง + เมาส์: เพิ่ม hover เด้ง และระลอกแสงจากจุดที่คลิก
 (() => {
     const SMART_TV = /SMART-TV|SmartTV|Tizen|Web0S|WebOS|BRAVIA|HbbTV|NetCast|Viera|GoogleTV|Android TV/i;
@@ -22,9 +22,11 @@
         html.fx-rich :is(${SELECTOR}):not(:disabled):not(${FLAT}, ${ICON}):hover { scale: 1.02; }
         ${ICON}:active { transform: none !important; }
         [aria-pressed="true"] { box-shadow: inset 0 0 0 2px currentColor; }
-        .tq-fx { position: fixed; z-index: 2147483647; pointer-events: none; overflow: hidden; box-sizing: border-box; }
-        .tq-fx.ring { border: 2px solid currentColor; }
-        .tq-fx i { position: absolute; border-radius: 50%;
+        :where(${SELECTOR}) { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+        tq-fx { position: absolute; inset: 0; overflow: hidden; border-radius: inherit; pointer-events: none; display: block; }
+        tq-fx.held { background: currentColor; opacity: 0.2; transition: opacity 120ms; }
+        tq-fx.held.off { opacity: 0.08; }
+        tq-fx i { position: absolute; border-radius: 50%;
             background: radial-gradient(circle, currentColor 0%, transparent 70%); }
     `;
     document.head.appendChild(style);
@@ -38,29 +40,23 @@
         return el && !el.disabled && el.getAttribute("aria-disabled") !== "true" ? el : null;
     };
 
-    // ชั้นเอฟเฟกต์วางทับปุ่ม จึงไม่แตะ layout ของปุ่มเดิม
-    function overlay(el, className) {
-        const box = el.getBoundingClientRect();
-        if (!box.width || !box.height) return null;
-        const layer = document.createElement("span");
-        layer.className = "tq-fx " + className;
+    // ชั้นเอฟเฟกต์เป็นลูกของปุ่ม: เลื่อนหน้าแล้วตามไปด้วย และไม่ล้นออกนอกขอบ
+    function layerIn(el) {
+        const layer = document.createElement("tq-fx");
         layer.setAttribute("aria-hidden", "true");
-        const css = getComputedStyle(el);
-        Object.assign(layer.style, {
-            left: box.left + "px", top: box.top + "px",
-            width: box.width + "px", height: box.height + "px",
-            borderRadius: css.borderRadius, color: css.color
-        });
-        (document.fullscreenElement || document.body).appendChild(layer);
-        return { layer, box };
+        const restore = getComputedStyle(el).position === "static";
+        if (restore) el.style.position = "relative";
+        el.appendChild(layer);
+        layer.done = () => {
+            layer.remove();
+            if (restore && !el.querySelector(":scope > tq-fx")) el.style.position = "";
+        };
+        return layer;
     }
 
-    const removeAfter = (animation, node) => { animation.onfinish = animation.oncancel = () => node.remove(); };
-
     function ripple(el, x, y) {
-        const fx = overlay(el, "ripple");
-        if (!fx) return;
-        const { layer, box } = fx;
+        const box = el.getBoundingClientRect();
+        const layer = layerIn(el);
         const size = Math.hypot(box.width, box.height) * 2;
         const dot = document.createElement("i");
         Object.assign(dot.style, {
@@ -68,63 +64,97 @@
             left: (x - box.left - size / 2) + "px", top: (y - box.top - size / 2) + "px"
         });
         layer.appendChild(dot);
-        removeAfter(dot.animate(
-            [{ transform: "scale(0)", opacity: 0.45 }, { transform: "scale(1)", opacity: 0 }],
-            { duration: 550, easing: "cubic-bezier(.2,.7,.3,1)" }
-        ), layer);
+        const animation = dot.animate(
+            [{ transform: "scale(0)", opacity: 0.4 }, { transform: "scale(1)", opacity: 0 }],
+            { duration: 500, easing: "cubic-bezier(.2,.7,.3,1)" }
+        );
+        animation.onfinish = animation.oncancel = layer.done;
     }
 
-    function ring(el) {
-        if (lite() || reduced.matches || !el.isConnected) return;
-        const fx = overlay(el, "ring");
-        if (!fx) return;
-        removeAfter(fx.layer.animate(
-            [{ transform: "scale(1)", opacity: 0.7 }, { transform: "scale(1.08)", opacity: 0 }],
-            { duration: 380, easing: "ease-out" }
-        ), fx.layer);
-    }
-
-    function press(key, el) {
+    function press(key, el, touch) {
         release(key, false);
         const flat = el.matches(FLAT);
         const icon = el.matches(ICON);
         const target = (icon && el.querySelector("svg")) || el;
-        const depth = icon ? 0.88 : el.offsetWidth > 160 ? 0.98 : 0.95; // ปุ่มกว้างยุบน้อยกว่า
+        // นิ้วบังปุ่มอยู่ จึงยุบลึกกว่าเมาส์
+        const depth = icon ? (touch ? 0.8 : 0.88) : el.offsetWidth > 160 ? 0.975 : touch ? 0.91 : 0.95;
         const frame = flat || reduced.matches ? { opacity: 0.7 } : { scale: depth };
-        const animation = target.animate([frame], { duration: 90, easing: "ease-out", fill: "forwards" });
-        active.set(key, { el, target, animation, depth, flat, icon, at: performance.now() });
+        const animation = target.animate([frame], { duration: 80, easing: "ease-out", fill: "forwards" });
+        // แถบสีค้างไว้ตลอดที่กด ให้รู้ว่ากำลังจะกดอะไร
+        let held = null;
+        if (touch && !el.matches(".section-header")) {
+            held = layerIn(el);
+            held.className = "held";
+        }
+        active.set(key, { el, target, animation, held, depth, flat, icon, at: performance.now() });
     }
 
     function release(key, pop) {
         const item = active.get(key);
         if (!item) return;
         active.delete(key);
-        const { el, target, animation, depth, flat, icon, at } = item;
+        const { el, target, animation, held, depth, flat, icon, at } = item;
         // แตะเร็วมากก็ยังเห็นการยุบ
         setTimeout(() => {
             animation.cancel();
-            if (!pop || flat) return;
-            if (!icon) ring(el);
-            if (reduced.matches) return;
+            held?.done();
+            if (!pop || flat || reduced.matches) return;
             const rest = !icon && rich() && el.matches(":hover") ? 1.02 : 1;
             target.animate(
                 [{ scale: depth }, { scale: rest + 0.025, offset: 0.6 }, { scale: rest }],
                 { duration: 220, easing: "ease-out" }
             );
-        }, Math.max(0, 90 - (performance.now() - at)));
+        }, Math.max(0, 110 - (performance.now() - at)));
     }
 
     const options = { capture: true, passive: true };
     document.addEventListener("pointerdown", event => {
-        if (event.button !== 0) return;
+        if (event.pointerType === "touch" || event.button !== 0) return;
         const el = findButton(event.target);
         if (!el) return;
         if (rich() && event.pointerType === "mouse" && !el.matches(`${FLAT}, ${ICON}`)) ripple(el, event.clientX, event.clientY);
-        press(event.pointerId, el);
+        press(event.pointerId, el, false);
     }, options);
     document.addEventListener("pointerup", event => release(event.pointerId, true), options);
-    // นิ้วเลื่อนจอ = ยกเลิก ไม่ต้องเด้ง
     document.addEventListener("pointercancel", event => release(event.pointerId, false), options);
+
+    const touches = new Map(); // identifier -> จุดเริ่มแตะ
+    document.addEventListener("touchstart", event => {
+        for (const t of event.changedTouches) {
+            const el = findButton(t.target);
+            if (!el) continue;
+            touches.set(t.identifier, { el, x: t.clientX, y: t.clientY, off: false });
+            press("t" + t.identifier, el, true);
+        }
+    }, options);
+    document.addEventListener("touchmove", event => {
+        for (const t of event.changedTouches) {
+            const state = touches.get(t.identifier);
+            if (!state || state.off) continue;
+            const box = state.el.getBoundingClientRect();
+            const outside = t.clientX < box.left || t.clientX > box.right || t.clientY < box.top || t.clientY > box.bottom;
+            if (!outside && Math.hypot(t.clientX - state.x, t.clientY - state.y) < 12) continue;
+            // ลากออกแล้ว: ปุ่มยังยุบค้าง แต่สีจางลง บอกว่าปล่อยตอนนี้จะไม่ใช่การกด
+            state.off = true;
+            active.get("t" + t.identifier)?.held?.classList.add("off");
+        }
+    }, options);
+    const endTouch = cancelled => event => {
+        for (const t of event.changedTouches) {
+            const state = touches.get(t.identifier);
+            if (!state) continue;
+            touches.delete(t.identifier);
+            const clicked = !cancelled && !state.off;
+            release("t" + t.identifier, clicked);
+            if (clicked) navigator.vibrate?.(10); // สั่นสั้นๆ บน Android ว่ากดแล้ว
+        }
+    };
+    document.addEventListener("touchend", endTouch(false), options);
+    document.addEventListener("touchcancel", endTouch(true), options);
+    // กดค้างแล้วไม่ให้เมนูเลือกข้อความของระบบเด้งขึ้นมาแทรก
+    document.addEventListener("contextmenu", event => {
+        if (touches.size && findButton(event.target)) event.preventDefault();
+    }, true);
     document.addEventListener("pointerover", event => {
         if (!rich() || event.pointerType !== "mouse") return;
         const el = findButton(event.target);
