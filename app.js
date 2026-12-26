@@ -133,8 +133,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             ? savedPerf
             : (isDesktopDevice ? "normal" : "battery");
         const savedQuality = safeGetStorage("termq_quality") || "default";
-        const AUDIO_OFFSET_STORAGE_KEY = "termq_audio_offset_ms_v2";
-        const DEFAULT_AUDIO_OFFSET_MS = isAndroidDevice ? 200 : 0;
+        const AUDIO_OFFSET_STORAGE_KEY = "termq_audio_offset_ms_v3";
+        const DEFAULT_AUDIO_OFFSET_MS = isAndroidDevice ? 250 : 0;
         const savedAudioOffsetRaw = safeGetStorage(AUDIO_OFFSET_STORAGE_KEY);
         let deviceAudioOffsetMs = savedAudioOffsetRaw !== "" && Number.isFinite(Number(savedAudioOffsetRaw))
             ? Math.max(-1000, Math.min(1000, Math.round(Number(savedAudioOffsetRaw))))
@@ -337,18 +337,28 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             if (value) value.textContent = `${deviceAudioOffsetMs > 0 ? "+" : ""}${(deviceAudioOffsetMs / 1000).toFixed(2)} วิ`;
         }
 
+        let audioOffsetApplyTimer = null;
+
         function adjustDeviceAudioOffset(deltaMs) {
             const direction = Number(deltaMs) < 0 ? -1 : 1;
-            deviceAudioOffsetMs = Math.max(-1000, Math.min(1000, deviceAudioOffsetMs + (direction * 25)));
+            deviceAudioOffsetMs = Math.max(-1000, Math.min(1000, deviceAudioOffsetMs + (direction * 50)));
             safeSetStorage(AUDIO_OFFSET_STORAGE_KEY, String(deviceAudioOffsetMs));
             updateDeviceAudioOffsetUI();
-            resetInterpolatedPlayerClock();
-            // The offset is device-local; align this player without publishing to Firebase.
-            if (state.nowPlaying && ytPlayer && ytPlayerReady) {
-                convergeSyncToGreen({ silent: true, maxAttempts: 4, manual: true }).catch(error => {
-                    console.warn("[TermQ] Device audio offset convergence failed:", error);
-                });
-            }
+            clearTimeout(audioOffsetApplyTimer);
+            audioOffsetApplyTimer = setTimeout(() => {
+                audioOffsetApplyTimer = null;
+                resetInterpolatedPlayerClock();
+                // The offset is device-local; align this player without publishing to Firebase.
+                if (state.nowPlaying && ytPlayer && ytPlayerReady) {
+                    // Cancel any older convergence run so the latest offset is always applied.
+                    activeConvergeRunId++;
+                    isConvergingSync = false;
+                    activeConvergePromise = null;
+                    convergeSyncToGreen({ silent: true, maxAttempts: 4, manual: true }).catch(error => {
+                        console.warn("[TermQ] Device audio offset convergence failed:", error);
+                    });
+                }
+            }, 350);
             return deviceAudioOffsetMs;
         }
 
@@ -357,11 +367,11 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             const plus = document.getElementById("audio-offset-plus");
             if (minus && minus.dataset.offsetBound !== "true") {
                 minus.dataset.offsetBound = "true";
-                minus.addEventListener("click", () => adjustDeviceAudioOffset(-25));
+                minus.addEventListener("click", () => adjustDeviceAudioOffset(-50));
             }
             if (plus && plus.dataset.offsetBound !== "true") {
                 plus.dataset.offsetBound = "true";
-                plus.addEventListener("click", () => adjustDeviceAudioOffset(25));
+                plus.addEventListener("click", () => adjustDeviceAudioOffset(50));
             }
             updateDeviceAudioOffsetUI();
         }
@@ -1197,9 +1207,9 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 <h2 class="section-header">กำลังเล่นอยู่</h2>
                 <div class="np-heading-actions">
                     <div class="audio-offset-ctrl" id="audio-offset-ctrl" title="จูนดีเลย์เสียงเฉพาะเครื่องนี้ (+ เร่งให้เร็วขึ้น / − ชะลอให้ช้าลง)">
-                        <button type="button" class="audio-offset-btn" id="audio-offset-minus" aria-label="ชะลอเสียง 25 มิลลิวินาที">−</button>
+                        <button type="button" class="audio-offset-btn" id="audio-offset-minus" aria-label="ชะลอเสียง 50 มิลลิวินาที">−</button>
                         <span class="audio-offset-val" id="audio-offset-val">${deviceAudioOffsetMs > 0 ? "+" : ""}${(deviceAudioOffsetMs / 1000).toFixed(2)} วิ</span>
-                        <button type="button" class="audio-offset-btn" id="audio-offset-plus" aria-label="เร่งเสียง 25 มิลลิวินาที">+</button>
+                        <button type="button" class="audio-offset-btn" id="audio-offset-plus" aria-label="เร่งเสียง 50 มิลลิวินาที">+</button>
                     </div>
                     <button type="button" class="sync-indicator-btn" id="manual-sync-btn" title="แตะเพื่อซิงก์ทันที · กดค้างเพื่อปรับค่าดีเลย์ (วิ)" aria-label="ซิงก์ทันที กดค้างเพื่อปรับค่าดีเลย์ (วิ)">
                         <span class="sync-dot checking" id="sync-dot" aria-hidden="true"></span><span class="sr-only" id="sync-status">กำลังตรวจสอบ</span>
