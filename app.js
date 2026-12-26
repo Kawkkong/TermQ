@@ -788,7 +788,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             if (isAndroidDevice) {
                 const now = performance.now();
                 const elapsed = now - androidLastVolumeIpcAt;
-                if (immediate || elapsed >= 220) {
+                if (immediate || elapsed >= 420) {
                     clearTimeout(androidVolumeIpcTimer);
                     androidVolumeIpcTimer = null;
                     androidLastVolumeIpcAt = now;
@@ -799,7 +799,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                         androidVolumeIpcTimer = null;
                         androidLastVolumeIpcAt = performance.now();
                         flushAndroidVolumeNow();
-                    }, 220 - elapsed);
+                    }, 420 - elapsed);
                 }
                 return;
             }
@@ -838,7 +838,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             const effectiveVol = muted ? 0 : baseVol;
             const iconKey = muted ? "muted" : (baseVol <= 35 ? "low" : (baseVol <= 70 ? "mid" : "high"));
             if (muteBtn) {
-                if (muteBtn.dataset.volIconKey !== iconKey) {
+                if (!isHardwareVolumeMobile && muteBtn.dataset.volIconKey !== iconKey) {
                     muteBtn.innerHTML = getVolumeSvg(baseVol, muted);
                     muteBtn.dataset.volIconKey = iconKey;
                 }
@@ -5839,21 +5839,85 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                 remove.textContent = "×";
                 remove.setAttribute("aria-label", "ลบออกจากคลัง");
                 remove.title = "ลบออกจากคลัง";
-                remove.addEventListener("click", async () => {
-                    remove.disabled = true;
-                    remove.textContent = "…";
-                    try {
-                        await excludeAutoDjSong(item.videoId);
-                        showKbToast("นำเพลงออกจากคลังสุ่มของทุกคนแล้ว");
-                    } catch (error) {
-                        remove.disabled = false;
-                        remove.textContent = "×";
-                        showKbToast("ลบเพลงไม่สำเร็จ ลองอีกครั้ง");
-                        console.warn("[TermQ] Auto-DJ song exclusion failed:", error);
+                const slideTrack = document.createElement("div");
+                slideTrack.className = "autodj-slide-delete-track";
+                slideTrack.setAttribute("aria-hidden", "true");
+                const slideKnob = document.createElement("span");
+                slideKnob.className = "autodj-slide-knob";
+                slideKnob.textContent = "×";
+                const slideLabel = document.createElement("span");
+                slideLabel.className = "autodj-slide-label";
+                slideLabel.textContent = "เลื่อนเพื่อลบ ›››";
+                slideTrack.append(slideKnob, slideLabel);
+                let holdTimer = null, pointerId = null, startX = 0, startY = 0, lastX = 0, dragStartX = 0;
+                let maxTravel = 0, progress = 0, armed = false, movedDuringHold = false, deleteInFlight = false;
+                const clearHold = () => { clearTimeout(holdTimer); holdTimer = null; };
+                const resetSlide = () => {
+                    slideTrack.classList.remove("is-dragging", "is-ready");
+                    slideKnob.style.transform = "translate3d(0, 0, 0)";
+                    slideLabel.style.opacity = "";
+                    progress = 0; armed = false;
+                    setTimeout(() => row.classList.remove("is-slide-armed"), 180);
+                };
+                const onMove = (event) => {
+                    if (event.pointerId !== pointerId || deleteInFlight) return;
+                    lastX = event.clientX;
+                    if (!armed) {
+                        if (Math.hypot(event.clientX - startX, event.clientY - startY) > 10) { movedDuringHold = true; clearHold(); }
+                        return;
                     }
+                    event.preventDefault();
+                    const dx = Math.max(0, Math.min(maxTravel, event.clientX - dragStartX));
+                    progress = maxTravel > 0 ? dx / maxTravel : 0;
+                    slideKnob.style.transform = `translate3d(${dx}px, 0, 0)`;
+                    slideLabel.style.opacity = String(Math.max(0, 1 - progress * 1.35));
+                    slideTrack.classList.toggle("is-ready", progress >= 0.82);
+                };
+                const onEnd = async (event, cancelled = false) => {
+                    if (event.pointerId !== pointerId) return;
+                    clearHold();
+                    document.removeEventListener("pointermove", onMove);
+                    document.removeEventListener("pointerup", onUp);
+                    document.removeEventListener("pointercancel", onCancel);
+                    if (remove.hasPointerCapture?.(pointerId)) { try { remove.releasePointerCapture(pointerId); } catch { } }
+                    const wasArmed = armed, completed = wasArmed && progress >= 0.82 && !cancelled;
+                    if (!wasArmed && !movedDuringHold && !cancelled) showKbToast("กดค้างแล้วเลื่อนไปทางขวาเพื่อลบเพลงออกจากคลัง");
+                    pointerId = null;
+                    if (completed) {
+                        slideKnob.style.transform = `translate3d(${maxTravel}px, 0, 0)`;
+                        slideLabel.textContent = "กำลังลบ..."; slideLabel.style.opacity = "1";
+                        slideTrack.classList.add("is-ready"); remove.disabled = true; deleteInFlight = true;
+                        try {
+                            await excludeAutoDjSong(item.videoId);
+                            showKbToast("นำเพลงออกจากคลังสุ่มของทุกคนแล้ว");
+                        } catch (error) {
+                            remove.disabled = false; deleteInFlight = false;
+                            slideLabel.textContent = "เลื่อนเพื่อลบ ›››"; slideKnob.style.transform = "translate3d(0, 0, 0)";
+                            slideLabel.style.opacity = ""; slideTrack.classList.remove("is-dragging", "is-ready");
+                            row.classList.add("is-slide-armed"); armed = true; progress = 0;
+                            showKbToast("ลบเพลงไม่สำเร็จ ลองอีกครั้ง");
+                            console.warn("[TermQ] Auto-DJ song exclusion failed:", error);
+                        }
+                    } else if (wasArmed) resetSlide();
+                };
+                const onUp = (event) => onEnd(event, false), onCancel = (event) => onEnd(event, true);
+                remove.addEventListener("pointerdown", (event) => {
+                    if (event.button !== 0 || remove.disabled || deleteInFlight || pointerId !== null) return;
+                    pointerId = event.pointerId; startX = lastX = event.clientX; startY = event.clientY;
+                    movedDuringHold = false; armed = false; progress = 0;
+                    holdTimer = setTimeout(() => {
+                        if (pointerId !== event.pointerId || movedDuringHold || deleteInFlight) return;
+                        armed = true; row.classList.add("is-slide-armed"); slideTrack.classList.add("is-dragging");
+                        dragStartX = lastX; maxTravel = Math.max(40, slideTrack.clientWidth - slideKnob.offsetWidth - 8);
+                        try { remove.setPointerCapture(pointerId); } catch { }
+                    }, 260);
+                    document.addEventListener("pointermove", onMove, { passive: false });
+                    document.addEventListener("pointerup", onUp);
+                    document.addEventListener("pointercancel", onCancel);
                 });
+                remove.addEventListener("contextmenu", event => event.preventDefault());
                 actions.append(add, remove);
-                row.append(info, actions);
+                row.append(info, actions, slideTrack);
                 fragment.appendChild(row);
             }
             elAutoDjPoolList.appendChild(fragment);
@@ -6117,7 +6181,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
             </section>
             <div class="np-actions-right">
               <div class="volume-control-pill ${(state.isMuted || state.volume === 0) ? "is-muted" : ""}" title="ปรับระดับเสียงของเครื่องคุณ (+ / - / M)">
-                <button type="button" class="volume-mute-btn" id="volume-mute-btn" aria-label="ปิดหรือเปิดเสียง">${getVolumeSvg(state.volume, state.isMuted)}</button>
+                <button type="button" class="volume-mute-btn" id="volume-mute-btn" aria-label="ปิดหรือเปิดเสียง">${isHardwareVolumeMobile ? `<span class="vol-icon-on" aria-hidden="true">${getVolumeSvg(100, false)}</span><span class="vol-icon-off" aria-hidden="true">${getVolumeSvg(100, true)}</span>` : getVolumeSvg(state.volume, state.isMuted)}</button>
                 <input type="range" class="volume-slider" id="volume-slider" min="0" max="100" value="${effectiveVol}" style="--vol-pct:${effectiveVol}%" aria-label="ระดับเสียง">
                 <span class="volume-pct" id="volume-pct">${effectiveVol}%</span>
               </div>
@@ -6383,13 +6447,13 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                             if (!(state.perfMode === "battery" || isSmartTv)) {
                                 const startHeight = li.offsetHeight;
                                 li.style.maxHeight = startHeight + "px";
-                                // Stage 1: Slide straight out horizontally first.
-                                li.classList.add("queue-item-sliding");
-                                await new Promise(r => setTimeout(r, 200));
-                                // Stage 2: Collapse height and spacing after the slide completes.
+                                // Stage 1: Fade in place while the row keeps its height.
+                                li.classList.add("queue-item-fading");
+                                await new Promise(r => setTimeout(r, 220));
+                                // Stage 2: Collapse height and spacing after the fade completes.
                                 void li.offsetHeight;
                                 li.classList.add("queue-item-collapsing");
-                                await new Promise(r => setTimeout(r, 200));
+                                await new Promise(r => setTimeout(r, 220));
                             }
                             await remove(ref(db, `${ROOM_ROOT}/queue/${track.key}`));
                             const ownerKey = track.addedById ? safeUserKey(track.addedById) : safeUserKey(track.addedBy);
@@ -6404,7 +6468,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                             }
                             showKbToast("ลบเพลงออกจากคิวแล้ว คืนโควตาให้เรียบร้อย");
                         } catch (err) {
-                            li.classList.remove("queue-item-sliding", "queue-item-collapsing");
+                            li.classList.remove("queue-item-fading", "queue-item-collapsing");
                             li.style.maxHeight = "";
                             delBtn.disabled = false;
                             showKbToast("⚠️ ลบเพลงไม่สำเร็จ กรุณาลองอีกครั้ง");
