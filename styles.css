@@ -1431,6 +1431,12 @@ button.status-pill { cursor: pointer; }
 .volume-mute-btn svg,
 #volume-mute-btn svg { width: 16px; height: 16px; display: block; overflow: visible; pointer-events: none; }
 
+:root.is-hw-volume-mobile .volume-mute-btn .vol-icon-on,
+:root.is-hw-volume-mobile .volume-mute-btn .vol-icon-off { display:inline-flex; align-items:center; justify-content:center; }
+:root.is-hw-volume-mobile .volume-mute-btn .vol-icon-off { display:none; }
+:root.is-hw-volume-mobile .volume-control-pill.is-muted .volume-mute-btn .vol-icon-on { display:none; }
+:root.is-hw-volume-mobile .volume-control-pill.is-muted .volume-mute-btn .vol-icon-off { display:inline-flex; }
+
 .volume-pct {
     min-width: 32px;
     max-width: 100px;
@@ -2233,6 +2239,8 @@ button.status-pill { cursor: pointer; }
 }
 
 .autodj-pool-item {
+    position: relative;
+    overflow: hidden;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -2300,7 +2308,7 @@ button.status-pill { cursor: pointer; }
     height: 34px;
     padding: 0;
     border: 1px solid rgba(225, 29, 72, 0.26);
-    border-radius: 10px;
+    border-radius: 50%;
     background: transparent;
     color: var(--danger);
     font-size: 21px;
@@ -2311,6 +2319,16 @@ button.status-pill { cursor: pointer; }
 }
 .autodj-pool-remove:hover { background-color: var(--danger-soft); }
 :where(:root:not(.fx-press)) .autodj-pool-remove:active { transform: scale(0.9); }
+
+.autodj-slide-delete-track { position:absolute; inset:4px; z-index:4; display:flex; align-items:center; padding:4px; border-radius:999px; background:rgba(225,29,72,.16); border:1px solid rgba(225,29,72,.44); backdrop-filter:blur(6px); -webkit-backdrop-filter:blur(6px); opacity:0; transform:scale(.96); pointer-events:none; transition:opacity 160ms ease,transform 180ms var(--ease-smooth),background-color 140ms ease; user-select:none; -webkit-user-select:none; touch-action:none; }
+:root[data-theme="dark"] .autodj-slide-delete-track { background:rgba(244,63,94,.24); border-color:rgba(255,158,170,.5); }
+.autodj-pool-item.is-slide-armed .autodj-slide-delete-track { opacity:1; transform:scale(1); pointer-events:auto; }
+.autodj-slide-delete-track.is-ready { background:rgba(225,29,72,.32); border-color:#E11D48; }
+.autodj-slide-knob { position:relative; z-index:2; width:36px; height:36px; flex:0 0 36px; border-radius:50%; background:#E11D48; color:#FFF; display:inline-flex; align-items:center; justify-content:center; font-size:18px; font-weight:700; box-shadow:0 4px 12px rgba(225,29,72,.45); will-change:transform; transition:transform 220ms var(--ease-spring); }
+.autodj-slide-delete-track.is-dragging .autodj-slide-knob { transition:none; }
+.autodj-slide-label { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; padding-left:34px; font-size:12.5px; font-weight:700; letter-spacing:.02em; pointer-events:none; background:linear-gradient(90deg,rgba(225,29,72,.55) 0%,rgba(225,29,72,.55) 35%,#FFF 50%,rgba(225,29,72,.55) 65%,rgba(225,29,72,.55) 100%); background-size:220% 100%; -webkit-background-clip:text; background-clip:text; color:transparent; animation:tq-slide-shimmer 1.6s linear infinite; }
+:root[data-theme="dark"] .autodj-slide-label { background:linear-gradient(90deg,rgba(255,179,190,.55) 0%,rgba(255,179,190,.55) 35%,#FFF 50%,rgba(255,179,190,.55) 65%,rgba(255,179,190,.55) 100%); background-size:220% 100%; -webkit-background-clip:text; background-clip:text; color:transparent; }
+@keyframes tq-slide-shimmer { 0% { background-position:120% 0; } 100% { background-position:-100% 0; } }
 
 .autodj-pool-loading { margin: auto; padding: 28px 12px; color: var(--muted); font-size: 13px; text-align: center; }
 
@@ -3898,30 +3916,15 @@ button.status-pill { cursor: pointer; }
     animation: none !important;
 }
 
-/* Stage 1: Pure horizontal slide-out straight to the right (height stays fixed). */
-.queue-item.queue-item-sliding {
-    pointer-events: none;
-    transition: transform 200ms var(--ease-smooth), opacity 180ms ease;
-    transform: translate3d(100%, 0, 0);
-    opacity: 0;
-    will-change: transform, opacity;
-}
-/* Stage 2: Smoothly collapse row height and spacing after slide-out finishes. */
+/* Stage 1: Smooth in-place fade-out (height stays fixed). */
+.queue-item.queue-item-fading { pointer-events:none; opacity:0; transform:scale(.985); transition:opacity 220ms var(--ease-smooth),transform 220ms var(--ease-smooth); will-change:opacity,transform; }
+/* Stage 2: Smoothly collapse row height and spacing after fade-out finishes. */
 .queue-item.queue-item-collapsing {
-    pointer-events: none;
-    overflow: hidden;
-    opacity: 0;
-    transform: translate3d(100%, 0, 0);
-    transition: max-height 200ms var(--ease-smooth), padding-top 200ms var(--ease-smooth), padding-bottom 200ms var(--ease-smooth), margin-top 200ms var(--ease-smooth), margin-bottom 200ms var(--ease-smooth);
-    max-height: 0 !important;
-    padding-top: 0 !important;
-    padding-bottom: 0 !important;
-    margin-top: 0 !important;
-    margin-bottom: 0 !important;
+    pointer-events:none; overflow:hidden; opacity:0; transform:scale(.985);
+    transition:max-height 220ms var(--ease-smooth),padding-top 220ms var(--ease-smooth),padding-bottom 220ms var(--ease-smooth),margin-top 220ms var(--ease-smooth),margin-bottom 220ms var(--ease-smooth);
+    max-height:0 !important; padding-top:0 !important; padding-bottom:0 !important; margin-top:0 !important; margin-bottom:0 !important;
 }
-:root[data-perf="battery"] .queue-item.queue-item-sliding,
-:root.is-smart-tv .queue-item.queue-item-sliding,
+:root[data-perf="battery"] .queue-item.queue-item-fading,
+:root.is-smart-tv .queue-item.queue-item-fading,
 :root[data-perf="battery"] .queue-item.queue-item-collapsing,
-:root.is-smart-tv .queue-item.queue-item-collapsing {
-    transition: none !important;
-}
+:root.is-smart-tv .queue-item.queue-item-collapsing { transition:none !important; }
