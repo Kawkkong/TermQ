@@ -2593,7 +2593,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             existing.forEach((node,key)=>{if(!wanted.has(key))node.remove();});
             syncVoiceDuckingState();
             const empty=elChatMessages.querySelector(".chat-empty");
-            if(!state.chatMessages.length){if(!empty){elChatMessages.querySelectorAll(".chat-msg").forEach(node=>node.remove());const placeholder=document.createElement("div");placeholder.className="chat-empty";placeholder.textContent="ยังไม่มีข้อความของวันนี้ — ทักทายหรือส่งรูป/วิดีโอให้เพื่อนในห้องได้เลย!";elChatMessages.appendChild(placeholder);}updateChatUnreadIndicator();return;}
+            if(!state.chatMessages.length){if(!empty){elChatMessages.querySelectorAll(".chat-msg").forEach(node=>node.remove());const placeholder=document.createElement("div");placeholder.className="chat-empty";placeholder.textContent="ยังไม่มีข้อความ";elChatMessages.appendChild(placeholder);}updateChatUnreadIndicator();return;}
             empty?.remove();
             const frag=document.createDocumentFragment();
             state.chatMessages.forEach(msg=>{
