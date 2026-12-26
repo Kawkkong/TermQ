@@ -1935,6 +1935,7 @@ button.status-pill { cursor: pointer; }
     display: flex;
     flex-direction: column;
     gap: 4px;
+    overflow-x: hidden;
 }
 
 .queue-item {
@@ -3895,4 +3896,21 @@ button.status-pill { cursor: pointer; }
 :root[data-perf="battery"] .search-row.is-added-pop,
 :root.is-smart-tv .search-row.is-added-pop {
     animation: none !important;
+}
+
+.queue-item.queue-item-leaving {
+    pointer-events: none;
+    overflow: hidden;
+    transition: transform 240ms var(--ease-smooth), opacity 200ms ease, max-height 240ms var(--ease-smooth), padding-top 240ms var(--ease-smooth), padding-bottom 240ms var(--ease-smooth), margin-top 240ms var(--ease-smooth), margin-bottom 240ms var(--ease-smooth);
+    transform: translate3d(42px, 0, 0);
+    opacity: 0;
+    max-height: 0 !important;
+    padding-top: 0 !important;
+    padding-bottom: 0 !important;
+    margin-top: 0 !important;
+    margin-bottom: 0 !important;
+}
+:root[data-perf="battery"] .queue-item.queue-item-leaving,
+:root.is-smart-tv .queue-item.queue-item-leaving {
+    transition: none !important;
 }

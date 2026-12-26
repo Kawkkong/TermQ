@@ -39,7 +39,7 @@
     const isAndroid = () => root.classList.contains("is-android") || /Android/i.test(navigator.userAgent || "");
     const findButton = target => {
         const el = target instanceof Element ? target.closest(SELECTOR) : null;
-        if (el && isAndroid() && el.matches(ICON)) return null;
+        if (el && isAndroid() && (el.matches(ICON) || el.closest(".now-playing-card"))) return null;
         return el && !el.disabled && el.getAttribute("aria-disabled") !== "true" ? el : null;
     };
 
@@ -78,19 +78,20 @@
         release(key, false);
         const flat = el.matches(FLAT);
         const icon = el.matches(ICON);
+        const android = isAndroid();
         // ปุ่มวอลุ่ม: ยืดหยุ่นทั้งกรอบ (ไอคอนถูกวาดใหม่ตอนกด จึงขยับไอคอนไม่ได้)
         const target = (icon && el.closest(".volume-control-pill")) || el;
-        const wide = target.offsetWidth > 160;
-        const depth = wide ? 0.975 : icon ? 0.86 : touch ? 0.91 : 0.94;
+        const wide = android ? false : target.offsetWidth > 160;
+        const depth = android ? 0.96 : (wide ? 0.975 : icon ? 0.86 : touch ? 0.91 : 0.94);
         const frame = flat || reduced.matches ? { opacity: 0.7 } : { scale: depth };
         const animation = target.animate([frame], { duration: 130, easing: "cubic-bezier(.2,.8,.3,1)", fill: "forwards" });
         let held = null;
-        // ในช่องค้นหาไม่ใส่แถบสี (ดูเป็นสีเทา งง)
-        if (touch && !el.matches(".section-header, select") && !el.closest(".search-popover, .search-row")) {
+        // ในช่องค้นหาไม่ใส่แถบสี (ดูเป็นสีเทา งง) และบน Android ข้าม DOM injection/getComputedStyle
+        if (!android && touch && !el.matches(".section-header, select") && !el.closest(".search-popover, .search-row")) {
             held = layerIn(el);
             held.className = "held";
         }
-        active.set(key, { el, target, animation, held, flat, at: performance.now() });
+        active.set(key, { el, target, animation, held, flat, android, depth, at: performance.now() });
         // เมนูเลือกของระบบอาจกลืนจังหวะปล่อยนิ้ว จึงคืนรูปเอง
         if (el.matches("select")) release(key, true);
     }
@@ -99,14 +100,14 @@
         const item = active.get(key);
         if (!item) return;
         active.delete(key);
-        const { el, target, animation, held, flat, at } = item;
+        const { el, target, animation, held, flat, android, depth, at } = item;
         setTimeout(() => {
-            // เด้งต่อจากขนาดปัจจุบันครั้งเดียว แบบยืดหยุ่น
-            const from = parseFloat(getComputedStyle(target).scale) || 1;
+            // เด้งต่อจากขนาดปัจจุบันครั้งเดียว แบบยืดหยุ่น (บน Android ข้าม getComputedStyle เพื่อลด reflow)
+            const from = android ? (depth ?? 0.96) : (parseFloat(getComputedStyle(target).scale) || 1);
             animation.cancel();
             held?.done();
             if (flat || reduced.matches) return;
-            const rest = rich() && el.matches(":hover") && !el.matches(ICON) ? 1.02 : 1;
+            const rest = !android && rich() && el.matches(":hover") && !el.matches(ICON) ? 1.02 : 1;
             target.animate(
                 [{ scale: from }, { scale: rest }],
                 { duration: pop ? 380 : 180, easing: pop ? "cubic-bezier(.34,1.9,.5,1)" : "ease-out" }
@@ -153,7 +154,7 @@
             touches.delete(t.identifier);
             const clicked = !cancelled && !state.off;
             release("t" + t.identifier, clicked);
-            if (clicked) navigator.vibrate?.(10); // สั่นสั้นๆ บน Android ว่ากดแล้ว
+            if (clicked && !isAndroid()) navigator.vibrate?.(10); // สั่นสั้นๆ บน Android ข้ามเพื่อไม่ให้สะดุด
         }
     };
     document.addEventListener("touchend", endTouch(false), options);

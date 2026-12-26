@@ -2,7 +2,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         import {
             getDatabase, ref, set, update, get, push, remove, onValue, onDisconnect, runTransaction, query, limitToLast, serverTimestamp
         } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
-        import { ROOM_ID, ROOM_ROOT, roomStorageKey, initRoomUI, ensureCurrentRoom, cleanupExpiredRooms, connectRooms, missingRoomCode } from "./rooms.js?v=5";
+        import { ROOM_ID, ROOM_ROOT, roomStorageKey, initRoomUI, ensureCurrentRoom, cleanupExpiredRooms, connectRooms, missingRoomCode } from "./rooms.js?v=6";
 
         const MAX_QUOTA = 10;
         const BONUS_QUOTA = 5;
@@ -6377,6 +6377,12 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                             return;
                         }
                         try {
+                            if (!(state.perfMode === "battery" || isSmartTv)) {
+                                li.style.maxHeight = li.offsetHeight + "px";
+                                void li.offsetHeight;
+                                li.classList.add("queue-item-leaving");
+                                await new Promise(r => setTimeout(r, 230));
+                            }
                             await remove(ref(db, `${ROOM_ROOT}/queue/${track.key}`));
                             const ownerKey = track.addedById ? safeUserKey(track.addedById) : safeUserKey(track.addedBy);
                             const quotaTx = await runTransaction(ref(db, `${ROOM_ROOT}/users/${ownerKey}`), (cur) => {
@@ -6390,6 +6396,8 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                             }
                             showKbToast("ลบเพลงออกจากคิวแล้ว คืนโควตาให้เรียบร้อย");
                         } catch (err) {
+                            li.classList.remove("queue-item-leaving");
+                            li.style.maxHeight = "";
                             delBtn.disabled = false;
                             showKbToast("⚠️ ลบเพลงไม่สำเร็จ กรุณาลองอีกครั้ง");
                             console.error("TermQ remove queued track:", err);
