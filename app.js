@@ -2,7 +2,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         import {
             getDatabase, ref, set, update, get, push, remove, onValue, onDisconnect, runTransaction, query, limitToLast, serverTimestamp
         } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
-        import { ROOM_ID, ROOM_ROOT, roomStorageKey, initRoomUI, ensureCurrentRoom, cleanupExpiredRooms, connectRooms, missingRoomCode } from "./rooms.js?v=4";
+        import { ROOM_ID, ROOM_ROOT, roomStorageKey, initRoomUI, ensureCurrentRoom, cleanupExpiredRooms, connectRooms, missingRoomCode } from "./rooms.js?v=5";
 
         const MAX_QUOTA = 10;
         const BONUS_QUOTA = 5;
@@ -4023,6 +4023,50 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
             }
         }
 
+        let latestPresenceMap = {};
+        let presenceSweepIntervalId = null;
+
+        function recomputeRoomPresenceState({ allowStateTransitions = false } = {}) {
+            const now = getServerNow();
+            let activeCount = 0;
+            const previousCount = onlinePresenceCount;
+            previousPresenceCount = previousCount;
+            onlinePresenceClientIds.clear();
+            Object.values(latestPresenceMap || {}).forEach((presence) => {
+                const lastSeen = Number(presence?.lastSeen || 0);
+                if (lastSeen > 0 && now - lastSeen <= 30000) {
+                    activeCount++;
+                    if (presence?.clientId) {
+                        onlinePresenceClientIds.add(String(presence.clientId).replace(/_[^_]+_[^_]+$/, ""));
+                    }
+                }
+            });
+            onlinePresenceCount = activeCount;
+            presenceInitialized = true;
+            evaluateSkipVotes();
+            updateSkipVoteButtonUI();
+            if (allowStateTransitions) {
+                if (activeCount >= 1) {
+                    resumeRoomForListener();
+                } else if (previousCount > 0) {
+                    pauseRoomForNoListeners();
+                }
+            }
+        }
+
+        async function leaveCurrentRoomPresence() {
+            if (presenceHeartbeatId !== null) {
+                clearInterval(presenceHeartbeatId);
+                presenceHeartbeatId = null;
+            }
+            if (!db) return;
+            const voterId = String(termqClientId || "").replace(/_[^_]+_[^_]+$/, "");
+            await Promise.allSettled([
+                remove(ref(db, `${ROOM_ROOT}/presence/${termqPresenceId}`)),
+                voterId ? remove(ref(db, `${ROOM_ROOT}/skipVotes/voters/${voterId}`)) : Promise.resolve()
+            ]);
+        }
+
         async function registerRoomPresence() {
             if (!db) return;
             const ownRef = ref(db, `${ROOM_ROOT}/presence/${termqPresenceId}`);
@@ -4040,33 +4084,14 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                 presenceHeartbeatId = setInterval(() => {
                     if (db) writePresence().catch((err) => console.warn("[TermQ] Presence heartbeat failed:", err));
                 }, 10000);
+                if (presenceSweepIntervalId !== null) clearInterval(presenceSweepIntervalId);
+                presenceSweepIntervalId = setInterval(() => {
+                    if (!document.hidden && presenceInitialized) recomputeRoomPresenceState({ allowStateTransitions: false });
+                }, 10000);
                 if (presenceUnsubscribe) presenceUnsubscribe();
                 presenceUnsubscribe = onValue(ref(db, ROOM_ROOT + "/presence"), (snap) => {
-                    const now = getServerNow();
-                    let activeCount = 0;
-                    snap.forEach((child) => {
-                        const lastSeen = Number(child.val()?.lastSeen || 0);
-                        if (lastSeen > 0 && now - lastSeen <= 30000) activeCount++;
-                    });
-                    const previousCount = onlinePresenceCount;
-                    previousPresenceCount = previousCount;
-                    onlinePresenceClientIds.clear();
-                    snap.forEach((child) => {
-                        const presence = child.val() || {};
-                        const lastSeen = Number(presence.lastSeen || 0);
-                        if (lastSeen > 0 && now - lastSeen <= 30000 && presence.clientId) {
-                            onlinePresenceClientIds.add(String(presence.clientId).replace(/_[^_]+_[^_]+$/, ""));
-                        }
-                    });
-                    onlinePresenceCount = activeCount;
-                    presenceInitialized = true;
-                    evaluateSkipVotes();
-                    updateSkipVoteButtonUI();
-                    if (activeCount >= 1) {
-                        resumeRoomForListener();
-                    } else if (previousCount > 0) {
-                        pauseRoomForNoListeners();
-                    }
+                    latestPresenceMap = snap.val() || {};
+                    recomputeRoomPresenceState({ allowStateTransitions: true });
                 }, handleFirebaseListenerError(ROOM_ROOT + "/presence"));
             } catch (err) { console.warn("[TermQ] Presence registration failed:", err); }
         }
@@ -6657,6 +6682,13 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
             if (button && button.disabled) return false;
 
             const row = button && button.closest(".search-row");
+            if (row) {
+                row.classList.remove("is-added-pop");
+                void row.offsetWidth;
+                row.classList.add("is-added-pop");
+                clearTimeout(row._popTimer);
+                row._popTimer = setTimeout(() => row.classList.remove("is-added-pop"), 380);
+            }
             if (button) {
                 button.disabled = true;
                 setQueueActionIcon(button, "loading", "กำลังเพิ่มเพลง");
@@ -7462,7 +7494,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
             // ห้องที่ไม่มีจริง: อย่าเขียนข้อมูลใด ๆ แล้วรอให้หน้าเปลี่ยนไปห้องหลัก
             if (ROOM_ID && !(await ensureCurrentRoom(database, fb))) await new Promise(() => {});
             db = database;
-            connectRooms({ db, fb, clientId: termqClientId, getServerNow, getUserName: () => state.currentUser });
+            connectRooms({ db, fb, clientId: termqClientId, getServerNow, getUserName: () => state.currentUser, leaveCurrentRoom: leaveCurrentRoomPresence });
 
             // Pre-warm the Auto-DJ pool in the background; do not block page startup.
 
@@ -7666,6 +7698,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
             startPlaybackWatchdog();
             window.addEventListener("pagehide", () => {
                 releaseScreenWakeLock();
+                leaveCurrentRoomPresence().catch(() => {});
                 if (presenceInitialized && onlinePresenceCount <= 1) pauseRoomForNoListeners();
             });
         } catch (err) {

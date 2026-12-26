@@ -772,7 +772,7 @@ button.status-pill { cursor: pointer; }
 .search-results {
     list-style: none;
     margin: 0;
-    padding: 0;
+    padding: 4px 6px;
     flex: 1 1 auto;
     min-height: 0;
     overflow-y: auto;
@@ -3879,4 +3879,20 @@ button.status-pill { cursor: pointer; }
     gap: 0 !important;
     justify-content: center;
     flex: 0 0 32px;
+}
+
+@keyframes tq-search-row-pop {
+    0%   { transform: scale(1); }
+    38%  { transform: scale(1.026); }
+    100% { transform: scale(1); }
+}
+.search-row.is-added-pop {
+    position: relative;
+    z-index: 2;
+    animation: tq-search-row-pop 340ms var(--ease-spring) both;
+    will-change: transform;
+}
+:root[data-perf="battery"] .search-row.is-added-pop,
+:root.is-smart-tv .search-row.is-added-pop {
+    animation: none !important;
 }

@@ -9,7 +9,7 @@ const $=id=>document.getElementById(id),names=new Map();
 let activeRooms=new Map(),currentMeta=null,presenceRecords=[],api=null,deleting=false,heartbeatTimer=null;
 function label(code,name){if(!code)return"ห้องหลัก";const n=String(name||names.get(code)||"").trim();return n?"ห้อง "+n:"ห้อง "+code;}
 function url(code,extra){const u=new URL(location.href);u.search="";u.hash="";if(code)u.searchParams.set("room",code);if(extra)u.searchParams.set(extra[0],extra[1]);return u.toString();}
-function go(code){if((code||null)===ROOM_ID){closeModal();return;}location.assign(url(code));}
+async function go(code){if((code||null)===ROOM_ID){closeModal();return;}if(api?.leaveCurrentRoom){await Promise.race([Promise.resolve(api.leaveCurrentRoom()).catch(()=>{}),new Promise(r=>setTimeout(r,500))]);}location.assign(url(code));}
 function recent(){try{const x=JSON.parse(localStorage.getItem(RECENT_KEY)||"[]");return Array.isArray(x)?x.map(v=>typeof v==="string"?{code:v,name:""}:{code:String(v?.code||""),name:String(v?.name||"")}).filter(v=>CODE_RE.test(v.code)):[];}catch{return[];}}
 function saveRecent(list){const seen=new Set(),out=[];for(const v of list){const x=typeof v==="string"?{code:v,name:""}:v;if(!CODE_RE.test(x?.code||"")||seen.has(x.code))continue;seen.add(x.code);out.push({code:x.code,name:String(x.name||names.get(x.code)||"")});if(out.length===8)break;}try{localStorage.setItem(RECENT_KEY,JSON.stringify(out));}catch{}}
 function remember(code,name){if(!code)return;if(name)names.set(code,name);saveRecent([{code,name:name||names.get(code)||""},...recent().filter(x=>x.code!==code)]);}

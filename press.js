@@ -36,8 +36,10 @@
     new MutationObserver(refresh).observe(root, { attributes: true, attributeFilter: ["data-perf"] });
     mouse.addEventListener?.("change", refresh);
 
+    const isAndroid = () => root.classList.contains("is-android") || /Android/i.test(navigator.userAgent || "");
     const findButton = target => {
         const el = target instanceof Element ? target.closest(SELECTOR) : null;
+        if (el && isAndroid() && el.matches(ICON)) return null;
         return el && !el.disabled && el.getAttribute("aria-disabled") !== "true" ? el : null;
     };
 
