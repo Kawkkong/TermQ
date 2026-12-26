@@ -51,7 +51,7 @@ document.documentElement.setAttribute("data-perf", "battery");
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="./styles.css?v=134">
+<link rel="stylesheet" href="./styles.css?v=135">
 </head>
 <body>
 <div class="bg-backdrop" aria-hidden="true">
@@ -183,7 +183,7 @@ aria-label="แนบรูปภาพหรือวิดีโอ" title="�
 <div class="chat-input-wrap" id="chat-input-wrap">
 <input type="text" id="chat-text-input" class="chat-input"
 placeholder="กด 1 เพื่อพิมพ์แชท หรือวางรูป..." maxlength="500">
-<span class="chat-recording-indicator" id="chat-recording-indicator" hidden>กำลังบันทึก <span id="chat-recording-time">0:00</span> <button type="button" id="chat-voice-stop">หยุด</button> <button type="button" id="chat-voice-cancel">ยกเลิก</button></span>
+<span class="chat-recording-indicator" id="chat-recording-indicator" hidden><button type="button" id="chat-voice-cancel" class="chat-voice-cancel-btn" aria-label="ยกเลิกการอัดเสียง" title="ยกเลิก"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg></button><span class="chat-rec-dot" aria-hidden="true"></span><span id="chat-recording-time">0:00</span><span class="chat-rec-hint">กำลังอัดเสียง…</span></span>
 <button type="button" class="chat-voice-btn" id="chat-voice-btn" aria-label="บันทึกเสียง" title="บันทึกเสียง"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5m-4 0h8"/></svg></button>
 </div>
 <button type="submit" class="btn btn-primary" id="chat-send-btn"
@@ -418,6 +418,6 @@ placeholder="วางลิ้งค์ที่นี่" required autocomplet
 <script src="./vendor/qrcode.js"></script>
 <script src="./visuals.js?v=87"></script>
 <script src="./press.js?v=9" defer></script>
-<script type="module" src="./app.js?v=134"></script>
+<script type="module" src="./app.js?v=135"></script>
 </body>
 </html>
