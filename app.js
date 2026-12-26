@@ -663,6 +663,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         let lastOverrunRecoverInstanceId = "";
         let lastOverrunRecoverAt = 0;
         function recoverOverrunTrackTimeline(track, rawTargetSec, durationSec) {
+            if (!serverClockReady || !presenceInitialized) return false;
             if (!track || !track.isPlaying || !(durationSec > 10)
                 || !(rawTargetSec >= durationSec - 1.5)) return false;
             const nowPerf = performance.now();
@@ -3889,6 +3890,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
 
         // Quota & Cooldown
         async function pauseRoomForNoListeners() {
+            if (hasOtherActiveRoomClients(45000)) return;
             if (!db || !state.nowPlaying || !state.nowPlaying.isPlaying) return;
             const track = state.nowPlaying;
             const position = ytPlayer && ytPlayerReady && typeof ytPlayer.getCurrentTime === "function"
@@ -3932,11 +3934,12 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
 
         let resumeRoomForListenerInProgress = false;
         async function resumeRoomForListener() {
+            if (!presenceInitialized || !serverClockReady) return;
             const track = state.nowPlaying;
             if (!db || !track || resumeRoomForListenerInProgress) return;
             const now = getServerNow();
             const isPausedForEmpty = track.pausedReason === "no-listeners";
-            if (!isPausedForEmpty && onlinePresenceCount > 1) return;
+            if (!isPausedForEmpty && (onlinePresenceCount > 1 || hasOtherActiveRoomClients(45000))) return;
             const lastSeenAt = Number(track.lastActiveAt || track.updatedAt || 0);
             const wasAbandoned = Boolean(track.isPlaying && lastSeenAt > 0 && (now - lastSeenAt) > 35000);
             if (!isPausedForEmpty && !wasAbandoned) return;
@@ -3956,7 +3959,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                 await runTransaction(ref(db, ROOM_ROOT + "/nowPlaying"), (cur) => {
                     if (!cur || cur.instanceId !== track.instanceId) return;
                     const curPausedEmpty = cur.pausedReason === "no-listeners";
-                    if (!curPausedEmpty && onlinePresenceCount > 1) return;
+                    if (!curPausedEmpty && (onlinePresenceCount > 1 || hasOtherActiveRoomClients(45000))) return;
                     const curLastAt = Number(cur.lastActiveAt || cur.updatedAt || 0);
                     const curAbandoned = Boolean(cur.isPlaying && curLastAt > 0 && (now - curLastAt) > 35000);
                     if (!curPausedEmpty && !curAbandoned) return;
@@ -4013,6 +4016,20 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
 
         let latestPresenceMap = {};
         let presenceSweepIntervalId = null;
+
+        function hasOtherActiveRoomClients(windowMs = 45000) {
+            const now = getServerNow();
+            const myBaseId = String(termqClientId || "").replace(/_[^_]+_[^_]+$/, "");
+            for (const [key, presence] of Object.entries(latestPresenceMap || {})) {
+                if (key === termqPresenceId) continue;
+                const lastSeen = Number(presence?.lastSeen || 0);
+                if (lastSeen > 0 && now - lastSeen <= windowMs) {
+                    const otherBaseId = String(presence?.clientId || key).replace(/_[^_]+_[^_]+$/, "");
+                    if (!myBaseId || otherBaseId !== myBaseId) return true;
+                }
+            }
+            return false;
+        }
 
         function recomputeRoomPresenceState({ allowStateTransitions = false } = {}) {
             const now = getServerNow();
@@ -7564,7 +7581,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
             if (document.hidden) {
                 releaseScreenWakeLock();
                 savePlaybackCheckpointIfPlaying(true);
-                if (presenceInitialized && onlinePresenceCount <= 1) pauseRoomForNoListeners();
+                if (presenceInitialized && onlinePresenceCount <= 1 && !hasOtherActiveRoomClients(45000)) pauseRoomForNoListeners();
                 if (state.perfMode === "battery") stopSyncLoop();
                 return;
             }
@@ -7728,7 +7745,6 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                     return;
                 }
                 registerRoomPresence();
-                resumeRoomForListener().catch(error => console.warn("[TermQ] Reconnect room resume failed:", error));
                 if (!autoDjPoolPrewarmed) {
                     autoDjPoolPrewarmed = true;
                     loadPopularAutoDjSongPool().catch(() => { autoDjPoolPrewarmed = false; });
@@ -7825,7 +7841,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
             window.addEventListener("pagehide", () => {
                 releaseScreenWakeLock();
                 leaveCurrentRoomPresence().catch(() => {});
-                if (presenceInitialized && onlinePresenceCount <= 1) pauseRoomForNoListeners();
+                if (presenceInitialized && onlinePresenceCount <= 1 && !hasOtherActiveRoomClients(45000)) pauseRoomForNoListeners();
             });
         } catch (err) {
             firebaseInitError = err && err.message ? err.message : String(err || "unknown error");
