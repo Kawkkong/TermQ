@@ -39,7 +39,7 @@
     const isAndroid = () => root.classList.contains("is-android") || /Android/i.test(navigator.userAgent || "");
     const findButton = target => {
         const el = target instanceof Element ? target.closest(SELECTOR) : null;
-        if (el && isAndroid() && (el.matches(ICON) || el.closest(".now-playing-card"))) return null;
+        if (el && isAndroid() && el.matches(ICON)) return null;
         return el && !el.disabled && el.getAttribute("aria-disabled") !== "true" ? el : null;
     };
 
@@ -82,7 +82,7 @@
         // ปุ่มวอลุ่ม: ยืดหยุ่นทั้งกรอบ (ไอคอนถูกวาดใหม่ตอนกด จึงขยับไอคอนไม่ได้)
         const target = (icon && el.closest(".volume-control-pill")) || el;
         const wide = android ? false : target.offsetWidth > 160;
-        const depth = android ? 0.96 : (wide ? 0.975 : icon ? 0.86 : touch ? 0.91 : 0.94);
+        const depth = wide ? 0.975 : icon ? 0.86 : touch ? 0.91 : 0.94;
         const frame = flat || reduced.matches ? { opacity: 0.7 } : { scale: depth };
         const animation = target.animate([frame], { duration: 130, easing: "cubic-bezier(.2,.8,.3,1)", fill: "forwards" });
         let held = null;
