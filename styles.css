@@ -564,7 +564,7 @@ button.status-pill { cursor: pointer; }
     button.status-pill:hover { background-color: var(--surface-hover); border-color: rgba(240, 84, 138, 0.32); }
     .user-pill:hover { background-color: rgba(240, 84, 138, 0.18); }
 }
-button.status-pill:active { transform: scale(0.97); }
+:where(:root:not(.fx-press)) button.status-pill:active { transform: scale(0.97); }
 
 
 /* ============ 07 · FLOATING SEARCH PILL & POPOVER ============ */
@@ -657,7 +657,7 @@ button.status-pill:active { transform: scale(0.97); }
     transition: background-color var(--dur-fast) ease, transform var(--dur-fast) var(--ease-smooth);
 }
 .yt-search-clear:hover { background-color: var(--surface-input); }
-.yt-search-clear:active { transform: scale(0.92); }
+:where(:root:not(.fx-press)) .yt-search-clear:active { transform: scale(0.92); }
 
 .yt-search-submit {
     display: inline-flex;
@@ -679,7 +679,7 @@ button.status-pill:active { transform: scale(0.97); }
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.30), 0 6px 14px -6px rgba(240, 84, 138, 0.6);
     transition: transform var(--dur-fast) var(--ease-smooth), opacity var(--dur-fast) ease;
 }
-.yt-search-submit:active { transform: scale(0.96); }
+:where(:root:not(.fx-press)) .yt-search-submit:active { transform: scale(0.96); }
 
 .search-popover {
     position: absolute;
@@ -766,7 +766,7 @@ button.status-pill:active { transform: scale(0.97); }
 .search-cache-refresh:hover:not(:disabled),
 .search-popover-close:hover { color: var(--pink); border-color: rgba(240, 84, 138, .45); }
 .search-cache-refresh:active:not(:disabled),
-.search-popover-close:active { transform: scale(0.9); }
+:where(:root:not(.fx-press)) .search-popover-close:active { transform: scale(0.9); }
 .search-cache-refresh:disabled { opacity: 0.55; cursor: wait; }
 
 .search-results {
@@ -790,6 +790,8 @@ button.status-pill:active { transform: scale(0.97); }
     border-radius: 14px;
     background: transparent;
     transition: background-color var(--dur-fast) ease;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
 }
 .search-row + .search-row { margin-top: 2px; }
 @media (hover: hover) {
@@ -878,7 +880,7 @@ button.status-pill:active { transform: scale(0.97); }
     touch-action: manipulation;
     transition: transform var(--dur-fast) var(--ease-smooth), background-color var(--dur-fast) ease, border-color var(--dur-fast) ease, color var(--dur-fast) ease, opacity var(--dur-fast) ease;
 }
-.btn:active:not(:disabled) { transform: scale(0.97); }
+:where(:root:not(.fx-press)) .btn:active:not(:disabled) { transform: scale(0.97); }
 
 .btn-primary {
     background: var(--grad-primary);
@@ -905,7 +907,7 @@ button.status-pill:active { transform: scale(0.97); }
 
 @media (hover: hover) and (pointer: fine) {
     .btn:hover:not(:disabled) { transform: translateY(-1px); }
-    .btn:active:not(:disabled) { transform: translateY(0) scale(0.97); }
+    :where(:root:not(.fx-press)) .btn:active:not(:disabled) { transform: translateY(0) scale(0.97); }
     .btn-soft:hover:not(:disabled) { background-color: var(--surface-hover); border-color: rgba(124, 108, 242, 0.24); }
     .btn-sync-sm:hover { background-color: var(--mint-soft); color: var(--mint); border-color: rgba(16, 185, 129, 0.3); }
 }
@@ -926,7 +928,7 @@ button.status-pill:active { transform: scale(0.97); }
     transition: transform var(--dur-fast) var(--ease-smooth), background-color var(--dur-fast) ease, color var(--dur-fast) ease;
 }
 .icon-btn:hover { background-color: var(--pink-soft); color: var(--pink); }
-.icon-btn:active { transform: scale(0.92); }
+:where(:root:not(.fx-press)) .icon-btn:active { transform: scale(0.92); }
 
 /* Pill dropdowns (quality + Auto-DJ filters) */
 .quality-select,
@@ -1425,7 +1427,7 @@ button.status-pill:active { transform: scale(0.97); }
     overflow: visible;
     transition: transform var(--dur-fast) var(--ease-smooth);
 }
-.volume-mute-btn:active { transform: scale(0.9); }
+:where(:root:not(.fx-press)) .volume-mute-btn:active { transform: scale(0.9); }
 .volume-mute-btn svg,
 #volume-mute-btn svg { width: 16px; height: 16px; display: block; overflow: visible; pointer-events: none; }
 
@@ -1561,7 +1563,7 @@ button.status-pill:active { transform: scale(0.97); }
     cursor: pointer;
     touch-action: manipulation;
 }
-.audio-offset-btn:active { transform: scale(0.88); }
+:where(:root:not(.fx-press)) .audio-offset-btn:active { transform: scale(0.88); }
 .audio-offset-val {
     display: inline-block;
     min-width: 43px;
@@ -1610,7 +1612,7 @@ button.status-pill:active { transform: scale(0.97); }
 }
 .lyrics-toggle svg,
 #lyrics-toggle svg { width: 14px; height: 14px; flex: 0 0 14px; pointer-events: none; }
-.lyrics-toggle:active { transform: scale(0.9); }
+:where(:root:not(.fx-press)) .lyrics-toggle:active { transform: scale(0.9); }
 .lyrics-toggle.is-open,
 #lyrics-toggle.is-open,
 #lyrics-toggle[aria-pressed="true"] {
@@ -1736,7 +1738,7 @@ button.status-pill:active { transform: scale(0.97); }
     transition: transform var(--dur-fast) var(--ease-smooth), background-color var(--dur-fast) ease;
 }
 .chat-new-messages:hover { background-color: rgba(239, 68, 68, 0.14); }
-.chat-new-messages:active { transform: scale(0.97); }
+:where(:root:not(.fx-press)) .chat-new-messages:active { transform: scale(0.97); }
 .chat-new-dot {
     width: 7px;
     height: 7px;
@@ -1880,7 +1882,7 @@ button.status-pill:active { transform: scale(0.97); }
     transition: transform var(--dur-fast) var(--ease-smooth), background-color var(--dur-fast) ease;
 }
 .chat-media-btn:hover { background-color: var(--pink-soft); }
-.chat-media-btn:active { transform: scale(0.92); }
+:where(:root:not(.fx-press)) .chat-media-btn:active { transform: scale(0.92); }
 
 .chat-input {
     flex: 1;
@@ -2015,7 +2017,7 @@ button.status-pill:active { transform: scale(0.97); }
     transition: transform var(--dur-fast) var(--ease-smooth), background-color var(--dur-fast) ease, color var(--dur-fast) ease;
 }
 .queue-remove:hover:not(:disabled) { background-color: var(--danger); color: #FFFFFF; }
-.queue-remove:active:not(:disabled) { transform: scale(0.9); }
+:where(:root:not(.fx-press)) .queue-remove:active:not(:disabled) { transform: scale(0.9); }
 .queue-remove:disabled { opacity: 0.4; cursor: not-allowed; }
 
 .queue-empty {
@@ -2307,7 +2309,7 @@ button.status-pill:active { transform: scale(0.97); }
     transition: background-color var(--dur-fast) ease, transform var(--dur-fast) var(--ease-smooth);
 }
 .autodj-pool-remove:hover { background-color: var(--danger-soft); }
-.autodj-pool-remove:active { transform: scale(0.9); }
+:where(:root:not(.fx-press)) .autodj-pool-remove:active { transform: scale(0.9); }
 
 .autodj-pool-loading { margin: auto; padding: 28px 12px; color: var(--muted); font-size: 13px; text-align: center; }
 
@@ -2450,7 +2452,7 @@ button.status-pill:active { transform: scale(0.97); }
     line-height: 1;
     cursor: pointer;
 }
-.pim-love-close:active { transform: scale(0.9); }
+:where(:root:not(.fx-press)) .pim-love-close:active { transform: scale(0.9); }
 
 
 /* ============ 16 · LAYOUT & RESPONSIVE ============ */
@@ -3722,7 +3724,7 @@ button.status-pill:active { transform: scale(0.97); }
     transition: background-color var(--dur-fast) ease, transform var(--dur-fast) var(--ease-smooth);
 }
 .chat-input-wrap #chat-voice-btn:hover { background-color: var(--pink-soft) !important; }
-.chat-input-wrap #chat-voice-btn:active { transform: scale(0.92); }
+:where(:root:not(.fx-press)) .chat-input-wrap #chat-voice-btn:active { transform: scale(0.92); }
 .chat-input-wrap #chat-voice-btn svg { display: block; width: 19px; height: 19px; pointer-events: none; }
 .chat-input-wrap .chat-recording-indicator[hidden] { display: none !important; }
 .chat-input-wrap .chat-recording-indicator {
