@@ -25,7 +25,7 @@
         [aria-pressed="true"] { box-shadow: inset 0 0 0 2px currentColor; }
         :where(${SELECTOR}) { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
         tq-fx { position: absolute; inset: 0; overflow: hidden; border-radius: inherit; pointer-events: none; display: block; }
-        tq-fx.held { background: rgba(18, 14, 32, 0.14); opacity: 1; transition: opacity 120ms; }
+        tq-fx.held { background: rgba(18, 14, 32, 0.14); opacity: 0; }
         tq-fx.held.off { opacity: 0.35; }
         :root[data-theme="dark"] tq-fx.held { background: rgba(0, 0, 0, 0.26); }
         tq-fx i { position: absolute; border-radius: 50%;
@@ -93,6 +93,7 @@
         if (!android && touch && !el.matches(".section-header, select") && !el.closest(".search-popover, .search-row")) {
             held = layerIn(el);
             held.className = "held";
+            held.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 90, easing: "ease-out", fill: "forwards" });
         }
         active.set(key, { el, target, animation, held, flat, android, depth, touch, at: performance.now() });
         // เมนูเลือกของระบบอาจกลืนจังหวะปล่อยนิ้ว จึงคืนรูปเอง
@@ -104,18 +105,27 @@
         if (!item) return;
         active.delete(key);
         const { el, target, animation, held, flat, android, depth, touch, at } = item;
+        if (held) {
+            const currentOpacity = parseFloat(getComputedStyle(held).opacity) || 1;
+            const fadeOut = held.animate([{ opacity: currentOpacity }, { opacity: 0 }], { duration: 180, easing: "ease-out", fill: "forwards" });
+            fadeOut.onfinish = fadeOut.oncancel = held.done;
+        }
         setTimeout(() => {
             // เด้งต่อจากขนาดปัจจุบันครั้งเดียว แบบยืดหยุ่น (บน Android ข้าม getComputedStyle เพื่อลด reflow)
             const from = android ? (depth ?? 0.96) : (parseFloat(getComputedStyle(target).scale) || 1);
             animation.cancel();
-            held?.done();
-            if (flat || reduced.matches) { if (android && touch) target.animate(flat ? [{ opacity: 0.84 }, { opacity: 1 }] : [{ filter: "brightness(0.88)" }, { filter: "brightness(1)" }], { duration: 140, easing: "ease-out" }); return; }
+            if (flat || reduced.matches) {
+                if (android && touch) target.animate(flat ? [{ opacity: 0.84 }, { opacity: 1 }] : [{ filter: "brightness(0.88)" }, { filter: "brightness(1)" }], { duration: 140, easing: "ease-out" });
+                return;
+            }
             const rest = !android && rich() && el.matches(":hover") && !el.matches(ICON) ? 1.02 : 1;
+            const fromFrame = android && touch ? { scale: from, filter: "brightness(0.88)" } : { scale: from };
+            const toFrame = android && touch ? { scale: rest, filter: "brightness(1)" } : { scale: rest };
             target.animate(
-                [{ scale: from, filter: android && touch ? "brightness(0.88)" : "brightness(1)" }, { scale: rest, filter: "brightness(1)" }],
-                { duration: pop ? 380 : 180, easing: pop ? "cubic-bezier(.34,1.9,.5,1)" : "ease-out" }
+                [fromFrame, toFrame],
+                { duration: pop ? 280 : 180, easing: pop ? "cubic-bezier(.34,1.9,.5,1)" : "ease-out" }
             );
-        }, Math.max(0, 130 - (performance.now() - at)));
+        }, Math.max(0, 55 - (performance.now() - at)));
     }
 
     const options = { capture: true, passive: true };
@@ -147,7 +157,8 @@
             if (!outside && Math.hypot(t.clientX - state.x, t.clientY - state.y) < 12) continue;
             // ลากออกแล้ว: ปุ่มยังยุบค้าง แต่สีจางลง บอกว่าปล่อยตอนนี้จะไม่ใช่การกด
             state.off = true;
-            active.get("t" + t.identifier)?.held?.classList.add("off");
+            const held = active.get("t" + t.identifier)?.held;
+            if (held) held.animate([{ opacity: 1 }, { opacity: 0.35 }], { duration: 110, easing: "ease-out", fill: "forwards" });
         }
     }, options);
     const endTouch = cancelled => event => {
