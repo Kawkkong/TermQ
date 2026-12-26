@@ -53,6 +53,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         // เครื่องที่เพิ่มเพลงเป็น Master; เครื่องอื่นตรวจเวลาเป็นช่วง ๆ และแก้เฉพาะเมื่อคลาดมาก
         const IS_IOS_DEVICE = /iPad|iPhone|iPod/i.test(navigator.userAgent || "")
             || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+        const isHardwareVolumeMobile = (isAndroidDevice || IS_IOS_DEVICE) && !isSmartTv;
+        document.documentElement.classList.toggle("is-hw-volume-mobile", isHardwareVolumeMobile);
         const SYNC_FAST_MS = isSmartTv ? 1500 : (IS_IOS_DEVICE ? 1050 : (isAndroidDevice ? 850 : 700));
         const SYNC_LOCKED_BATTERY_MS = 1800;
         const SYNC_LOCKED_NORMAL_MS = 1500;
@@ -119,9 +121,11 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         const termqPresenceId = `${termqClientId}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
 
         const savedVolRaw = Number(safeGetStorage("termq_volume"));
-        const initialVol = Number.isFinite(savedVolRaw) && safeGetStorage("termq_volume") !== ""
-            ? Math.min(100, Math.max(0, savedVolRaw))
-            : 80;
+        const initialVol = isHardwareVolumeMobile
+            ? 100
+            : (Number.isFinite(savedVolRaw) && safeGetStorage("termq_volume") !== ""
+                ? Math.min(100, Math.max(0, savedVolRaw))
+                : 80);
         const savedTheme = safeGetStorage("termq_theme");
         const initialTheme = (savedTheme === "dark" || savedTheme === "light") ? savedTheme : "light";
         const savedPerf = safeGetStorage("termq_perf_mode");
@@ -734,7 +738,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         function flushAndroidVolumeNow() {
             if (!isAndroidDevice || !ytPlayer || !ytPlayerReady) return;
             try {
-                if (state.isMuted || state.volume <= 0) {
+                const baseVol = isHardwareVolumeMobile ? 100 : state.volume;
+                if (state.isMuted || baseVol <= 0) {
                     if (androidAudioPipelineUnmuted) {
                         if (lastAppliedPlayerVolume !== 0) {
                             ytPlayer.setVolume?.(0);
@@ -747,8 +752,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 }
 
                 const targetVol = voiceDuckActive
-                    ? Math.min(state.volume, Math.max(8, Math.round(state.volume * 0.15)))
-                    : state.volume;
+                    ? Math.min(baseVol, Math.max(8, Math.round(baseVol * 0.15)))
+                    : baseVol;
 
                 if (!androidAudioPipelineUnmuted) {
                     if (ytPlayer.isMuted?.()) {
@@ -804,13 +809,14 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             }
 
             try {
-                if (state.isMuted || state.volume <= 0) {
+                const baseVol = isHardwareVolumeMobile ? 100 : state.volume;
+                if (state.isMuted || baseVol <= 0) {
                     if (!ytPlayer.isMuted?.()) ytPlayer.mute?.();
                     return;
                 }
                 const targetVol = voiceDuckActive
-                    ? Math.min(state.volume, Math.max(8, Math.round(state.volume * 0.15)))
-                    : state.volume;
+                    ? Math.min(baseVol, Math.max(8, Math.round(baseVol * 0.15)))
+                    : baseVol;
                 if (lastAppliedPlayerVolume !== targetVol) {
                     ytPlayer.setVolume?.(targetVol);
                     lastAppliedPlayerVolume = targetVol;
@@ -831,13 +837,18 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             const slider = document.getElementById("volume-slider");
             const pctLabel = document.getElementById("volume-pct");
             const pill = document.querySelector(".volume-control-pill");
-            const muted = Boolean(state.isMuted || state.volume === 0);
-            const effectiveVol = muted ? 0 : state.volume;
-            const iconKey = muted ? "muted" : (state.volume <= 35 ? "low" : (state.volume <= 70 ? "mid" : "high"));
+            const baseVol = isHardwareVolumeMobile ? 100 : state.volume;
+            const muted = Boolean(state.isMuted || baseVol === 0);
+            const effectiveVol = muted ? 0 : baseVol;
+            const iconKey = muted ? "muted" : (baseVol <= 35 ? "low" : (baseVol <= 70 ? "mid" : "high"));
             if (muteBtn) {
                 if (muteBtn.dataset.volIconKey !== iconKey) {
-                    muteBtn.innerHTML = getVolumeSvg(state.volume, muted);
+                    muteBtn.innerHTML = getVolumeSvg(baseVol, muted);
                     muteBtn.dataset.volIconKey = iconKey;
+                }
+                const labelText = muted ? "เปิดเสียง" : "ปิดเสียง";
+                if (muteBtn.getAttribute("aria-label") !== labelText) {
+                    muteBtn.setAttribute("aria-label", labelText);
                 }
                 const expandedValue = muted ? "false" : "true";
                 if (muteBtn.getAttribute("aria-expanded") !== expandedValue) {
@@ -845,6 +856,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 }
             }
             if (pill) pill.classList.toggle("is-muted", muted);
+            if (isHardwareVolumeMobile) return;
             if (slider) {
                 const sliderValue = String(effectiveVol);
                 const volumePercent = `${effectiveVol}%`;
@@ -871,16 +883,21 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         }
 
         function setDeviceVolume(newVol, mutedFlag) {
-            const clamped = Math.min(100, Math.max(0, Math.round(Number(newVol))));
-            state.volume = clamped;
-            state.isMuted = Boolean(mutedFlag) || clamped === 0;
+            if (isHardwareVolumeMobile) {
+                state.volume = 100;
+                state.isMuted = Boolean(mutedFlag);
+            } else {
+                const clamped = Math.min(100, Math.max(0, Math.round(Number(newVol))));
+                state.volume = clamped;
+                state.isMuted = Boolean(mutedFlag) || clamped === 0;
+            }
             applyVolumeToPlayer();
             if (isAndroidDevice) requestAnimationFrame(() => updateVolumeUI());
             else updateVolumeUI();
             clearTimeout(volumeStorageDebounceTimer);
             volumeStorageDebounceTimer = setTimeout(() => {
                 volumeStorageDebounceTimer = null;
-                safeSetStorage("termq_volume", String(state.volume));
+                if (!isHardwareVolumeMobile) safeSetStorage("termq_volume", String(state.volume));
                 safeSetStorage("termq_muted", state.isMuted ? "1" : "0");
             }, 350);
         }
@@ -6215,11 +6232,11 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
 
             elVolMute.addEventListener("click", () => {
                 audioUnlocked = true;
-                if (state.isMuted || state.volume === 0) {
-                    const restore = state.volume > 0 ? state.volume : 70;
+                if (state.isMuted || (!isHardwareVolumeMobile && state.volume === 0)) {
+                    const restore = isHardwareVolumeMobile ? 100 : (state.volume > 0 ? state.volume : 70);
                     setDeviceVolume(restore, false);
                 } else {
-                    setDeviceVolume(state.volume, true);
+                    setDeviceVolume(isHardwareVolumeMobile ? 100 : state.volume, true);
                 }
             });
 
@@ -6262,8 +6279,8 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
 
             document.getElementById("tap-unmute-btn").addEventListener("click", () => {
                 clearTimeout(unmuteCheckTimer);
-                if (state.isMuted || state.volume === 0) {
-                    setDeviceVolume(state.volume > 0 ? state.volume : 80, false);
+                if (state.isMuted || (!isHardwareVolumeMobile && state.volume === 0)) {
+                    setDeviceVolume(isHardwareVolumeMobile ? 100 : (state.volume > 0 ? state.volume : 80), false);
                 }
                 alignAndJoinPlayback();
             });
@@ -7298,12 +7315,12 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
             }
             if (e.code === "KeyM") {
                 e.preventDefault();
-                if (state.isMuted || state.volume === 0) {
-                    const restore = state.volume > 0 ? state.volume : 70;
+                if (state.isMuted || (!isHardwareVolumeMobile && state.volume === 0)) {
+                    const restore = isHardwareVolumeMobile ? 100 : (state.volume > 0 ? state.volume : 70);
                     setDeviceVolume(restore, false);
-                    showKbToast("🔊 เปิดเสียง (" + restore + "%)");
+                    showKbToast(isHardwareVolumeMobile ? "🔊 เปิดเสียงแล้ว" : "🔊 เปิดเสียง (" + restore + "%)");
                 } else {
-                    setDeviceVolume(state.volume, true);
+                    setDeviceVolume(isHardwareVolumeMobile ? 100 : state.volume, true);
                     showKbToast("🔇 ปิดเสียงแล้ว");
                 }
                 return;

@@ -3860,3 +3860,20 @@ button.status-pill:active { transform: scale(0.97); }
 :root.is-android .volume-mute-btn:active {
     transform: none;
 }
+
+/* Mobile (iOS & Android): icon-only Mute/Unmute button; hardware keys control volume 0-100%. */
+:root.is-hw-volume-mobile .volume-control-pill .volume-slider,
+:root.is-hw-volume-mobile .volume-control-pill .volume-pct {
+    display: none !important;
+}
+:root.is-hw-volume-mobile .np-actions-right .volume-control-pill,
+:root.is-hw-volume-mobile .np-actions-right .volume-control-pill.is-muted {
+    width: 32px;
+    min-width: 32px;
+    height: 32px;
+    min-height: 32px;
+    padding: 0 !important;
+    gap: 0 !important;
+    justify-content: center;
+    flex: 0 0 32px;
+}
