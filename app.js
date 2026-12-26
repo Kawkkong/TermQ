@@ -1138,9 +1138,33 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             const q = quality || "default";
             state.videoQuality = q;
             safeSetStorage("termq_quality", q);
-            if (ytPlayer && ytPlayerReady && typeof ytPlayer.setPlaybackQuality === "function") {
-                try { ytPlayer.setPlaybackQuality(q); } catch { }
+            fitVideoQuality();
+        }
+
+        // YouTube เลือกความละเอียดตามขนาดเครื่องเล่น (คูณความหนาแน่นจอ) เราจึงวาด iframe
+        // ตามขนาดของระดับที่เลือก แล้วย่อ/ขยายให้พอดีกรอบ เป็นการ "ชี้นำ" ไม่ใช่การบังคับ
+        const QUALITY_HEIGHT = { hd1080: 1080, hd720: 720, large: 480, medium: 360 };
+        let videoStageObserver = null;
+        function fitVideoQuality() {
+            const stage = document.querySelector(".player-stage");
+            const frame = stage?.querySelector("iframe");
+            if (!frame) return;
+            if (!videoStageObserver && window.ResizeObserver) {
+                videoStageObserver = new ResizeObserver(() => fitVideoQuality());
+                videoStageObserver.observe(stage);
             }
+            const target = isSmartTv ? 0 : QUALITY_HEIGHT[state.videoQuality];
+            const props = ["width", "height", "left", "top", "right", "bottom", "transform", "transform-origin"];
+            if (!target || !stage.clientWidth || !stage.clientHeight) {
+                props.forEach(name => frame.style.removeProperty(name));
+                return;
+            }
+            const ratio = stage.clientHeight / stage.clientWidth;
+            // ขั้นต่ำของเครื่องเล่น YouTube คือ 200x200
+            const height = Math.max(200, Math.round(target / (window.devicePixelRatio || 1)));
+            const width = Math.round(height / ratio);
+            const values = [width + "px", height + "px", "0", "0", "auto", "auto", `scale(${stage.clientWidth / width})`, "0 0"];
+            props.forEach((name, i) => frame.style.setProperty(name, values[i], "important"));
         }
 
         function updateSeekTimeline(previewSec) {
@@ -6134,7 +6158,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
 
             elQualitySelect.addEventListener("change", (e) => {
                 applyVideoQuality(e.target.value);
-                showKbToast(`📺 ปรับคุณภาพวิดีโอเป็น ${e.target.options[e.target.selectedIndex].text}`);
+                showKbToast(e.target.value === "default" ? "📺 คุณภาพวิดีโอ: Auto" : `📺 ขอคุณภาพประมาณ ${e.target.options[e.target.selectedIndex].text}`);
             });
 
             document.getElementById("fullscreen-btn").addEventListener("click", togglePlayerFullscreen);
@@ -6709,6 +6733,11 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                 btn.addEventListener("mousedown", (e) => e.preventDefault());
                 btn.addEventListener("click", (e) => {
                     e.stopPropagation();
+                    selectAndEnqueueSearchItem(item, btn);
+                });
+                li.addEventListener("mousedown", (e) => e.preventDefault());
+                li.addEventListener("click", () => {
+                    if (btn.disabled) { showKbToast(btn.title); return; }
                     selectAndEnqueueSearchItem(item, btn);
                 });
                 frag.appendChild(li);
