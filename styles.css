@@ -690,7 +690,7 @@ button.status-pill { cursor: pointer; }
     display: flex;
     flex-direction: column;
     gap: 8px;
-    max-height: min(62vh, 400px);
+    max-height: min(70vh, 520px);
     padding: 12px;
     border-radius: 22px;
     background-color: var(--glass-bg-strong);
@@ -3980,3 +3980,22 @@ button.status-pill { cursor: pointer; }
 }
 .queue-owner.other .member-avatar.queue-owner-avatar { background:var(--lavender-soft); color:var(--lavender-ink); border-color:rgba(124,108,242,.24); }
 span.member-avatar, span.chat-sender-avatar { display:inline-flex; align-items:center; justify-content:center; line-height:1; background:linear-gradient(135deg,var(--pink-soft),var(--lavender-soft)); color:var(--ink); }
+
+
+/* High-contrast, vertically aligned Auto-DJ left-slide delete control. */
+.autodj-slide-delete-track { top:50%; bottom:auto; left:auto; right:7px; height:42px; width:min(192px,calc(100% - 14px)); padding:3px; justify-content:flex-end; background:rgba(255,240,244,.96); border:1.5px solid rgba(225,29,72,.68); box-shadow:0 8px 22px -6px rgba(225,29,72,.36); transform:translateY(-50%) scale(.96); }
+:root[data-theme="dark"] .autodj-slide-delete-track { background:rgba(54,15,28,.96); border-color:rgba(255,130,152,.76); box-shadow:0 8px 24px -6px rgba(0,0,0,.68); }
+.autodj-pool-item.is-slide-armed .autodj-slide-delete-track { opacity:1; transform:translateY(-50%) scale(1); pointer-events:auto; }
+.autodj-slide-delete-track.is-ready { background:rgba(255,224,232,.98); border-color:#E11D48; }
+:root[data-theme="dark"] .autodj-slide-delete-track.is-ready { background:rgba(120,18,48,.98); border-color:#FB7185; }
+.autodj-slide-knob { width:36px; height:36px; flex:0 0 36px; font-size:20px; box-shadow:0 3px 10px rgba(225,29,72,.5); }
+.autodj-slide-label { padding-left:12px; padding-right:40px; font-size:12.5px; font-weight:800; background:linear-gradient(90deg,#9F1239 0%,#9F1239 34%,#FF4D6D 46%,#FFFFFF 50%,#FF4D6D 54%,#9F1239 66%,#9F1239 100%); background-size:220% 100%; -webkit-background-clip:text; background-clip:text; color:transparent; animation:tq-slide-shimmer-left 1.5s linear infinite; }
+:root[data-theme="dark"] .autodj-slide-label { background:linear-gradient(90deg,#FECDD3 0%,#FECDD3 36%,#FFFFFF 50%,#FECDD3 64%,#FECDD3 100%); background-size:220% 100%; -webkit-background-clip:text; background-clip:text; color:transparent; }
+
+/* Instagram-style one-tap voice send composer. */
+.chat-input-wrap:has(#chat-recording-indicator:not([hidden])) #chat-voice-btn { display:none; }
+.chat-input-wrap .chat-recording-indicator { gap:8px; padding-right:8px; }
+.chat-input-wrap .chat-voice-cancel-btn { width:30px; height:30px; min-width:30px; min-height:30px; padding:0 !important; border-radius:50% !important; display:inline-flex; align-items:center; justify-content:center; background:var(--danger-soft) !important; border:1px solid rgba(225,29,72,.28) !important; color:var(--danger) !important; cursor:pointer; }
+.chat-rec-dot { width:8px; height:8px; flex:0 0 8px; border-radius:50%; background:#EF4444; box-shadow:0 0 0 3px rgba(239,68,68,.22); animation:tq-sync-pulse 1.1s ease-in-out infinite; }
+.chat-rec-hint { color:var(--muted); font-size:11.5px; overflow:hidden; text-overflow:ellipsis; }
+.chat-form.is-recording #chat-send-btn { box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 0 0 3px rgba(240,84,138,.28),0 8px 18px -6px rgba(240,84,138,.7); }
