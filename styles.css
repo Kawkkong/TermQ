@@ -4182,3 +4182,28 @@ span.member-avatar, span.chat-sender-avatar { display:inline-flex; align-items:c
     will-change: opacity;
     transform: translateZ(0);
 }
+
+/* PC / Desktop: full-pill hit area for Mute/Unmute so no aiming is needed */
+:root:not(.is-hw-volume-mobile) .volume-control-pill {
+    padding: 0 12px 0 2px;
+}
+:root:not(.is-hw-volume-mobile) .volume-control-pill.is-muted {
+    width: 32px;
+    min-width: 32px;
+    height: 30px;
+    padding: 0;
+    gap: 0;
+    justify-content: center;
+    cursor: pointer;
+}
+:root:not(.is-hw-volume-mobile) .volume-mute-btn,
+:root:not(.is-hw-volume-mobile) #volume-mute-btn {
+    width: 30px;
+    min-width: 30px;
+    height: 30px;
+}
+:root:not(.is-hw-volume-mobile) .volume-control-pill.is-muted .volume-mute-btn,
+:root:not(.is-hw-volume-mobile) .volume-control-pill.is-muted #volume-mute-btn {
+    width: 100%;
+    height: 100%;
+}
