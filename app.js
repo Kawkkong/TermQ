@@ -6250,7 +6250,8 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                     try { playerState = ytPlayer.getPlayerState(); } catch { }
                     if (playerState !== window.YT.PlayerState.PLAYING) {
                         try {
-                            ytPlayer.mute();
+                            if (isAndroidDevice) mutePlayerSafely();
+                            else ytPlayer.mute();
                             ytPlayer.playVideo();
                             applyViewerSync(true);
                         } catch { }
