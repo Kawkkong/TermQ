@@ -97,15 +97,15 @@
         }
         if (isDarkTheme) {
             const whiteFx = mode === "snow" || mode === "stars";
-            l = Math.max(whiteFx ? 0.84 : 0.70, Math.min(whiteFx ? 0.96 : 0.90, l));
-            s = whiteFx ? Math.max(0.12, Math.min(0.62, s)) : Math.max(0.52, s);
+            l = Math.max(whiteFx ? 0.88 : 0.76, Math.min(whiteFx ? 0.98 : 0.94, l));
+            s = whiteFx ? Math.max(0.10, Math.min(0.45, s)) : Math.max(0.58, Math.min(0.95, s));
+            h = (h + (index % 2 === 0 ? 32 : -32) + 360) % 360;
         } else {
-            let minL = 0.30, maxL = 0.48;
-            if (mode === "snow") { minL = 0.46; maxL = 0.58; }
-            else if (mode === "petals" || mode === "bokeh") { minL = 0.38; maxL = 0.52; }
+            let minL = 0.22, maxL = 0.38;
+            if (mode === "snow" || mode === "bokeh" || mode === "petals") { minL = 0.34; maxL = 0.46; }
             l = Math.max(minL, Math.min(maxL, l));
-            s = Math.max(0.58, Math.min(0.90, s));
-            h = (h + (index % 2 === 0 ? 22 : -22) + 360) % 360;
+            s = Math.max(0.68, Math.min(0.94, s));
+            h = (h + (index % 2 === 0 ? 38 : -38) + 360) % 360;
         }
         const chroma = (1 - Math.abs(2 * l - 1)) * s, hp = h / 60;
         const x = chroma * (1 - Math.abs((hp % 2) - 1)), m = l - chroma / 2;
@@ -135,18 +135,18 @@
         };
         const hints = themeHints[mode] || themeHints.stars;
         const alphaMap = {
-            fire: isDarkTheme ? [0.86, 0.80, 0.74] : [0.80, 0.74, 0.68],
-            leaves: isDarkTheme ? [0.82, 0.76, 0.72] : [0.80, 0.74, 0.70],
-            rain: isDarkTheme ? [0.68, 0.56, 0.60] : [0.66, 0.56, 0.60],
-            meadow: isDarkTheme ? [0.78, 0.86, 0.76] : [0.74, 0.78, 0.70],
-            stars: isDarkTheme ? [0.94, 0.88, 0.84] : [0.78, 0.72, 0.74],
-            bokeh: isDarkTheme ? [0.38, 0.34, 0.32] : [0.34, 0.32, 0.30],
-            petals: isDarkTheme ? [0.84, 0.80, 0.76] : [0.82, 0.76, 0.72],
-            snow: isDarkTheme ? [0.90, 0.82, 0.86] : [0.78, 0.72, 0.74],
-            caustics: isDarkTheme ? [0.30, 0.26, 0.28] : [0.30, 0.28, 0.26],
-            aurora: isDarkTheme ? [0.84, 0.80, 0.78] : [0.72, 0.66, 0.68]
+            fire: isDarkTheme ? [0.90, 0.86, 0.82] : [0.94, 0.90, 0.86],
+            leaves: isDarkTheme ? [0.88, 0.84, 0.80] : [0.94, 0.90, 0.86],
+            rain: isDarkTheme ? [0.78, 0.72, 0.74] : [0.82, 0.74, 0.76],
+            meadow: isDarkTheme ? [0.86, 0.92, 0.84] : [0.90, 0.94, 0.86],
+            stars: isDarkTheme ? [0.96, 0.92, 0.90] : [0.94, 0.90, 0.92],
+            bokeh: isDarkTheme ? [0.48, 0.46, 0.44] : [0.50, 0.48, 0.46],
+            petals: isDarkTheme ? [0.92, 0.88, 0.84] : [0.94, 0.90, 0.88],
+            snow: isDarkTheme ? [0.96, 0.90, 0.92] : [0.94, 0.90, 0.92],
+            caustics: isDarkTheme ? [0.50, 0.48, 0.46] : [0.50, 0.48, 0.46],
+            aurora: isDarkTheme ? [0.92, 0.88, 0.86] : [0.90, 0.84, 0.86]
         };
-        const alphas = alphaMap[mode] || [0.75, 0.70, 0.65];
+        const alphas = (alphaMap[mode] || [0.75, 0.70, 0.65]).map(alpha => Math.min(0.94, alpha));
         const hintRatio = isDarkTheme ? 0.50 : 0.42;
         const rgbColors = [0, 1, 2].map((i) => {
             const blended = mixRgb(art[i % art.length], hints[i % hints.length], hintRatio);
@@ -205,7 +205,6 @@
         const ease = 1 - Math.exp(-dt * 0.48);
         const isDarkTheme = document.documentElement.dataset.theme === "dark";
         const bg = isDarkTheme ? liquidBgColor : "#FFFFFF";
-        liquidBlobContext.clearRect(0, 0, liquidCanvasWidth, liquidCanvasHeight);
         liquidBlobContext.fillStyle = bg;
         liquidBlobContext.fillRect(0, 0, liquidCanvasWidth, liquidCanvasHeight);
         if (liquidBlobColorTargets.length !== 4) liquidBlobColorTargets = getLiquidCanvasColors().map(parseLiquidColor);
@@ -313,6 +312,8 @@
     let ambientShootingStars = [];
     let ambientNextMeteorAt = 0;
     let ambientCanvasResizeHandler = null;
+    let ambientCanvasOrientationHandler = null;
+    let lastAmbientArgs = null;
     let parallaxTargetX = 0;
     let parallaxTargetY = 0;
     let parallaxX = 0;
@@ -539,21 +540,25 @@
                 root.style.setProperty("--ambient-tint-b", colors[1]);
                 root.style.setProperty("--ambient-tint-c", colors[2]);
             };
-            requestAnimationFrame(applyPalette);
+            if (document.hidden) applyPalette();
+            else requestAnimationFrame(applyPalette);
         });
     }
 
     function cleanupAmbientResizeListeners() {
-        if (!ambientCanvasResizeHandler) return;
-        window.removeEventListener("resize", ambientCanvasResizeHandler);
-        window.removeEventListener("orientationchange", ambientCanvasResizeHandler);
-        if (window.visualViewport) {
-            window.visualViewport.removeEventListener("resize", ambientCanvasResizeHandler);
+        if (ambientCanvasResizeHandler) {
+            window.removeEventListener("resize", ambientCanvasResizeHandler);
+            if (window.visualViewport) window.visualViewport.removeEventListener("resize", ambientCanvasResizeHandler);
+            ambientCanvasResizeHandler = null;
         }
-        ambientCanvasResizeHandler = null;
+        if (ambientCanvasOrientationHandler) {
+            window.removeEventListener("orientationchange", ambientCanvasOrientationHandler);
+            ambientCanvasOrientationHandler = null;
+        }
     }
 
     function setAmbientCanvasMode(mode, state, allowAmbientCanvas, isIpadDevice = false) {
+        lastAmbientArgs = { mode, state, allowAmbientCanvas, isIpadDevice };
         const canvas = document.getElementById("termq-ambient-canvas");
         if (isSmartTvDevice || !canvas || !allowAmbientCanvas || state.perfMode !== "normal" || !state.nowPlaying || !state.nowPlaying.isPlaying || !mode || isFullscreenActive()) {
             if (ambientCanvasFrame) cancelAnimationFrame(ambientCanvasFrame);
@@ -580,11 +585,11 @@
 
         let canvasCssWidth = 0;
         let canvasCssHeight = 0;
-        const resize = () => {
+        const resize = (force = false) => {
             const rect = canvas.getBoundingClientRect();
-            const nextWidth = Math.max(1, Math.round(rect.width > 0 ? rect.width : window.innerWidth));
-            const nextHeight = Math.max(1, Math.round(rect.height > 0 ? rect.height : window.innerHeight));
-            if (isTouchScrollDevice && nextWidth === canvasCssWidth && Math.abs(nextHeight - canvasCssHeight) <= 140) return;
+            const nextWidth = Math.max(1, Math.round(Math.max(rect.width || 0, window.innerWidth || 0)));
+            const nextHeight = Math.max(1, Math.round(Math.max(rect.height || 0, window.innerHeight || 0)));
+            if (!force && isTouchScrollDevice && nextWidth === canvasCssWidth && Math.abs(nextHeight - canvasCssHeight) <= 140) return;
             canvasCssWidth = nextWidth;
             canvasCssHeight = nextHeight;
             const dpr = isIpadDevice ? 1 : Math.min(window.devicePixelRatio || 1, 1.5);
@@ -596,7 +601,11 @@
         resize();
         ambientCanvasResizeHandler = resize;
         window.addEventListener("resize", resize, { passive: true });
-        window.addEventListener("orientationchange", resize, { passive: true });
+        ambientCanvasOrientationHandler = () => {
+            resize();
+            window.setTimeout(() => resize(true), 250);
+        };
+        window.addEventListener("orientationchange", ambientCanvasOrientationHandler, { passive: true });
         if (window.visualViewport && !isTouchScrollDevice) {
             window.visualViewport.addEventListener("resize", resize, { passive: true });
         }
@@ -705,17 +714,6 @@
                 g.addColorStop(1, liquidColorCss(rgbColors[0], darkNow ? 0.34 : 0.20));
                 ctx.fillStyle = g;
                 ctx.fillRect(0, startY, w, h - startY);
-                ctx.save();
-                ctx.strokeStyle = liquidColorCss(rgbColors[1], darkNow ? 0.16 : 0.14);
-                ctx.lineWidth = 1.8;
-                for (let heat = 0; heat < 4; heat++) {
-                    const y = h * (0.62 + heat * 0.08);
-                    ctx.beginPath();
-                    ctx.moveTo(0, y);
-                    for (let x = 0; x <= w; x += 48) ctx.lineTo(x, y + Math.sin(time * 0.002 + x * 0.012 + heat) * 6);
-                    ctx.stroke();
-                }
-                ctx.restore();
             }
 
             if (mode === "rain" && showRichFx) {
@@ -826,6 +824,8 @@
             for (const p of ambientCanvasParticles) {
                 p.trailX = p.x;
                 p.trailY = p.y;
+                const previousX = p.x;
+                const previousY = p.y;
                 p.x += p.vx * dt;
                 p.y += p.vy * dt;
                 p.rot += p.spin * dt;
@@ -857,6 +857,13 @@
                     else if (p.y < -20) p.y = h + 20;
                 }
 
+                const teleported = Math.abs(p.x - previousX) > 40 || Math.abs(p.y - previousY) > 40;
+                if (teleported) {
+                    p.trailX = p.x;
+                    p.trailY = p.y;
+                }
+                const trailDx = p.trailX - p.x;
+                const trailDy = p.trailY - p.y;
                 const pScale = 0.35 + p.depth * 0.85;
                 const drawX = p.x - parallaxX * pScale;
                 const baseDrawY = mode === "aurora" || mode === "stars"
@@ -866,6 +873,8 @@
 
                 ctx.save();
                 ctx.globalAlpha = p.alpha;
+                ctx.globalCompositeOperation = darkNow && (mode === "stars" || mode === "fire" || mode === "bokeh" || mode === "caustics")
+                    ? "screen" : "source-over";
                 ctx.translate(drawX, drawY);
                 ctx.fillStyle = colors[p.colorIdx % colors.length];
 
@@ -937,13 +946,14 @@
                     ctx.quadraticCurveTo(0, p.size * 0.65, -p.size, 0);
                     ctx.fill();
                 } else if (mode === "fire" || mode === "meadow") {
-                    if (mode === "fire" && showRichFx) {
+                    if (mode === "fire" && showRichFx && trailDx * trailDx + trailDy * trailDy < 1600) {
                         ctx.save();
-                        ctx.globalAlpha = p.alpha * 0.40;
+                        ctx.globalAlpha = p.alpha * 0.42;
                         ctx.strokeStyle = colors[0];
                         ctx.lineWidth = p.size * 1.15;
+                        ctx.lineCap = "round";
                         ctx.beginPath();
-                        ctx.moveTo(p.trailX - p.x, p.trailY - p.y);
+                        ctx.moveTo(trailDx, trailDy);
                         ctx.lineTo(0, 0);
                         ctx.stroke();
                         ctx.restore();
@@ -1045,6 +1055,22 @@
         root.style.setProperty("--music-aura-opacity", active ? "1" : "0");
         if (aura) aura.classList.toggle("is-active", active);
     }
+
+    function resumeAllVisualLoops() {
+        syncLiquidBlobMotion();
+        const args = lastAmbientArgs;
+        if (args && args.mode && !ambientCanvasFrame && !document.hidden && !isFullscreenActive()
+            && args.state && args.state.perfMode === "normal"
+            && args.state.nowPlaying && args.state.nowPlaying.isPlaying) {
+            setAmbientCanvasMode(args.mode, args.state, args.allowAmbientCanvas, args.isIpadDevice);
+        }
+    }
+
+    document.addEventListener("visibilitychange", resumeAllVisualLoops);
+    window.addEventListener("pageshow", resumeAllVisualLoops);
+    window.addEventListener("focus", resumeAllVisualLoops);
+    document.addEventListener("fullscreenchange", resumeAllVisualLoops);
+    document.addEventListener("webkitfullscreenchange", resumeAllVisualLoops);
 
     window.TermQVisuals = {
         extractArtworkPalette,
