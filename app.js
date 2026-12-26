@@ -59,10 +59,10 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         const SYNC_LOCKED_BATTERY_MS = 1800;
         const SYNC_LOCKED_NORMAL_MS = 1500;
         const SYNC_OWNER_MS = 850;
-        const SYNC_DEADBAND_SEC = isSmartTv ? 0.22 : (IS_IOS_DEVICE ? 0.18 : 0.06);
-        const SYNC_SOFT_SEEK_SEC = isSmartTv ? 0.50 : (IS_IOS_DEVICE ? 0.40 : (isAndroidDevice ? 0.25 : 0.35));
+        const SYNC_DEADBAND_SEC = isSmartTv ? 0.22 : (IS_IOS_DEVICE ? 0.25 : (isAndroidDevice ? 0.15 : 0.06));
+        const SYNC_SOFT_SEEK_SEC = isSmartTv ? 0.50 : (IS_IOS_DEVICE ? 0.25 : (isAndroidDevice ? 0.15 : 0.35));
         const SYNC_HARD_SEEK_SEC = isSmartTv ? 1.00 : (IS_IOS_DEVICE ? 0.85 : (isAndroidDevice ? 0.60 : 0.75));
-        const HARD_SEEK_COOLDOWN_MS = isSmartTv ? 8000 : (IS_IOS_DEVICE ? 8000 : (isAndroidDevice ? 2600 : 3800));
+        const HARD_SEEK_COOLDOWN_MS = isSmartTv ? 8000 : (IS_IOS_DEVICE ? 8000 : (isAndroidDevice ? 6000 : 3800));
         const BURST_SETTLE_MS = 260;
         const OWNER_DRIFT_BROADCAST_SEC = 0.35;
 
@@ -134,7 +134,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             : (isDesktopDevice ? "normal" : "battery");
         const savedQuality = safeGetStorage("termq_quality") || "default";
         const AUDIO_OFFSET_STORAGE_KEY = "termq_audio_offset_ms_v2";
-        const DEFAULT_AUDIO_OFFSET_MS = 0;
+        const DEFAULT_AUDIO_OFFSET_MS = isAndroidDevice ? 200 : 0;
         const savedAudioOffsetRaw = safeGetStorage(AUDIO_OFFSET_STORAGE_KEY);
         let deviceAudioOffsetMs = savedAudioOffsetRaw !== "" && Number.isFinite(Number(savedAudioOffsetRaw))
             ? Math.max(-1000, Math.min(1000, Math.round(Number(savedAudioOffsetRaw))))
@@ -487,7 +487,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         let postPlayLockTimer = null;
         const savedSeekLeadRaw = Number(safeGetStorage("termq_seek_lead_sec_v1"));
         let adaptiveSeekLeadSec = (safeGetStorage("termq_seek_lead_sec_v1") !== "" && Number.isFinite(savedSeekLeadRaw))
-            ? Math.min(1.2, Math.max(0, savedSeekLeadRaw))
+            ? Math.min(1.2, Math.max(-0.5, savedSeekLeadRaw))
             : (isAndroidDevice ? 0.16 : IS_IOS_DEVICE ? 0.30 : 0.20);
         let activeConvergeRunId = 0;
         let activeConvergePromise = null;
@@ -4516,12 +4516,12 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                     const expectedSec = getTargetPlaybackSec(track);
                     const errorSec = observedSec - expectedSec;
                     if (Number.isFinite(errorSec) && Math.abs(errorSec) <= 2.5) {
-                        const minLead = isAndroidDevice ? 0.10 : 0.04;
+                        const minLead = -0.5;
                         const maxLead = isAndroidDevice ? 1.20 : 0.75;
                         const learnedLead = Math.min(maxLead, Math.max(minLead, pending.leadUsedSec - errorSec * 0.32));
                         adaptiveSeekLeadSec = isAndroidDevice
-                            ? Math.min(1.20, Math.max(0.10, adaptiveSeekLeadSec * 0.55 + learnedLead * 0.45))
-                            : Math.min(0.75, Math.max(0.04, adaptiveSeekLeadSec * 0.65 + learnedLead * 0.35));
+                            ? Math.min(1.20, Math.max(-0.5, adaptiveSeekLeadSec * 0.55 + learnedLead * 0.45))
+                            : Math.min(0.75, Math.max(-0.5, adaptiveSeekLeadSec * 0.65 + learnedLead * 0.35));
                     }
                     pendingSeekCheck = null;
                 }, delay);
@@ -4557,17 +4557,18 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
             // Forced/manual/foreground recovery seeks must land on the shared clock exactly.
             // Lead compensation is reserved for routine adaptive corrections; applying it to
             // a forced recovery makes the verification readout look permanently out of sync.
+            const rawLead = Number(adaptiveSeekLeadSec);
             const lead = compensateLead && track && track.isPlaying
                 ? (isAndroidDevice
-                    ? Math.min(1.20, Math.max(0.10, Number(adaptiveSeekLeadSec) || 0.22))
-                    : Math.min(0.65, Math.max(0.04, Number(adaptiveSeekLeadSec) || 0.18))) : 0;
+                    ? Math.min(1.20, Math.max(-0.5, Number.isFinite(rawLead) ? rawLead : 0.22))
+                    : Math.min(0.65, Math.max(-0.5, Number.isFinite(rawLead) ? rawLead : 0.18))) : 0;
             const seekPos = Math.max(0, Number(targetSec) + lead);
             const knownDuration = getKnownTrackDurationSec(track);
             if (track?.isPlaying && knownDuration > 10 && seekPos >= knownDuration - 1.5) {
                 recoverOverrunTrackTimeline(track, seekPos, knownDuration);
                 return false;
             }
-            pendingSeekCheck = lead > 0 ? {
+            pendingSeekCheck = lead !== 0 ? {
                 issuedAtPerf: nowPerf,
                 leadUsedSec: lead,
                 instanceId: track ? track.instanceId : null
@@ -4581,6 +4582,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
         }
 
         function triggerCalculatedMicroBurst(signedDriftSec, maxAllowedDriftSec = 0.35) {
+            if (!isDesktopDevice || IS_IOS_DEVICE) return false;
             if (isSmartTv || !ytPlayer || !ytPlayerReady
                 || typeof ytPlayer.setPlaybackRate !== "function"
                 || typeof ytPlayer.getAvailablePlaybackRates !== "function") return false;
@@ -4683,7 +4685,8 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                             return;
                         }
                         if (performance.now() - lastSeekAt > 650) {
-                            const joinLead = Math.min(1.2, Math.max(0, Number(adaptiveSeekLeadSec) || 0.18));
+                            const rawJoinLead = Number(adaptiveSeekLeadSec);
+                            const joinLead = Math.min(1.2, Math.max(-0.5, Number.isFinite(rawJoinLead) ? rawJoinLead : 0.18));
                             seekPlayerTo(targetSec + joinLead, true);
                             seekAttempts++;
                             lastSeekAt = performance.now();
@@ -5005,19 +5008,21 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                     return true;
                 }
 
-                const tol = isSmartTv ? 0.25 : IS_IOS_DEVICE ? 0.15 : isAndroidDevice ? 0.12 : 0.06;
-                let lead = clamp(Number(adaptiveSeekLeadSec) || 0.18, 0, 1.2);
+                const tol = isSmartTv ? 0.25 : IS_IOS_DEVICE ? 0.20 : isAndroidDevice ? 0.12 : 0.06;
+                const aim = isAndroidDevice ? 0.03 : 0;
+                const inRange = d => isAndroidDevice ? (d >= -0.03 && d <= 0.09) : Math.abs(d) <= tol;
+                let lead = clamp(Number.isFinite(Number(adaptiveSeekLeadSec)) ? Number(adaptiveSeekLeadSec) : 0.18, -0.5, 1.2);
                 let finalDrift = Infinity;
                 let converged = false;
 
-                for (let i = 0; i < 3; i++) {
+                for (let i = 0; i < 4; i++) {
                     if (runId !== activeConvergeRunId) return false;
                     if (!state.nowPlaying || state.nowPlaying.instanceId !== trackInstance) return false;
                     const target = Math.max(0, getTargetPlaybackSec(state.nowPlaying));
                     if (abortForOverrun(target)) return false;
                     seekPlayerTo(target + lead, true);
                     try { ytPlayer.playVideo(); } catch { }
-                    if (!(await waitForPlayerPlayingAndTicking(trackInstance, 3000))) break;
+                    if (!(await waitForPlayerPlayingAndTicking(trackInstance, 5000))) continue;
                     if (runId !== activeConvergeRunId) return false;
                     await wait(400);
                     if (runId !== activeConvergeRunId) return false;
@@ -5026,21 +5031,22 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                     if (d === null || !Number.isFinite(d)) break;
                     finalDrift = Math.abs(d);
                     updateSyncIndicator(finalDrift);
-                    if (finalDrift <= tol) {
+                    if (inRange(d)) {
                         converged = true;
                         lockedStreakCount = Math.max(lockedStreakCount, 2);
+                        adaptiveSeekLeadSec = lead;
+                        safeSetStorage("termq_seek_lead_sec_v1", lead.toFixed(3));
                         break;
                     }
-                    lead = clamp(lead - d * 0.8, 0, 1.2);
+                    lead = clamp(lead - (d - aim) * 0.6, -0.5, 1.2);
                     adaptiveSeekLeadSec = lead;
-                    safeSetStorage("termq_seek_lead_sec_v1", lead.toFixed(3));
                 }
 
                 updateSyncIndicator(finalDrift);
-                if (!silent) showKbToast(converged || finalDrift <= tol
+                if (!silent) showKbToast(converged
                     ? "ซิงก์ตรงแล้ว"
                     : `ปรับเวลาแล้ว คลาดเหลือ ${finalDrift.toFixed(2)} วินาที`);
-                return converged || finalDrift <= tol;
+                return converged;
             })().finally(() => {
                 if (runId === activeConvergeRunId) {
                     isConvergingSync = false;
