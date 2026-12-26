@@ -3898,19 +3898,30 @@ button.status-pill { cursor: pointer; }
     animation: none !important;
 }
 
-.queue-item.queue-item-leaving {
+/* Stage 1: Pure horizontal slide-out straight to the right (height stays fixed). */
+.queue-item.queue-item-sliding {
+    pointer-events: none;
+    transition: transform 200ms var(--ease-smooth), opacity 180ms ease;
+    transform: translate3d(100%, 0, 0);
+    opacity: 0;
+    will-change: transform, opacity;
+}
+/* Stage 2: Smoothly collapse row height and spacing after slide-out finishes. */
+.queue-item.queue-item-collapsing {
     pointer-events: none;
     overflow: hidden;
-    transition: transform 240ms var(--ease-smooth), opacity 200ms ease, max-height 240ms var(--ease-smooth), padding-top 240ms var(--ease-smooth), padding-bottom 240ms var(--ease-smooth), margin-top 240ms var(--ease-smooth), margin-bottom 240ms var(--ease-smooth);
-    transform: translate3d(42px, 0, 0);
     opacity: 0;
+    transform: translate3d(100%, 0, 0);
+    transition: max-height 200ms var(--ease-smooth), padding-top 200ms var(--ease-smooth), padding-bottom 200ms var(--ease-smooth), margin-top 200ms var(--ease-smooth), margin-bottom 200ms var(--ease-smooth);
     max-height: 0 !important;
     padding-top: 0 !important;
     padding-bottom: 0 !important;
     margin-top: 0 !important;
     margin-bottom: 0 !important;
 }
-:root[data-perf="battery"] .queue-item.queue-item-leaving,
-:root.is-smart-tv .queue-item.queue-item-leaving {
+:root[data-perf="battery"] .queue-item.queue-item-sliding,
+:root.is-smart-tv .queue-item.queue-item-sliding,
+:root[data-perf="battery"] .queue-item.queue-item-collapsing,
+:root.is-smart-tv .queue-item.queue-item-collapsing {
     transition: none !important;
 }
