@@ -720,6 +720,53 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
         let lastAppliedPlayerVolume = null;
         let voiceDuckActive = false;
         let androidAudioPipelineUnmuted = false;
+        let androidLastVolumeIpcAt = 0;
+        let androidVolumeIpcTimer = null;
+        let volumeStorageDebounceTimer = null;
+
+        function resetAndroidVolumeIpcState() {
+            clearTimeout(androidVolumeIpcTimer);
+            androidVolumeIpcTimer = null;
+            androidLastVolumeIpcAt = 0;
+            androidAudioPipelineUnmuted = false;
+            lastAppliedPlayerVolume = null;
+        }
+        function flushAndroidVolumeNow() {
+            if (!isAndroidDevice || !ytPlayer || !ytPlayerReady) return;
+            try {
+                if (state.isMuted || state.volume <= 0) {
+                    if (androidAudioPipelineUnmuted) {
+                        if (lastAppliedPlayerVolume !== 0) {
+                            ytPlayer.setVolume?.(0);
+                            lastAppliedPlayerVolume = 0;
+                        }
+                    } else if (!ytPlayer.isMuted?.()) {
+                        ytPlayer.mute?.();
+                    }
+                    return;
+                }
+
+                const targetVol = voiceDuckActive
+                    ? Math.min(state.volume, Math.max(8, Math.round(state.volume * 0.15)))
+                    : state.volume;
+
+                if (!androidAudioPipelineUnmuted) {
+                    if (ytPlayer.isMuted?.()) {
+                        // Lock before sending the IPC so no later event can issue a second unMute.
+                        androidAudioPipelineUnmuted = true;
+                        ytPlayer.unMute?.();
+                    } else {
+                        androidAudioPipelineUnmuted = true;
+                    }
+                }
+
+                if (lastAppliedPlayerVolume !== targetVol) {
+                    ytPlayer.setVolume?.(targetVol);
+                    lastAppliedPlayerVolume = targetVol;
+                }
+            } catch { }
+        }
+
         function mutePlayerSafely() {
             if (!ytPlayer || !ytPlayerReady) return;
             try {
@@ -734,37 +781,29 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             } catch { }
         }
 
-        function applyVolumeToPlayer() {
+        function applyVolumeToPlayer({ immediate = false } = {}) {
             if (!ytPlayer || !ytPlayerReady) return;
-            try {
-                if (isAndroidDevice) {
-                    if (state.isMuted || state.volume <= 0) {
-                        if (androidAudioPipelineUnmuted) {
-                            if (lastAppliedPlayerVolume !== 0) {
-                                ytPlayer.setVolume?.(0);
-                                lastAppliedPlayerVolume = 0;
-                            }
-                        } else if (!ytPlayer.isMuted?.()) {
-                            ytPlayer.mute?.();
-                        }
-                        return;
-                    }
-                    const targetVol = voiceDuckActive
-                        ? Math.min(state.volume, Math.max(8, Math.round(state.volume * 0.15)))
-                        : state.volume;
-                    if (ytPlayer.isMuted?.()) {
-                        ytPlayer.unMute?.();
-                        androidAudioPipelineUnmuted = true;
-                    } else if (!androidAudioPipelineUnmuted) {
-                        androidAudioPipelineUnmuted = true;
-                    }
-                    if (lastAppliedPlayerVolume !== targetVol) {
-                        ytPlayer.setVolume?.(targetVol);
-                        lastAppliedPlayerVolume = targetVol;
-                    }
-                    return;
-                }
 
+            if (isAndroidDevice) {
+                const now = performance.now();
+                const elapsed = now - androidLastVolumeIpcAt;
+                if (immediate || elapsed >= 220) {
+                    clearTimeout(androidVolumeIpcTimer);
+                    androidVolumeIpcTimer = null;
+                    androidLastVolumeIpcAt = now;
+                    flushAndroidVolumeNow();
+                } else {
+                    clearTimeout(androidVolumeIpcTimer);
+                    androidVolumeIpcTimer = setTimeout(() => {
+                        androidVolumeIpcTimer = null;
+                        androidLastVolumeIpcAt = performance.now();
+                        flushAndroidVolumeNow();
+                    }, 220 - elapsed);
+                }
+                return;
+            }
+
+            try {
                 if (state.isMuted || state.volume <= 0) {
                     if (!ytPlayer.isMuted?.()) ytPlayer.mute?.();
                     return;
@@ -779,7 +818,6 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
                 if (ytPlayer.isMuted?.()) ytPlayer.unMute?.();
             } catch { }
         }
-
         function syncVoiceDuckingState() {
             const playing = Array.from(document.querySelectorAll(".chat-voice-audio"))
                 .some((audio) => !audio.paused && !audio.ended);
@@ -795,21 +833,40 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             const pill = document.querySelector(".volume-control-pill");
             const muted = Boolean(state.isMuted || state.volume === 0);
             const effectiveVol = muted ? 0 : state.volume;
+            const iconKey = muted ? "muted" : (state.volume <= 35 ? "low" : (state.volume <= 70 ? "mid" : "high"));
             if (muteBtn) {
-                muteBtn.innerHTML = getVolumeSvg(state.volume, muted);
-                muteBtn.setAttribute("aria-expanded", muted ? "false" : "true");
+                if (muteBtn.dataset.volIconKey !== iconKey) {
+                    muteBtn.innerHTML = getVolumeSvg(state.volume, muted);
+                    muteBtn.dataset.volIconKey = iconKey;
+                }
+                const expandedValue = muted ? "false" : "true";
+                if (muteBtn.getAttribute("aria-expanded") !== expandedValue) {
+                    muteBtn.setAttribute("aria-expanded", expandedValue);
+                }
             }
             if (pill) pill.classList.toggle("is-muted", muted);
             if (slider) {
-                slider.value = String(effectiveVol);
-                slider.style.setProperty("--vol-pct", `${effectiveVol}%`);
-                slider.disabled = muted;
-                slider.tabIndex = muted ? -1 : 0;
-                slider.setAttribute("aria-hidden", muted ? "true" : "false");
+                const sliderValue = String(effectiveVol);
+                const volumePercent = `${effectiveVol}%`;
+                if (slider.value !== sliderValue) slider.value = sliderValue;
+                if (slider.style.getPropertyValue("--vol-pct") !== volumePercent) {
+                    slider.style.setProperty("--vol-pct", volumePercent);
+                }
+                if (slider.disabled !== muted) slider.disabled = muted;
+                const sliderTabIndex = muted ? -1 : 0;
+                if (slider.tabIndex !== sliderTabIndex) slider.tabIndex = sliderTabIndex;
+                const sliderAriaHidden = muted ? "true" : "false";
+                if (slider.getAttribute("aria-hidden") !== sliderAriaHidden) {
+                    slider.setAttribute("aria-hidden", sliderAriaHidden);
+                }
             }
             if (pctLabel) {
-                pctLabel.textContent = `${effectiveVol}%`;
-                pctLabel.setAttribute("aria-hidden", muted ? "true" : "false");
+                const percentText = `${effectiveVol}%`;
+                if (pctLabel.textContent !== percentText) pctLabel.textContent = percentText;
+                const labelAriaHidden = muted ? "true" : "false";
+                if (pctLabel.getAttribute("aria-hidden") !== labelAriaHidden) {
+                    pctLabel.setAttribute("aria-hidden", labelAriaHidden);
+                }
             }
         }
 
@@ -820,10 +877,12 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
             applyVolumeToPlayer();
             if (isAndroidDevice) requestAnimationFrame(() => updateVolumeUI());
             else updateVolumeUI();
-            setTimeout(() => {
+            clearTimeout(volumeStorageDebounceTimer);
+            volumeStorageDebounceTimer = setTimeout(() => {
+                volumeStorageDebounceTimer = null;
                 safeSetStorage("termq_volume", String(state.volume));
                 safeSetStorage("termq_muted", state.isMuted ? "1" : "0");
-            }, 0);
+            }, 350);
         }
 
         // DOM Elements
@@ -4591,7 +4650,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
             const toleranceSec = 0.22;
             try {
                 // Start muted from the user's click so YouTube can finish buffering.
-                try { ytPlayer.mute(); } catch { }
+                try { if (isAndroidDevice) mutePlayerSafely(); else ytPlayer.mute(); } catch { }
                 ytPlayer.playVideo();
 
                 while (performance.now() - startedAt < timeoutMs) {
@@ -4625,7 +4684,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                                 applyVolumeToPlayer();
                                 try {
                                     if (state.isMuted || state.volume <= 0) mutePlayerSafely();
-                                    else ytPlayer.unMute();
+                                    else if (!isAndroidDevice) ytPlayer.unMute();
                                 } catch { }
                                 if (overlay) overlay.hidden = true;
                                 scheduleNextSyncTick();
@@ -4640,7 +4699,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                 throw new Error("Shared timeline alignment timed out");
             } catch (err) {
                 try { ytPlayer.pauseVideo(); } catch { }
-                try { ytPlayer.mute(); } catch { }
+                try { if (isAndroidDevice) mutePlayerSafely(); else ytPlayer.mute(); } catch { }
                 showKbToast("ซิงก์ไม่สำเร็จ ลองกดฟังอีกครั้ง");
                 console.warn("[TermQ] Pre-play alignment failed:", err);
             } finally {
@@ -5191,7 +5250,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                 playerReadyRecoveryAttempts++;
                 console.warn("[TermQ] YouTube player onReady timeout; recreating player", playerReadyRecoveryAttempts);
                 if (ytPlayer && typeof ytPlayer.destroy === "function") {
-                    androidAudioPipelineUnmuted = false;
+                    resetAndroidVolumeIpcState();
                     try { ytPlayer.destroy(); } catch { }
                 }
                 ytPlayer = null;
@@ -5241,7 +5300,8 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                     if (playerBufferingStallCount >= 4) {
                         // Second stall: reload the current media item to release a stuck iOS WebKit pipeline.
                         try {
-                            ytPlayer.mute();
+                            if (isAndroidDevice) mutePlayerSafely();
+                            else ytPlayer.mute();
                             loadPlayerVideoById({
                                 videoId: track.videoId,
                                 startSeconds: recoveryTarget
@@ -5383,7 +5443,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
             
             resetSyncRuntime();
             if (ytPlayer && typeof ytPlayer.destroy === "function") {
-                androidAudioPipelineUnmuted = false;
+                resetAndroidVolumeIpcState();
                 ytPlayer.destroy();
                 ytPlayer = null;
                 ytPlayerReady = false;
@@ -5411,8 +5471,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                 playerVars.origin = window.location.origin;
             }
 
-            androidAudioPipelineUnmuted = false;
-            lastAppliedPlayerVolume = null;
+            resetAndroidVolumeIpcState();
             ytPlayer = new window.YT.Player("yt-player-host", {
                 width: "100%",
                 height: "100%",
@@ -5427,7 +5486,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                         lastInitialJoinSyncAt = performance.now();
                         const readyTrack = state.nowPlaying;
                         if (IS_IOS_DEVICE && readyTrack && readyTrack.isPlaying && (state.isMuted || state.volume <= 0 || !audioUnlocked)) {
-                            try { ytPlayer.mute(); } catch { }
+                            try { if (isAndroidDevice) mutePlayerSafely(); else ytPlayer.mute(); } catch { }
                         } else {
                             applyVolumeToPlayer();
                         }
@@ -5978,7 +6037,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                 }
                 ensureLyricsTrack(null);
                 currentLoadedInstanceId = null;
-                if (ytPlayer && typeof ytPlayer.destroy === "function") { androidAudioPipelineUnmuted = false; ytPlayer.destroy(); ytPlayer = null; ytPlayerReady = false; }
+                if (ytPlayer && typeof ytPlayer.destroy === "function") { resetAndroidVolumeIpcState(); ytPlayer.destroy(); ytPlayer = null; ytPlayerReady = false; }
                 updatePulseState(); elNowPlaying.innerHTML = `
           ${playerHeadingMarkup()}
           <div class="player-stage-wrap" id="player-stage-wrap">
@@ -7342,7 +7401,7 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
                 } catch { playerAlive = false; }
                 if (!playerAlive) {
                     console.warn("[TermQ] Player unavailable after foreground return; recreating.");
-                    androidAudioPipelineUnmuted = false;
+                    resetAndroidVolumeIpcState();
                     try { ytPlayer.destroy(); } catch { }
                     ytPlayer = null;
                     ytPlayerReady = false;
