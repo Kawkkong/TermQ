@@ -824,8 +824,7 @@
             for (const p of ambientCanvasParticles) {
                 p.trailX = p.x;
                 p.trailY = p.y;
-                const previousX = p.x;
-                const previousY = p.y;
+                const resetTrailAfterWrap = () => { p.trailX = p.x; p.trailY = p.y; };
                 p.x += p.vx * dt;
                 p.y += p.vy * dt;
                 p.rot += p.spin * dt;
@@ -833,35 +832,30 @@
 
                 if (mode === "rain") {
                     if (showRichFx) p.vy = (270 + p.depth * 190) * (p.depth < 0.5 ? 0.78 : 1.18);
-                    if (p.y > h + 16) { p.y = -16; p.x = Math.random() * (w + 120); }
+                    if (p.y > h + 16) { p.y = -16; p.x = Math.random() * (w + 120); resetTrailAfterWrap(); }
                 } else if (mode === "leaves" || mode === "petals") {
                     p.x += Math.sin(time * 0.0018 + p.rot) * (mode === "petals" ? 18 : 14) * dt;
-                    if (p.y > h + 24) { p.y = -24; p.x = Math.random() * w; }
-                    if (p.x < -30) p.x = w + 30;
-                    if (p.x > w + 30) p.x = -30;
+                    if (p.y > h + 24) { p.y = -24; p.x = Math.random() * w; resetTrailAfterWrap(); }
+                    if (p.x < -30) { p.x = w + 30; resetTrailAfterWrap(); }
+                    if (p.x > w + 30) { p.x = -30; resetTrailAfterWrap(); }
                 } else if (mode === "snow") {
                     p.x += Math.sin(time * 0.0012 + p.rot) * (p.depth >= 0.52 ? 16 : 7) * dt;
-                    if (p.y > h + 16) { p.y = -16; p.x = Math.random() * w; }
-                    if (p.x < -20) p.x = w + 20;
-                    if (p.x > w + 20) p.x = -20;
+                    if (p.y > h + 16) { p.y = -16; p.x = Math.random() * w; resetTrailAfterWrap(); }
+                    if (p.x < -20) { p.x = w + 20; resetTrailAfterWrap(); }
+                    if (p.x > w + 20) { p.x = -20; resetTrailAfterWrap(); }
                 } else if (mode === "fire") {
-                    if (p.y < h * 0.36) { p.y = h + Math.random() * 20; p.x = Math.random() * w; }
+                    if (p.y < h * 0.36) { p.y = h + Math.random() * 20; p.x = Math.random() * w; resetTrailAfterWrap(); }
                 } else if (mode === "bokeh") {
-                    if (p.y < -p.size - 20) { p.y = h + p.size + 16; p.x = Math.random() * w; }
-                    if (p.x < -p.size - 20) p.x = w + p.size + 16;
-                    if (p.x > w + p.size + 20) p.x = -p.size - 16;
+                    if (p.y < -p.size - 20) { p.y = h + p.size + 16; p.x = Math.random() * w; resetTrailAfterWrap(); }
+                    if (p.x < -p.size - 20) { p.x = w + p.size + 16; resetTrailAfterWrap(); }
+                    if (p.x > w + p.size + 20) { p.x = -p.size - 16; resetTrailAfterWrap(); }
                 } else {
-                    if (p.x > w + 20) p.x = -20;
-                    else if (p.x < -20) p.x = w + 20;
-                    if (p.y > h + 20) p.y = -20;
-                    else if (p.y < -20) p.y = h + 20;
+                    if (p.x > w + 20) { p.x = -20; resetTrailAfterWrap(); }
+                    else if (p.x < -20) { p.x = w + 20; resetTrailAfterWrap(); }
+                    if (p.y > h + 20) { p.y = -20; resetTrailAfterWrap(); }
+                    else if (p.y < -20) { p.y = h + 20; resetTrailAfterWrap(); }
                 }
 
-                const teleported = Math.abs(p.x - previousX) > 40 || Math.abs(p.y - previousY) > 40;
-                if (teleported) {
-                    p.trailX = p.x;
-                    p.trailY = p.y;
-                }
                 const trailDx = p.trailX - p.x;
                 const trailDy = p.trailY - p.y;
                 const pScale = 0.35 + p.depth * 0.85;
