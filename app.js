@@ -5773,6 +5773,21 @@ function detectTrackProfile(title, channel, description = "", tags = []) {
         }
 
         function renderAutoDjPoolList() {
+            if (!elAutoDjPoolList.dataset.slideDismissBound) {
+                elAutoDjPoolList.dataset.slideDismissBound = "true";
+                document.addEventListener("pointerdown", event => {
+                    const targetRow = event.target instanceof Element ? event.target.closest(".autodj-pool-item") : null;
+                    elAutoDjPoolList.querySelectorAll(".autodj-pool-item.is-slide-armed").forEach(openRow => {
+                        if (openRow === targetRow && elAutoDjPoolList.contains(targetRow)) return;
+                        openRow.classList.remove("is-slide-armed");
+                        openRow.querySelector(".autodj-slide-delete-track")?.classList.remove("is-dragging", "is-ready");
+                        const knob = openRow.querySelector(".autodj-slide-knob");
+                        const label = openRow.querySelector(".autodj-slide-label");
+                        if (knob) knob.style.transform = "translate3d(0, 0, 0)";
+                        if (label) label.style.opacity = "";
+                    });
+                }, true);
+            }
             if (!elAutoDjPoolList) return;
             refreshAutoDjPoolQuotaControls(); 
             const query = String(elAutoDjPoolSearch?.value || "").trim();
