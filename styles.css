@@ -4014,40 +4014,161 @@ span.member-avatar, span.chat-sender-avatar { display:inline-flex; align-items:c
 .chat-form.is-recording #chat-send-btn { box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 0 0 3px rgba(240,84,138,.28),0 8px 18px -6px rgba(240,84,138,.7); }
 
 
-/* Subtle icon drop-shadows for crisp readability without altering glass transparency */
+/* Uniform, softer icon shadows across all UI icons */
 :root:not([data-perf="battery"]):not(.is-smart-tv) :where(
     .status-pill > svg,
     .volume-mute-btn svg,
     #lyrics-toggle svg,
     #fullscreen-btn svg,
+    .fs-exit-btn svg,
     #owner-skip-btn svg,
     .skip-btn svg,
     .yt-search-submit svg,
     .search-collapse-btn svg,
+    .search-cache-refresh svg,
     .chat-media-btn svg,
     #chat-voice-btn svg,
     #chat-send-btn svg,
+    .chat-voice-cancel-btn svg,
+    .chat-voice-play-btn svg,
     .autodj-pool-open svg,
+    .autodj-pool-add svg,
     .btn-queue-sm svg,
-    .queue-remove
+    .queue-chevron,
+    .chat-chevron
 ) {
-    filter: drop-shadow(0 1px 1.5px rgba(24, 16, 48, 0.22));
+    filter: drop-shadow(0 1px 1.2px rgba(24, 16, 48, 0.14));
+}
+:root:not([data-perf="battery"]):not(.is-smart-tv) :where(
+    .queue-remove,
+    .icon-btn,
+    .search-popover-close,
+    .yt-search-clear
+) {
+    filter: none;
+    text-shadow: 0 1px 1.2px rgba(24, 16, 48, 0.14);
 }
 :root[data-theme="dark"]:not([data-perf="battery"]):not(.is-smart-tv) :where(
     .status-pill > svg,
     .volume-mute-btn svg,
     #lyrics-toggle svg,
     #fullscreen-btn svg,
+    .fs-exit-btn svg,
     #owner-skip-btn svg,
     .skip-btn svg,
     .yt-search-submit svg,
     .search-collapse-btn svg,
+    .search-cache-refresh svg,
     .chat-media-btn svg,
     #chat-voice-btn svg,
     #chat-send-btn svg,
+    .chat-voice-cancel-btn svg,
+    .chat-voice-play-btn svg,
     .autodj-pool-open svg,
+    .autodj-pool-add svg,
     .btn-queue-sm svg,
-    .queue-remove
+    .queue-chevron,
+    .chat-chevron
 ) {
-    filter: drop-shadow(0 1px 2.5px rgba(0, 0, 0, 0.65));
+    filter: drop-shadow(0 1px 1.8px rgba(0, 0, 0, 0.42));
+}
+:root[data-theme="dark"]:not([data-perf="battery"]):not(.is-smart-tv) :where(
+    .queue-remove,
+    .icon-btn,
+    .search-popover-close,
+    .yt-search-clear
+) {
+    filter: none;
+    text-shadow: 0 1px 1.8px rgba(0, 0, 0, 0.42);
+}
+:root.is-android .volume-mute-btn svg {
+    filter: none !important;
+}
+ 
+/* Search spring hover interaction — desktop pointer devices only. */
+@media (hover: hover) and (pointer: fine) {
+    :root:not([data-perf="battery"]):not(.is-smart-tv) .yt-search-sticky:not(.is-collapsed) .yt-search-box {
+        transition: opacity 520ms ease, transform 240ms var(--ease-spring), border-color var(--dur) ease, box-shadow var(--dur) ease !important;
+    }
+    :root:not([data-perf="battery"]):not(.is-smart-tv) .yt-search-sticky:not(.is-collapsed) .yt-search-box:hover {
+        transform: translateY(-1.5px) scale(1.008) !important;
+        border-color: rgba(240, 84, 138, 0.36);
+        box-shadow: var(--glass-rim), 0 14px 34px -12px rgba(40, 28, 80, 0.34);
+    }
+    :root:not([data-perf="battery"]):not(.is-smart-tv) .yt-search-sticky:not(.is-collapsed) .yt-search-box:focus-within {
+        transform: translateY(-1px) scale(1.005) !important;
+    }
+    :root:not([data-perf="battery"]):not(.is-smart-tv) .search-collapse-btn {
+        transition: opacity 520ms ease, transform 240ms var(--ease-spring), background-color var(--dur-fast) ease !important;
+    }
+    :root:not([data-perf="battery"]):not(.is-smart-tv) .yt-search-sticky.is-collapsed:not(.is-expanded-manual) .search-collapse-btn:hover {
+        transform: translateY(-50%) scale(1.06) !important;
+    }
+}
+
+/* Light-mode button surfaces only; main glass tokens remain unchanged. */
+:root:not([data-theme="dark"]):not([data-perf="battery"]):not(.is-smart-tv) {
+    --surface-input: rgba(255, 255, 255, 0.42);
+    --surface-soft: rgba(255, 255, 255, 0.32);
+    --surface-hover: rgba(255, 255, 255, 0.62);
+}
+
+/* Remove nested compositing surfaces around the chat composer. */
+#chat-body,
+.queue-body {
+    will-change: auto;
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+}
+#chat-body-inner,
+.chat-messages,
+.chat-form {
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+}
+.chat-form {
+    padding: 6px 3px 6px;
+    margin: 0 -3px -6px;
+}
+:root:not([data-perf="battery"]):not(.is-smart-tv) :where(.chat-input-wrap, .chat-media-btn) {
+    background-color: var(--surface-soft);
+    border-color: var(--card-stroke);
+}
+:root[data-theme="dark"]:not([data-perf="battery"]):not(.is-smart-tv) :where(.chat-input-wrap, .chat-media-btn) {
+    background-color: rgba(255, 255, 255, 0.07);
+    border-color: rgba(255, 255, 255, 0.14);
+}
+
+/* Hardware-volume mute icon swap without display/layout recalculation. */
+:root.is-hw-volume-mobile .volume-mute-btn {
+    position: relative;
+}
+:root.is-hw-volume-mobile .volume-mute-btn .vol-icon-on,
+:root.is-hw-volume-mobile .volume-mute-btn .vol-icon-off {
+    position: absolute;
+    inset: 0;
+    display: inline-flex !important;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+}
+:root.is-hw-volume-mobile .volume-mute-btn .vol-icon-on { opacity: 1; }
+:root.is-hw-volume-mobile .volume-mute-btn .vol-icon-off { opacity: 0; }
+:root.is-hw-volume-mobile .volume-control-pill.is-muted .volume-mute-btn .vol-icon-on { opacity: 0; }
+:root.is-hw-volume-mobile .volume-control-pill.is-muted .volume-mute-btn .vol-icon-off { opacity: 1; }
+
+/* Prevent native save/copy/drag affordances on song artwork rows only. */
+:where(.search-thumb, .queue-thumb, .autodj-pool-thumb) {
+    -webkit-touch-callout: none !important;
+    -webkit-user-select: none !important;
+    user-select: none !important;
+    -webkit-user-drag: none !important;
+    pointer-events: none;
+}
+:where(.search-row, .queue-item, .autodj-pool-item) {
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
 }
