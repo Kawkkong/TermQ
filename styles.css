@@ -1444,11 +1444,6 @@ button.status-pill { cursor: pointer; }
 .volume-mute-btn svg,
 #volume-mute-btn svg { width: 16px; height: 16px; display: block; overflow: visible; pointer-events: none; }
 
-:root.is-hw-volume-mobile .volume-mute-btn .vol-icon-on,
-:root.is-hw-volume-mobile .volume-mute-btn .vol-icon-off { display:inline-flex; align-items:center; justify-content:center; }
-:root.is-hw-volume-mobile .volume-mute-btn .vol-icon-off { display:none; }
-:root.is-hw-volume-mobile .volume-control-pill.is-muted .volume-mute-btn .vol-icon-on { display:none; }
-:root.is-hw-volume-mobile .volume-control-pill.is-muted .volume-mute-btn .vol-icon-off { display:inline-flex; }
 
 .volume-pct {
     min-width: 32px;
@@ -4172,3 +4167,7 @@ span.member-avatar, span.chat-sender-avatar { display:inline-flex; align-items:c
     -webkit-user-select: none;
     user-select: none;
 }
+
+/* Keep composer focus rings and send-button shadows outside the chat fold at rest. */
+.chat-panel:not(.is-collapsed) #chat-body { overflow: visible; }
+.chat-panel.is-collapsed #chat-body { overflow: hidden; }
